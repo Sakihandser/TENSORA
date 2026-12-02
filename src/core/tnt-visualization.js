@@ -13,7 +13,10 @@ function tntSourceState(settings, frame = null) {
   const delay = Number(settings.delay) || 0;
   const time = frame ? Math.max(0, frame.time - delay) : 0;
   let pressure = frame ? Math.max(0, frame.pressure) : 0;
-  if (frame && settings.sourceMode !== 1) pressure = frame.time >= delay && time < settings.pulse ? settings.pressure * Math.sin(Math.PI * time / settings.pulse) : 0;
+  // A single-hole frame already contains its wall pressure; a multi-hole frame stores the maximum.
+  if (frame && settings.sourceMode !== 1 && settings.extraCharges?.length) {
+    pressure = frame.time >= delay && time < settings.pulse ? settings.pressure * Math.sin(Math.PI * time / settings.pulse) : 0;
+  }
   if (![time, pressure].every(Number.isFinite)) return null;
   const gasMode=settings.sourceMode===1,overpressure=Math.max(0,pressure-(settings.airPressure || 0));
   const ratio = gasMode ? overpressure/(overpressure+(settings.airPressure || 1)) : settings.pressure > 0 ? Math.min(1, pressure / settings.pressure) : 0;
@@ -222,7 +225,7 @@ function updateTntTimeline() {
     if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
   }
   ctx.stroke();
-  const x=pad+(w-2*pad)*source.time/duration,y=h-pad-(peak>0 ? source.pressure/peak : 0)*(h-2*pad);
+  const x=pad+(w-2*pad)*tntCurrentFrame.time/duration,y=h-pad-(peak>0 ? source.pressure/peak : 0)*(h-2*pad);
   ctx.strokeStyle="#8cf4ee";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,h-pad);ctx.stroke();
   ctx.fillStyle="#8cf4ee";ctx.beginPath();ctx.arc(x,y,3.5,0,2*Math.PI);ctx.fill();
 }

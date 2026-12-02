@@ -67,3 +67,13 @@ test("gas timeline plots computed wall-pressure samples and keeps loading after 
   assert.equal(labels.tntPhase.textContent,"气体加载");
   assert.ok(commands.some(([x,y])=>x===60 && y===50),"midpoint follows sample p=2 / peak=4");
 });
+
+test("delayed pressure timeline marks the saved pressure at the absolute frame time",()=>{
+  const markers=[],ctx=new Proxy({},{get:(_,key)=>key==="arc"?((x,y)=>markers.push([x,y])):()=>{}});
+  const labels={},canvas={width:120,height:100,getContext:()=>ctx};
+  const api=vm.createContext({document:{getElementById:id=>id==="tntPressureChart"?canvas:(labels[id] ||= {})}});
+  vm.runInContext(source,api);
+  vm.runInContext('blastHistory={settings:{x:0,y:0,radius:.1,sourceMode:0,delay:.25,pressure:4,pulse:.5,duration:1}};tntCurrentFrame={time:.5,pressure:2};updateTntTimeline();',api);
+  assert.equal(labels.tntPhase.textContent,"压力脉冲");
+  assert.deepEqual(markers,[[60,50]]);
+});
