@@ -1,4 +1,5 @@
 'use strict';
+const RunControl=require('./run-control');
 // CalculiX 2.22 adapter of the dynamics workspace: modal analysis (*FREQUENCY),
 // harmonic response (*STEADY STATE DYNAMICS on the modal basis) and implicit
 // transient dynamics (*DYNAMIC, alpha method, Rayleigh *DAMPING). TENSORA only
@@ -197,16 +198,18 @@ function number(text){
 }
 // Streams an FRD file and calls onSet({key,value,blocks}) for every result set.
 // Only the first `count` nodes (the corner nodes of the TENSORA mesh) are kept.
-async function readFrdSets(file,count,onSet,signal){
-  const stream=createReadStream(file,{encoding:'latin1',signal});
+async function readFrdSets(file,count,onSet,signal,range={}){
+  const stream=createReadStream(file,{encoding:'latin1',signal,...range});
   const lines=createInterface({input:stream,crlfDelay:Infinity});
-  let current=null,block=null;
+  let current=null,block=null,step=null,modeNo=null;
   const flush=async()=>{if(current){const done=current;current=null;await onSet(done);}};
   try{
     for await(const line of lines){
+      if(line.startsWith('    1PSTEP')){step=Number(line.trim().split(/\s+/)[3]);modeNo=null;}
+      if(line.startsWith('    1PMODE'))modeNo=Number(line.trim().split(/\s+/)[1]);
       if(line.startsWith('  100C')){
         const key=line.slice(6,12).trim(),value=number(line.slice(12,24));
-        if(!current||current.key!==key){await flush();current={key,value,blocks:{}};}
+        if(!current||current.key!==key||(current.step!=null&&current.step!==step)){await flush();current={key,value,step,modeNo,blocks:{}};}
         block=null;continue;
       }
       if(!current)continue;
@@ -225,7 +228,7 @@ async function readFrdSets(file,count,onSet,signal){
         const cols=Math.min(width,block.width),base=(id-1)*block.width,out=block.values;
         for(let k=0,p=13;k<cols;k++,p+=12)out[base+k]=number(line.slice(p,p+12));
         block.seen++;
-      }else if(line.startsWith(' -3'))block=null;
+      }else if(block&&line.startsWith(' -3')){block.complete=true;block=null;}
     }
     await flush();
   }finally{stream.destroy();}
@@ -243,7 +246,9 @@ function parseModalDat(text){
       if(!t){if(rows.length)break;continue;}
       const parts=t.split(/\s+/);
       if(!/^\d+$/.test(parts[0])){if(rows.length)break;continue;}
-      rows.push(parts.slice(0,width+1).map(number));
+      const row=parts.slice(0,width+1).map(number);
+      if(row.length!==width+1||!row.every(Number.isFinite))break;
+      rows.push(row);
     }
     return rows;
   };
@@ -309,11 +314,11 @@ function runProcess(dir,env,{signal,timeoutMs,onPoll}){
     const stop=(code,message)=>{if(!stopped){stopped={code,message};kill();}};
     const abort=()=>stop('cancelled','计算已取消。');
     signal?.addEventListener('abort',abort,{once:true});
-    const timer=setTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
+    const timer=RunControl.setRunTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
     const poll=onPoll?setInterval(onPoll,500):null;
     const append=b=>{log=(log+b.toString('latin1')).slice(-2_000_000);};
     child.stdout.on('data',append);child.stderr.on('data',append);
-    const cleanup=()=>{clearTimeout(timer);clearInterval(poll);signal?.removeEventListener('abort',abort);};
+    const cleanup=()=>{timer.clear();clearInterval(poll);signal?.removeEventListener('abort',abort);};
     child.on('error',error=>{cleanup();reject(error);});
     child.on('close',code=>{cleanup();resolve({code,log,stopped});});
   });
@@ -362,11 +367,27 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
     ({code,log,stopped}=await runProcess(dir,single,{signal,timeoutMs,onPoll}));
   }
   await fs.writeFile(path.join(dir,'solver.log'),log);
-  if(stopped?.code==='cancelled')throw Error(stopped.message);
+
   const failure=stopped?.message||solverError(log,code);
   const N=m.coords.length,spatial=m.dimension===3;
   const frames=[];
-  let modes=null,termination=null;
+  let modes=null,termination=stopped||(failure?{code:'solver-stop',message:failure}:null);
+  const noOutput=()=>signal?.aborted?'已停止计算，尚无完整结果帧。':failure||'求解器尚未输出完整结果帧。';
+  const hasPartialModes=()=>Boolean((termination||signal?.aborted)&&modes?.length);
+  const complete=(block,width)=>block?.complete&&block.seen===N&&block.width>=width;
+  // Once the solver exits, salvage complete sets from its closed output. A stop
+  // during conversion returns the prefix already decoded, including its last frame.
+  const solverStopped=Boolean(stopped);
+  const finishPrefix=()=>!solverStopped&&signal?.aborted&&frames.length>(s.analysis==='transient'?1:0);
+  const readSets=async consume=>{
+    try{await readFrdSets(frd,N,async set=>{
+      if(finishPrefix())throw Error('已停止整理结果。');
+      await consume(set);
+    });}catch(error){
+      if(!frames.length&&!hasPartialModes())throw Error((failure||signal?.aborted)?noOutput():error.message);
+      termination??={code:signal?.aborted?'cancelled':'frame-error',message:error.message};
+    }
+  };
   progress('processing',0);
   const frd=path.join(dir,'job.frd');
   // Thin plane-stress sections: report masses and mass-normalized shapes per unit thickness.
@@ -377,48 +398,52 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
     if(mode.participation)mode.participation=mode.participation.map(v=>v/Math.sqrt(t));
   }return list;};
   if(s.analysis==='modal'){
-    if(failure)throw Error(failure);
-    const dat=parseModalDat(await fs.readFile(path.join(dir,'job.dat'),'latin1'));
+    const dat=parseModalDat(await fs.readFile(path.join(dir,'job.dat'),'latin1').catch(()=>''));
     const table=perUnitThickness(modeTable(dat,meta.rigidModes));
-    if(!table.length)throw Error('CalculiX 没有输出特征频率。');
+    if(!table.length&&!stopped)throw Error(failure||'CalculiX 没有输出特征频率。');
     const kept=keptModes(table,s.modes);
     meta.spuriousModes=table.filter(mode=>mode.spurious).length;
     meta.totalEffectiveMass=dat.total?dat.total.slice(0,3).map(v=>v/t):null;
     modes=kept.map(i=>table[i]);
     const keptMap=new Map(kept.map((idx,pos)=>[idx,pos+1]));
     let k=0;
-    await readFrdSets(frd,N,async set=>{
+    await readSets(async set=>{
       const disp=set.blocks.DISP,stress=set.blocks.STRESS;
-      if(!disp||!stress)return;
-      const index=k++;
+      if(set.step!==1||!disp||!stress)return;
+      const ordinal=k++,index=set.modeNo?set.modeNo-1:ordinal;
+      if(!table.length&&Number.isFinite(set.value)&&complete(disp,3)&&complete(stress,6)){
+        const frequency=Math.abs(set.value);
+        modes.push({mode:index+1,frequency,rigid:frequency===0,period:frequency?1/frequency:null});
+        keptMap.set(index,modes.length);
+      }
       const modeNo=keptMap.get(index);
       if(modeNo===undefined)return;
-      if(disp.seen<N||stress.seen<N)throw Error('CalculiX 振型输出不完整。');
-      const mode=table[index];
+      if(!complete(disp,3)||!complete(stress,6))throw Error('CalculiX 振型输出不完整。');
+      const mode=table[index]||modes[modeNo-1];
       const fields=nodalFields(N,disp,stress,null,Math.sqrt(t));
       if(!fields.umag.every(Number.isFinite)||!fields.vm.every(Number.isFinite))throw Error('CalculiX 模态输出出现非有限数值。');
       await writeFrame(fields,mode.frequency,{mode:modeNo,rigid:mode.rigid});
-      frames.push(index);progress('processing',frames.length/kept.length);
-    },signal);
-    if(frames.length<kept.length)throw Error('CalculiX 振型输出不完整。');
+      frames.push(index);progress('processing',frames.length/Math.max(1,kept.length));
+    });
+    if(!frames.length&&!hasPartialModes())throw Error(noOutput());
+    if(frames.length<kept.length&&!termination&&!signal?.aborted)throw Error('CalculiX 振型输出不完整。');
     // Renumber the kept modes 1..n in frequency order (solver numbers stay in `solverMode`).
     modes.forEach((mode,i)=>{mode.solverMode=mode.mode;mode.mode=i+1;});
   }else if(s.analysis==='harmonic'){
-    if(failure)throw Error(failure);
-    const dat=parseModalDat(await fs.readFile(path.join(dir,'job.dat'),'latin1'));
+    const dat=parseModalDat(await fs.readFile(path.join(dir,'job.dat'),'latin1').catch(()=>''));
     modes=perUnitThickness(modeTable(dat,meta.rigidModes)).filter(mode=>!mode.spurious);
     modes.forEach((mode,i)=>{mode.solverMode=mode.mode;mode.mode=i+1;});
-    await readFrdSets(frd,N,async set=>{
+    await readSets(async set=>{
       const pdisp=set.blocks.PDISP,stress=set.blocks.STRESS,stressI=set.blocks.STRESSI;
-      if(!pdisp||pdisp.seen<N||(stress&&stress.seen<N)||(stressI&&stressI.seen<N))return;
+      if(set.step!==2||!complete(pdisp,6)||!complete(stress,6)||!complete(stressI,6))return;
       const fields=harmonicFields(N,pdisp,stress,stressI);
       if(!fields.umag.every(Number.isFinite)||(fields.vm&&!fields.vm.every(Number.isFinite)))throw Error('CalculiX 谐响应输出出现非有限数值。');
       await writeFrame(fields,set.value,{});
       frames.push(set.value);progress('processing',Math.min(1,(set.value-s.freqMin)/(s.freqMax-s.freqMin)));
-    },signal);
-    if(!frames.length)throw Error('CalculiX 没有输出谐响应结果。');
+    });
+    if(!frames.length&&!hasPartialModes())throw Error(noOutput());
   }else{
-    if(s.transientMethod==='modal'&&!failure){
+    if(s.transientMethod==='modal'){
       const dat=parseModalDat(await fs.readFile(path.join(dir,'job.dat'),'latin1').catch(()=>''));
       modes=perUnitThickness(modeTable(dat,meta.rigidModes)).filter(mode=>!mode.spurious);
       modes.forEach((mode,i)=>{mode.solverMode=mode.mode;mode.mode=i+1;});
@@ -426,21 +451,24 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
     }
     // Initial state at rest.
     const zero=nodalFields(N,null,null,null,1,true);
-    await writeFrame(zero,0,{});frames.push(0);
-    await readFrdSets(frd,N,async set=>{
+
+    await readSets(async set=>{
       const disp=set.blocks.DISP,velo=set.blocks.VELO,stress=set.blocks.STRESS;
-      if(!disp||!stress||disp.seen<N||stress.seen<N)return;
+      if(set.step!==targetStep||!complete(disp,3)||!complete(stress,6)||!complete(velo,3)||!Number.isFinite(set.value)||set.value<=(frames.at(-1)??0))return;
       const fields=nodalFields(N,disp,stress,velo);
       if(![fields.umag,fields.vm].every(a=>a.every(Number.isFinite)))throw Error(`t = ${set.value} s 的结果出现非有限数值，计算发散。`);
       const time=set.value;
+      if(!frames.length){await writeFrame(zero,0,{});frames.push(0);}
       await writeFrame(fields,time,{});
       frames.push(time);progress('processing',Math.min(1,time/s.endTime));
-    },signal).catch(error=>{if(signal?.aborted)throw error;termination={code:'frame-error',message:error.message};});
-    if(frames.length<2)throw Error(failure||termination?.message||'CalculiX 没有输出瞬态结果。');
+    });
+    if(frames.length<2&&!hasPartialModes())throw Error(noOutput());
     // ASCII FRD timestamps have six significant digits.
     const reached=frames.at(-1)>=s.endTime*(1-5e-6);
-    if(failure||!reached)termination??={code:'solver-stop',message:(failure||'CalculiX 提前停止')+`，只保留到 t = ${frames.at(-1).toPrecision(4)} s 的结果。`};
+    if(failure||!reached)termination??={code:'solver-stop',message:(failure||'CalculiX 提前停止')+`，只保留到 t = ${(frames.at(-1)??0).toPrecision(4)} s 的结果。`};
   }
+  if(signal?.aborted)termination={code:'cancelled',message:frames.length?'计算已停止，已保留 '+frames.length+' 个完整结果帧。':
+    '计算已停止，已保留 '+modes.length+' 阶特征频率，尚无完整场结果。'};
   return {solver:'CalculiX 2.22',cpuThreads:meta.singleThreadRetry?1:threads,modes,meta,termination,
     spatialFields:spatial};
 }
@@ -492,11 +520,14 @@ function harmonicFields(N,pdisp,stress,stressI){
   if(!stress)return f;
   const sxx=new Float32Array(N),syy=new Float32Array(N),szz=new Float32Array(N),sxy=new Float32Array(N),syz=new Float32Array(N),sxz=new Float32Array(N),vm=new Float32Array(N);
   Object.assign(f,{sxx,syy,szz,sxy,syz,sxz,vm});
+  const keys=['sxx','syy','szz','sxy','syz','sxz'];
+  for(const key of keys)f['ph'+key]=new Float32Array(N);
   const sv=stress.values,sw=stress.width,iv=stressI?.values,iw=stressI?.width||0;
   for(let i=0;i<N;i++){
     const sb=i*sw,ib=i*iw;
     const r0=sw>0?sv[sb]:0,r1=sw>1?sv[sb+1]:0,r2=sw>2?sv[sb+2]:0,r3=sw>3?sv[sb+3]:0,r4=sw>4?sv[sb+4]:0,r5=sw>5?sv[sb+5]:0;
     const i0=iv&&iw>0?iv[ib]:0,i1=iv&&iw>1?iv[ib+1]:0,i2=iv&&iw>2?iv[ib+2]:0,i3=iv&&iw>3?iv[ib+3]:0,i4=iv&&iw>4?iv[ib+4]:0,i5=iv&&iw>5?iv[ib+5]:0;
+    for(let axis=0;axis<6;axis++)f['ph'+keys[axis]][i]=Math.atan2(iv?.[ib+axis]||0,sv[sb+axis])*180/Math.PI;
     sxx[i]=Math.hypot(r0,i0);syy[i]=Math.hypot(r1,i1);szz[i]=Math.hypot(r2,i2);
     sxy[i]=Math.hypot(r3,i3);syz[i]=Math.hypot(r4,i4);sxz[i]=Math.hypot(r5,i5);
     // Squared von Mises stress of re*cos(t) - im*sin(t) is a quadratic

@@ -49,7 +49,12 @@ const BLAST_FIELDS = {x:["blastX",1],y:["blastY",1],radius:["blastCavityRadius",
   detonationVelocity:["blastDetonationVelocity",1],productEnergy:["blastProductEnergy",1e6],productGamma:["blastProductGamma",1],
   jwlA:["blastJwlA",1e9],jwlB:["blastJwlB",1e9],jwlR1:["blastJwlR1",1],jwlR2:["blastJwlR2",1],jwlOmega:["blastJwlOmega",1],
   airDensity:["blastAirDensity",1],airPressure:["blastAirPressure",1e6],airGamma:["blastAirGamma",1],
-  rockModel:['blastRockModel',1]};
+  rockModel:['blastRockModel',1],
+  deleteDistorted:['blastDeleteDistorted',1],minVolumeRatio:['blastMinVolumeRatio',1],maxVolumeRatio:['blastMaxVolumeRatio',1],deleteMinTimeStep:['blastDeleteMinDt',1e-6],
+  delay:['blastDelay',1e-3]};
+// Extra boreholes being edited (display units: m, ms, MPa); scene.blastSettings.extraCharges keeps SI values.
+let blastChargeDrafts=[];
+const BLAST_DELETION_KEYS=new Set(['minVolumeRatio','maxVolumeRatio','deleteMinTimeStep']);
 const BLAST_GAS_KEYS=new Set(["detonationVelocity","productEOS","productDensity","productEnergy","productGamma","jwlA","jwlB","jwlR1","jwlR2","jwlOmega","airDensity","airPressure","airGamma"]);
 
 // Plane strain and the ideal-gas gap gas are fixed by the OpenCourant 2D chain and have no control.
@@ -57,21 +62,122 @@ function readBlastControlValues() {
   const settings={planeMode:1,airEOS:0};
   const gasMode=Number(document.getElementById("blastSourceMode").value)===1;
   const jwl=Number(document.getElementById("blastProductEOS").value)===1;
+  const deletionOff=Number(document.getElementById("blastDeleteDistorted").value)!==1;
   for(const [key,[id,scale]] of Object.entries(BLAST_FIELDS)) {
     const inactive=(BLAST_GAS_KEYS.has(key) && !gasMode) || (gasMode && ["pressure","pulse"].includes(key)) ||
-      (!jwl && (key.startsWith("jwl") || key==="detonationVelocity")) || (jwl && key==="productGamma");
+      (!jwl && (key.startsWith("jwl") || key==="detonationVelocity")) || (jwl && key==="productGamma") ||
+      (deletionOff && BLAST_DELETION_KEYS.has(key));
     const value=document.getElementById(id).value;
     settings[key]=value.trim()==="" ? (key==="radius" ? scene.blastSettings?.radius ?? BlastSettings.defaults.radius : NaN) : Number(value)*scale;
     // Keep valid inactive values for scene save and switching models.
     if(inactive && !Number.isFinite(settings[key]))settings[key]=BlastSettings.defaults[key];
   }
+  // All boreholes detonate together in gas mode.
+  if(gasMode)settings.delay=0;
+  settings.extraCharges=blastChargeDrafts.map(draft=>blastChargeFromDraft(draft,gasMode));
   return settings;
+}
+function blastChargeFromDraft(draft,gasMode){
+  const number=value=>String(value??"").trim()==="" ? NaN : Number(value);
+  const charge={x:number(draft.x),y:number(draft.y),chargeRadius:number(draft.chargeRadius),delay:gasMode ? 0 : number(draft.delay)*1e-3};
+  if(Number.isFinite(draft.radius))charge.radius=draft.radius;
+  if(!gasMode){charge.pressure=number(draft.pressure)*1e6;charge.pulse=number(draft.pulse)*1e-3;}
+  else if(draft.explosiveId){
+    const record=typeof explosiveLibraryPayload!=="undefined" ? explosiveLibraryPayload.explosives.find(e=>e.id===draft.explosiveId) : null;
+    if(record){charge.explosive={...record.settings};charge.explosiveName=record.name;charge.explosiveId=record.id;}
+  }
+  return charge;
+}
+function blastChargeDraft(charge={},settings=scene.blastSettings||{}){
+  const fmt=value=>Number.isFinite(value) ? String(Number(value.toPrecision(10))) : "";
+  return {x:fmt(charge.x),y:fmt(charge.y),chargeRadius:fmt(charge.chargeRadius),radius:Number.isFinite(charge.radius)?charge.radius:undefined,
+    delay:fmt((charge.delay??0)*1e3),pressure:fmt((charge.pressure??settings.pressure??BlastSettings.defaults.pressure)/1e6),
+    pulse:fmt((charge.pulse??settings.pulse??BlastSettings.defaults.pulse)*1e3),explosiveId:charge.explosiveId||""};
+}
+// One editable row per extra borehole.
+function renderBlastExtraCharges() {
+  const host=document.getElementById("blastExtraCharges");if(!host)return;
+  host.replaceChildren();
+  const gasMode=Number(document.getElementById("blastSourceMode").value)===1;
+  const changed=()=>{try{scene.blastSettings=readBlastControls();}catch{/* the compatibility panel reports the error */}
+    if(typeof syncBlastCompatibility==="function")syncBlastCompatibility();render();};
+  if(!blastChargeDrafts.length){const p=document.createElement("p");p.className="blast-note";p.textContent="当前只有炮孔 1（单孔起爆）。";host.append(p);}
+  blastChargeDrafts.forEach((draft,index)=>{
+    const card=document.createElement("div");card.className="blast-extra-charge";
+    const head=document.createElement("div");head.className="blast-extra-charge-head";
+    const title=document.createElement("strong");title.textContent=`炮孔 ${index+2}`+(Number.isFinite(draft.radius)?`（孔径 r = ${blastCavityNumber(draft.radius)} m）`:"");
+    const remove=document.createElement("button");remove.type="button";remove.textContent="删除";
+    remove.addEventListener("click",()=>{blastChargeDrafts.splice(index,1);renderBlastExtraCharges();changed();});
+    head.append(title,remove);
+    const grid=document.createElement("div");grid.className="blast-form-grid";
+    const field=(label,key)=>{
+      const wrap=document.createElement("label");wrap.className="number-field";
+      const span=document.createElement("span");span.textContent=label;
+      const input=document.createElement("input");input.type="number";input.step="any";input.value=draft[key];
+      input.addEventListener("change",()=>{draft[key]=input.value;if(key==="x"||key==="y")draft.radius=undefined;changed();});
+      wrap.append(span,input);return wrap;
+    };
+    grid.append(field("中心 X (m)","x"),field("中心 Y (m)","y"),field("装药半径 (m)","chargeRadius"));
+    if(gasMode){
+      const wrap=document.createElement("label");wrap.className="blast-select-field";
+      const span=document.createElement("span");span.textContent="炸药";
+      const select=document.createElement("select");
+      const same=document.createElement("option");same.value="";same.textContent="与炮孔 1 相同";select.append(same);
+      for(const record of (typeof explosiveLibraryPayload!=="undefined" ? explosiveLibraryPayload.explosives : [])){
+        const option=document.createElement("option");option.value=record.id;option.textContent=record.name;select.append(option);
+      }
+      select.value=draft.explosiveId||"";
+      select.addEventListener("change",()=>{draft.explosiveId=select.value;changed();});
+      wrap.append(span,select);grid.append(wrap);
+    }else grid.append(field("峰值压力 (MPa)","pressure"),field("脉冲时长 (ms)","pulse"),field("起爆延时 (ms)","delay"));
+    card.append(head,grid);host.append(card);
+  });
+}
+function addBlastCharge() {
+  const settings=scene.blastSettings||BlastSettings.defaults;
+  blastChargeDrafts.push(blastChargeDraft({x:(settings.x||0)+4*(settings.radius||.1),y:settings.y||0,chargeRadius:settings.chargeRadius||.1},settings));
+  renderBlastExtraCharges();
+}
+// Every circular hole of the current mesh other than borehole 1 becomes a charged borehole
+// (coupled charge: charge radius = hole radius, no delay).
+function detectBlastCharges() {
+  const status=document.getElementById("blastChargesStatus");
+  try{
+    if(!blastMeshCanBeReused())throw new Error(blastCavityText("请先在基础计算页生成或更新有效网格；均匀网格和自适应网格均可使用。"));
+    const model=calculationInputPayloadToDirectModel(buildCalculationInputExport({adaptive:false}));
+    const primary=readBlastControlValues();
+    const cavities=BlastCavity.analyze(model).cavities.filter(c=>Math.hypot(c.x-primary.x,c.y-primary.y)>Math.max(c.radius*.03,1e-10));
+    if(!cavities.length)throw new Error("网格中除炮孔 1 外没有其他圆孔。");
+    const known=blastChargeDrafts.map(d=>[Number(d.x),Number(d.y)]);
+    let added=0;
+    for(const cavity of cavities){
+      if(known.some(([x,y])=>Math.hypot(x-cavity.x,y-cavity.y)<=Math.max(cavity.radius*.03,1e-10)))continue;
+      blastChargeDrafts.push(blastChargeDraft({x:cavity.x,y:cavity.y,radius:cavity.radius,chargeRadius:cavity.radius}));added++;
+    }
+    status.textContent=`已添加 ${added} 个炮孔（共 ${blastChargeDrafts.length+1} 个装药炮孔）。如需保留空孔，请删除对应炮孔。`;
+    renderBlastExtraCharges();
+    scene.blastSettings=readBlastControls();render();
+  }catch(error){status.textContent=blastErrorText(error.message);}
+}
+// Hole radius of every extra borehole from the mesh (centre within 3 % of a circular hole).
+function resolveBlastExtraCharges(model,settings) {
+  const cavities=BlastCavity.analyze(model).cavities;
+  const extraCharges=settings.extraCharges.map((charge,index)=>{
+    const hits=cavities.filter(c=>Math.hypot(c.x-charge.x,c.y-charge.y)<=Math.max(c.radius*.03,1e-10));
+    if(hits.length!==1)throw new Error(`炮孔 ${index+2}：在中心 (${blastCavityNumber(charge.x)}, ${blastCavityNumber(charge.y)}) 处没有找到唯一的闭合圆形孔壁。请修正中心坐标或使用“把网格中的其余圆孔全部设为装药炮孔”。`);
+    if(charge.chargeRadius>hits[0].radius*(1+1e-8))throw new Error(`炮孔 ${index+2}：装药半径大于实际炮孔半径。`);
+    blastChargeDrafts[index].radius=hits[0].radius;
+    return {...charge,radius:hits[0].radius};
+  });
+  return BlastSettings.normalize({...settings,extraCharges});
 }
 function readBlastControls(){return BlastSettings.normalize(readBlastControlValues());}
 function restoreBlastControls() {
   if(typeof blastRockDrafts!=='undefined'){blastRockDrafts.clear();blastRockControlKey='';}
   const settings=BlastSettings.migrate(scene.blastSettings || {});
   for(const [key,[id,scale]] of Object.entries(BLAST_FIELDS)) document.getElementById(id).value=String(settings[key]/scale);
+  blastChargeDrafts=(settings.extraCharges||[]).map(charge=>blastChargeDraft(charge,settings));
+  const chargesStatus=document.getElementById("blastChargesStatus");if(chargesStatus)chargesStatus.textContent="";
   document.getElementById("blastCavityRadius").value="";
   const cavityChoice=document.getElementById("blastCavityChoice");
   if(cavityChoice) {cavityChoice.hidden=true;cavityChoice.replaceChildren();}
@@ -79,6 +185,7 @@ function restoreBlastControls() {
   blastBoundaryControlKey="";
   syncBlastBoundaryControls();
   syncBlastSourceControls();
+  syncBlastDeletionControls();
   if(typeof syncBlastRockControls==="function")syncBlastRockControls(true);
   if(typeof syncExplosiveLibrarySelection==="function")syncExplosiveLibrarySelection();
   if(typeof syncGasLibrarySelection==="function")syncGasLibrarySelection();
@@ -89,7 +196,12 @@ function syncBlastSourceControls() {
   document.querySelectorAll("[data-blast-source-mode]").forEach(element=>{element.hidden=(element.dataset.blastSourceMode==="gas")!==gasMode;});
   document.querySelectorAll("[data-product-eos]").forEach(element=>{element.hidden=!element.dataset.productEos.split(' ').includes(eos);});
   if(typeof syncGasEOSControls==='function')syncGasEOSControls();
+  renderBlastExtraCharges();
   if(typeof syncBlastCompatibility==='function')syncBlastCompatibility();
+}
+function syncBlastDeletionControls() {
+  const off=Number(document.getElementById("blastDeleteDistorted").value)!==1;
+  for(const key of BLAST_DELETION_KEYS)document.getElementById(BLAST_FIELDS[key][0]).disabled=off;
 }
 function syncBlastBoundaryControls() {
   const container=document.getElementById("blastBoundaryOverrides");if(!container)return;
@@ -143,6 +255,9 @@ function initializeBlastControls() {
   if(typeof initializeBlastCompatibility==='function')initializeBlastCompatibility();
   initializeBlastFractureControls();
   for(const id of ["blastSourceMode","blastProductEOS"])document.getElementById(id).addEventListener("change",syncBlastSourceControls);
+  document.getElementById("blastDeleteDistorted").addEventListener("change",syncBlastDeletionControls);
+  document.getElementById("addBlastCharge").addEventListener("click",addBlastCharge);
+  document.getElementById("detectBlastCharges").addEventListener("click",detectBlastCharges);
   document.getElementById("identifyBlastCavity").addEventListener("click",identifyBlastCavity);
   for(const id of ["blastX","blastY","blastRadius"])document.getElementById(id).addEventListener("input",()=>{
     document.getElementById("blastCavityStatus").textContent="";
@@ -284,7 +399,7 @@ async function startBlastWorkflow() {
       else BlastMaterials.validate(material,settings);
     });
     try {
-      const resolved=resolveBlastCavitySettings(model,settings);settings=resolved.settings;
+      const resolved=resolveBlastCavitySettings(model,settings);settings=resolveBlastExtraCharges(model,resolved.settings);renderBlastExtraCharges();
       document.getElementById("blastCavityRadius").value=blastCavityNumber(settings.radius);
       document.getElementById("blastCavityStatus").textContent=blastCavityText("已识别实际孔壁；装药半径保持不变。孔壁边数：")+resolved.edgeCount;
     } catch(error) { document.getElementById("blastCavityStatus").textContent=blastErrorText(error.message); throw error; }
@@ -308,6 +423,15 @@ async function startBlastWorkflow() {
     // OpenCourant reports early termination (element inversion) and card mappings.
     if(history.termination?.message)status.textContent+=`\n${history.termination.message}`;
     if(history.warnings?.length)status.textContent+=`\n${history.warnings.join('\n')}`;
+    if(history.holes?.length>1){
+      const ms=t=>(t*1e3).toPrecision(3);
+      status.textContent+=`\n多孔起爆：${history.holes.length} 个装药炮孔`+history.holes.map(h=>`\n炮孔 ${h.hole} (${blastCavityNumber(h.x)}, ${blastCavityNumber(h.y)}) m`+
+        (h.peakPressure!=null?`：峰值 ${(h.peakPressure/1e6).toPrecision(4)} MPa，脉冲 ${ms(h.pulse)} ms`:`：${h.explosive||h.products}`)+(h.delay>0?`，延时 ${ms(h.delay)} ms`:"")).join("");
+    }
+    if(history.elementDeletion){
+      const reasons=typeof ElementDeletion!=='undefined'?ElementDeletion.describeReasons(history.elementDeletion.reasons):'';
+      status.textContent+=`\n畸变单元删除：已删除 ${history.elementDeletion.deletedCells} 个岩体子单元${reasons?`（${reasons}）`:''}，删除区域在损伤云图中显示为 1。`;
+    }
     if(!await selectBlastFrame(history.completed===false?history.frames.length-1:0))throw new Error("爆破历史不可用，请重新计算。");
     setPage(typeof activateResultWorkspace === "function" ? "blast-results" : "results");setResultView("tnt");
     return blastHistory;

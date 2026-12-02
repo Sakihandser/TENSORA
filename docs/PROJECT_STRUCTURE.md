@@ -51,6 +51,14 @@
 - `src/pages/fsi.js`、`fsi-results.js`、`fsi-library.js`：二维设置页、结果页和流体材料库页；`src/pages/solid3d-fsi.js`：三维工作区的流固耦合阶段。
 - `TensoraCore/MfemFsi`、`scripts/build-mfem-fsi.ps1`：MFEM 驱动源码与构建脚本。说明见 `docs/FSI.md`。
 
+## 计算暂停与检查点（2026-12-02）
+
+- `server.js` 的 `serveSpecialtyRun()`：五个专业计算接口共用的请求处理，支持等待、NDJSON 流式与后台（`X-Tensora-Detach: 1`）三种调用，任务列表、全部暂停 / 继续、`events` 重连与 `result` 见 `docs/WINDOWS_LAUNCHER.md`。
+- `run-control.js`：专业计算的运行登记（`/api/specialty-runs/:id/pause|resume`）、进程树挂起 / 恢复、不计暂停时间的计时与超时，以及暂停检查点记录（`calculation-data/checkpoints/<key>.json`，`/api/checkpoints`）。必须在任何模块取用 `child_process.spawn` 之前加载。
+- `opencourant-restart.js`：OpenCourant Engine 的 `/RFILE` 检查点写出、从重启文件续算的 `_000N.rad` 生成、续算后动画帧与多段 TH 曲线合并。
+- `TensoraCore/ProcessControl/tensora_process_control.c`、`scripts/build-process-control.ps1`：挂起 / 恢复 / 结束整个进程树的辅助程序（缺失时回退到 PowerShell）；服务退出时用它结束仍被冻结的求解器进程。
+- `src/core/specialty-run.js`：前端暂停按钮、“发现暂停保存的检查点”对话框（请求头 `X-Tensora-Resume: ask|continue|fresh`）和启动时的检查点提示。
+
 ## 前端代码目录
 
 - `src/global/state.js`：全局 DOM 引用、颜色常量、材料配置、`scene`、视图状态、图层状态、交互状态。

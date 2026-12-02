@@ -263,3 +263,119 @@ test('2D explicit collision runs on the plane-strain slab',async()=>{
   assert.ok(!result.fields.includes('uz'));
   await assert.rejects(run({model,settings:{analysis:'explicit',planeMode:0}}),/平面应变/);
 });
+
+test('stopping during result conversion keeps aligned, readable modal, frequency and time prefixes',async()=>{
+  for(const analysis of ['modal','harmonic','transient','explicit']){
+    const controller=new AbortController();
+    const model=analysis==='explicit'?planeModel([{n:[6,3],size:[.1,.1]}],STEEL2D):cantilever2d(1000);
+    const settings={analysis,modes:5,freqMin:2,freqMax:200,freqPoints:10,harmonicModes:6,endTime:.012,timeStep:.001,
+      planeMode:analysis==='explicit'?1:0,explicitEndTime:.0004,explicitFrames:10,bodies:{1:{velocity:[1,0,0]}}};
+    const result=await run({model,settings},{signal:controller.signal,onProgress:p=>{
+      if(p.phase==='processing'&&p.fraction>0)controller.abort();
+    }});
+    assert.equal(result.completed,false,analysis);
+    assert.equal(result.termination.code,'cancelled');
+    assert.ok(result.frames.length>=1&&result.frames.length<=2,analysis);
+    if(analysis==='modal')assert.ok(result.modes.length>=result.frames.length);
+    if(analysis==='harmonic')assert.ok(result.fields.includes('phsyy'));
+    const last=result.frames.at(-1);
+    const buffer=await runner.readFrame(result.runId,last.index,{runsDirectory});
+    assert.equal(buffer.length,result.nodeCount*result.fields.length*4);
+    assert.deepEqual((await probe(result.runId,'0')).axis,result.frames.map(f=>f.value));
+  }
+});
+
+test('stopping a running implicit solve salvages completed on-disk increments',async()=>{
+  const controller=new AbortController(),model=cantilever2d(1000);
+  const settings={analysis:'transient',transientMethod:'direct',endTime:.1,timeStep:.0001,frames:101};
+  const result=await run({model,settings},{signal:controller.signal,onProgress:p=>{
+    if(p.phase==='solving'&&p.time>.002)controller.abort();
+  }});
+  assert.equal(result.termination?.code,'cancelled');
+  assert.ok(result.frames.length>1&&result.frames.at(-1).value<settings.endTime);
+  assert.ok(result.frames.every((f,i)=>!i||f.value>result.frames[i-1].value));
+});
+
+test('stopping a running explicit engine keeps its completed animation output',async()=>{
+  const controller=new AbortController(),solid=solidPayload([{n:[8,2,2],size:[.3,.06,.06]}],STEEL3D);
+  const settings={analysis:'explicit',explicitEndTime:.08,explicitFrames:100,threads:1,bodies:{1:{velocity:[5,0,0]}}};
+  const result=await run({solid,settings},{signal:controller.signal,onProgress:p=>{
+    if(p.phase==='engine'&&p.time>.004)controller.abort();
+  }});
+  assert.equal(result.termination?.code,'cancelled');
+  assert.ok(result.frames.length>1&&result.frames.at(-1).value<settings.explicitEndTime,JSON.stringify(result.frames.map(f=>f.value)));
+  assert.equal((await probe(result.runId,'0')).values.vx.at(-1)[0],5);
+});
+
+test('longitudinal pulse reaches separated probes at different saved times in 2D and 3D',async()=>{
+  const settings={analysis:'transient',transientMethod:'direct',endTime:.00016,timeStep:2e-6,frames:81,
+    load:{shape:'halfsine',duration:24e-6},threads:1};
+  for(const dimension of [2,3]){
+    let payload,nodes;
+    if(dimension===2){
+      const model=planeModel([{n:[50,2],size:[1,.04]}],{...STEEL2D,nu:0});
+      for(const n of model.nodes){n.fixUx=n.x===1;n.fixUy=true;if(n.x===0)n.forceX=100;}
+      nodes=model.nodes.map(n=>[n.x,n.y]);payload={model,settings};
+    }else{
+      const solid=solidPayload([{n:[50,1,1],size:[1,.04,.04]}],{...STEEL3D,poissonRatio:0});
+      nodes=solid.mesh.nodes;
+      nodes.forEach(([x],node)=>{
+        solid.settings.conditions.push({type:'fixedNode',node,axes:[x===1,true,true]});
+        if(x===0)solid.settings.conditions.push({type:'pointForce',node,fx:100,fy:0,fz:0});
+      });
+      payload={solid,settings};
+    }
+    const r=await run(payload),ids=[.2,.6].map(x=>nodes.findIndex(p=>Math.abs(p[0]-x)<1e-9));
+    const series=await probe(r.runId,ids.join(','));
+    const times=ids.map((_,k)=>{
+      const magnitudes=series.values.sxx.map(row=>Math.abs(row[k])),threshold=.2*Math.max(...magnitudes);
+      assert.ok(threshold>0);
+      return series.axis[magnitudes.findIndex(v=>v>=threshold)];
+    });
+    const expected=.4/Math.sqrt(2.1e11/7850);
+    assert.ok(Math.abs(times[1]-times[0]-expected)<12e-6,dimension+'D arrivals '+times.join(','));
+  }
+});
+
+test('a stopped eigensolve retains its completed frequency table before any complete field is available',async()=>{
+  const isolated=fs.mkdtempSync(path.join(runsDirectory,'basis-')),controller=new AbortController();
+  const result=await runner.runDynamics({model:cantilever2d(),settings:{analysis:'modal',modes:3}},{
+    runsDirectory:isolated,signal:controller.signal,onProgress:p=>{
+      if(p.phase!=='processing'||controller.signal.aborted)return;
+      // Reproduce a stop after .dat was flushed and before a complete FRD set.
+      const [job]=fs.readdirSync(isolated);
+      fs.truncateSync(path.join(isolated,job,'job.frd'),0);
+      controller.abort();
+    }
+  });
+  assert.equal(result.termination.code,'cancelled');
+  assert.equal(result.frames.length,0);
+  assert.equal(result.modes.length,3);
+  assert.ok(result.modes.every(m=>Number.isFinite(m.frequency)&&m.frequency>0));
+});
+
+test('archived amplitude-only harmonic fields recover the original stress phases from the solver file',async()=>{
+  const result=await run({model:cantilever2d(1000),settings:{analysis:'harmonic',freqMin:1,freqMax:120,freqPoints:5,harmonicModes:5}});
+  const index=2,raw=await runner.readFrame(result.runId,index,{runsDirectory});
+  const offset=result.fields.indexOf('phsyy')*result.nodeCount*4;
+  const summaryFile=path.join(runsDirectory,result.runId,'summary.json');
+  fs.writeFileSync(summaryFile,JSON.stringify({...result,fields:result.fields.filter(k=>!k.startsWith('phs'))}));
+  const extra=await runner.readLegacyCycle(result.runId,index,{runsDirectory});
+  const recoveredOffset=extra.keys.indexOf('phsyy')*result.nodeCount*4;
+  assert.deepEqual(extra.bytes.subarray(recoveredOffset,recoveredOffset+result.nodeCount*4),raw.subarray(offset,offset+result.nodeCount*4));
+});
+
+test('harmonic probes and instantaneous fields preserve signed component phase',()=>{
+  const vm=require('node:vm');
+  const source=fs.readFileSync(path.join(__dirname,'../src/core/dynamics-cycle.js'),'utf8');
+  const cycle=vm.runInNewContext(source+'\nDynamicsCycle');
+  const fields={syy:[3,3],phsyy:[179,-179]};
+  const probe=cycle.probeResponse(Object.keys(fields),[0,1],[.5,.5],(key,n)=>fields[key][n]);
+  assert.ok(probe.syy>2.99&&Math.abs(probe.phsyy)>179);
+  const c=cycle.coefficients({fields},'syy',3);
+  assert.ok(Math.abs(cycle.value(c,0,1,0)+cycle.value(c,0,-1,0))<1e-7);
+  fields.vm=[3,3];
+  for(const k of ['sxx','szz','sxy','syz','sxz']){fields[k]=[0,0];fields['ph'+k]=[0,0];}
+  const equiv=cycle.coefficients({fields},'vm',3);
+  assert.ok(Math.abs(cycle.value(equiv,0,1,0)-Math.abs(cycle.value(c,0,1,0)))<1e-6);
+});

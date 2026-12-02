@@ -22,7 +22,9 @@
    - 模态：输入所需的弹性模态阶数。程序按网格连通部件和约束方向计算剩余刚体自由度。每个完全自由的三维部件有 6 个，二维有 3 个。求解时额外提取特征对，结果表单独标出近零频率的刚体模态。
    - 谐响应：扫频起点/终点、相邻固有频率之间的频率点数（CalculiX 自动把频率点偏向共振峰）、模态阻尼比 ζ、参与叠加的模态数。结构中的载荷作为简谐力幅值。
    - 瞬态：选择模态叠加或直接积分，设置计算时长、时间步长、保存帧数、瑞利阻尼 α、β 和载荷时程。当时长不是步长的整数倍时，模态叠加使用均分时长且不大于输入值的步长，直接积分允许缩短最后一步。结果帧和测点使用求解器输出的时间。载荷时程可选阶跃、斜坡、正弦、半正弦脉冲、梯形脉冲或时间–系数表格。
-   - 显式：计算时长、保存帧数、时间步安全系数、重力、接触摩擦系数、是否部件间自动接触/自接触、是否施加结构外载荷（同样可选时程），以及：
+   - 显式：计算时长、保存帧数、重力、接触摩擦系数、是否部件间自动接触/自接触、是否施加结构外载荷（同样可选时程），以及：
+     - **时间步控制**：时间步安全系数；参考时间步 Δt₀（起步步长，写入 `/DTIX` 的 tIni：第一步不超过 Δt₀，之后每步最多增大 10%，仍受稳定条件约束；面板显示按网格估算的稳定步长，可一键填入）；最大时间步 Δt_max（`/DTIX` 的 tMax）；最小时间步 Δt_min 及其处理方式——质量缩放（`/DT/NODA/CST`，加节点质量保持步长）、删除该单元（`/DT/BRICK/DEL`，单元稳定步长低于 Δt_min 的实体单元被删除）或终止计算（`/DT/BRICK/STOP`，保留已算结果帧）。
+     - **畸变单元删除**：最小体积比（二维为面积比，`vdef_min`）、最大体积比（`vdef_max`，0 不启用）、三维最大长宽比（`ASP_max`，按 OpenCourant 定义，正四面体约为 1，阈值须大于网格初始最大值）以及翻转单元删除（`/NEGVOL/DEL`）。删除后计算继续，结果信息按求解器记录列出各判据删除的单元数。二维薄片的厚度会放大长宽比，因此长宽比判据只用于三维。
      - **部件初速度**：网格中互不相连的部分自动识别为部件（按颜色显示），为每个部件填写初速度；
      - **材料本构**：每种基础材料可选线弹性、双线性弹塑性（屈服应力、切线模量、可选失效塑性应变）或在“材料绑定”页为该材料激活的爆破材料卡（Johnson–Cook、JH2、Drucker–Prager 等）；
      - **刚性墙**：无限大平面，给出墙上一点与法向（三维可点选部件端面后“在选中面外侧添加刚性墙”），法向自动指向模型一侧。
@@ -44,6 +46,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `dynamics-settings.js` | 浏览器与 Node 共用的参数规范化、默认值、载荷时程、部件识别（`window.DynamicsSettings`） |
+| `element-deletion.js` | 动力学与爆破共用的畸变单元删除参数、OpenCourant 四面体长宽比和删除原因统计（`window.ElementDeletion`） |
 | `dynamics-model.js` | 把二维直接模型或三维网格 + CAD 条件整理为中性模型（坐标、单元、材料、节点力、约束） |
 | `dynamics-calculix.js` | CalculiX 卡片（模态 / 谐响应 / 瞬态）、二次单元与二维楔形拉伸、`.dat`/`.frd` 读取 |
 | `dynamics-explicit.js` | OpenCourant 卡片（部件、初速度、接触、刚性墙、重力、载荷、材料卡）、帧与时程读取 |
@@ -98,6 +101,6 @@ Enable **Dynamics** in Specialties to add the **Dynamics** (setup) and **Dynamic
 - **Modal analysis** — CalculiX `*FREQUENCY`: frequencies, mass-normalized mode shapes, participation factors and effective masses with cumulative ratios. Unrestrained models get extra rigid-body modes, which are labeled; spurious negative eigenvalues are dropped.
 - **Harmonic response** — CalculiX `*STEADY STATE DYNAMICS` on the modal basis with modal damping: displacement amplitude and phase, stress amplitude, the von Mises peak over a period and frequency-response curves. The model loads are the force amplitudes.
 - **Transient dynamics** uses CalculiX modal superposition by default, with direct integration as an option. Both methods support Rayleigh damping and load histories. For a nonintegral number of steps, modal superposition uses equal increments up to the specified end time. Direct integration can take a shorter final increment. Frame and probe timestamps come from the solver.
-- **Explicit impact** — OpenCourant: unconnected mesh pieces are parts with their own initial velocities; node-to-surface contact between parts (optional self-contact), planar rigid walls, gravity and optional time-varying loads; materials are linear elastic, bilinear plastic or a linked OpenCourant card. Results include energies and rigid-wall impulse and force.
+- **Explicit impact** — OpenCourant: unconnected mesh pieces are parts with their own initial velocities; node-to-surface contact between parts (optional self-contact), planar rigid walls, gravity and optional time-varying loads; materials are linear elastic, bilinear plastic or a linked OpenCourant card. Results include energies and rigid-wall impulse and force. Time step control offers the safety factor, a reference (starting) step and a maximum step (`/DTIX`), and a minimum step that triggers mass scaling, deletion of that element (`/DT/BRICK/DEL`) or a stop (`/DT/BRICK/STOP`). Distorted element deletion uses the minimum and maximum volume (2D: area) ratio, the 3D aspect ratio and inverted-element deletion; the run information lists the deletions per criterion.
 
 Implicit analyses use quadratic elements by default (C3D10; 2D models are extruded into one layer of C3D15 wedges — plane strain fixes the out-of-plane motion, plane stress is a thin free layer — because CalculiX's own plane elements do not carry concentrated loads into steady-state dynamics). Solver threads scale with the mesh size; a multithreaded PaStiX crash is retried on one thread, and OpenCourant animation frames are converted by parallel `anim_to_vtk` processes. The result pages provide contour playback, mode-shape animation, the mode table, curves, node probes and JSON/CSV export. See the examples and validation sections above.

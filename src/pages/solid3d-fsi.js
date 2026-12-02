@@ -25,8 +25,8 @@ const SPH_IDS=[...Object.values(SPH_FORM),...Object.values(SPH_VECTORS).flat()];
 
 export function createFsiPanel(ctx){
   const $=id=>document.getElementById(id);
-  let roles={},faces={},fluids=[],fluidId=null,embeddedFluid=null,run=null,frame=null,frameIndex=-1,request=null,playback=null,loadTicket=0;
-  const cache=new Map();
+  let roles={},faces={},fluids=[],fluidId=null,embeddedFluid=null,run=null,frame=null,frameIndex=-1,request=null,playback=null,playbackToken=0,loadTicket=0;
+  const cache=new ResultFrameCache();
   let recording=false;
 
   // ------------------------------------------------------------ settings
@@ -204,7 +204,14 @@ export function createFsiPanel(ctx){
     await showFrame(summary.frames.length-1);
   }
   async function loadFrame(index,summary=run){
-    if(summary===run&&cache.has(index))return cache.get(index);
+    if(summary===run){
+      const meshFloats=summary.nodeCount*(summary.fields.length+3);
+      const particleFloats=(summary.particleCount||0)*((summary.particleFields?.length||0)+3);
+      return cache.load(index,4*(meshFloats+particleFloats),()=>readFrame(index,summary));
+    }
+    return readFrame(index,summary);
+  }
+  async function readFrame(index,summary){
     const response=await fetch(`./api/fsi-runs/${summary.runId}/frames/${index}`,{cache:'no-store'});
     if(!response.ok)throw Error('流固耦合结果帧已清理，请重新计算。');
     const all=new Float32Array(await response.arrayBuffer()),n=summary.nodeCount;
@@ -228,17 +235,13 @@ export function createFsiPanel(ctx){
     for(let i=0;i<n;i++)for(let d=0;d<3;d++){const v=nodeFields[['ux','uy','uz'][d]]?.[i];displacementVector[i*3+d]=Number.isFinite(v)?v:0;}
     const stats=summary.frames[index].stats;
     const data={index,nodeFields,flowGeometry,displacementVector,particles,maxVelocity:stats.vmag?.[1]||0,maxDisplacement:stats.umag?.[1]||0,maxVonMises:stats.vm?.[1]||0,time:summary.frames[index].time};
-    if(summary===run){
-      cache.set(index,data);
-      if(cache.size>4)cache.delete(cache.keys().next().value);
-    }
     return data;
   }
   async function showFrame(index){
     const ticket=++loadTicket;
     const data=await loadFrame(index);
     if(ticket!==loadTicket)return;
-    frame=data;frameIndex=index;
+    frame=data;frameIndex=index;$('solid3dFsiFrame').value=String(index);
     const f=run.frames[index];
     $('solid3dFsiSummary').textContent=[run.frames.length>1?`帧 ${index+1} / ${run.frames.length}`:'',f.time!=null?`t = ${f.time.toPrecision(5)} s`:'',
       `最大位移 ${(f.stats.umag?.[1]||0).toExponential(3)} m`,f.stats.vm?`最大 von Mises ${f.stats.vm[1].toExponential(3)} Pa`:'',
@@ -246,18 +249,21 @@ export function createFsiPanel(ctx){
     ctx.draw();
     updateFrameActions();
   }
-  function stopPlayback(){clearTimeout(playback);playback=null;$('solid3dPlayFsi').textContent='播放 / 暂停';}
+  function stopPlayback(){playbackToken++;if(playback!==null)loadTicket++;clearTimeout(playback);playback=null;$('solid3dPlayFsi').textContent='播放 / 暂停';}
   function play(){
     if(playback!==null){stopPlayback();return;}
-    const slider=$('solid3dFsiFrame');
-    if(slider.value===slider.max)slider.value='0';
+    const token=++playbackToken,slider=$('solid3dFsiFrame');
+    let next=slider.value===slider.max?0:Number(slider.value);
+    $('solid3dPlayFsi').textContent='暂停';
     const step=async()=>{
-      try{await showFrame(Number(slider.value));}catch(error){ctx.status(error.message);stopPlayback();return;}
-      if(playback===null)return;
-      if(slider.value===slider.max){
-        if(!$('solid3dFsiLoop').checked){stopPlayback();return;}
-        slider.value='0';
-      }else slider.stepUp();
+      if(token!==playbackToken)return;
+      try{await showFrame(next);}catch(error){
+        if(token===playbackToken){ctx.status(error.message);stopPlayback();}
+        return;
+      }
+      if(token!==playbackToken)return;
+      if(next===Number(slider.max)&&!$('solid3dFsiLoop').checked){stopPlayback();return;}
+      next=(next+1)%(Number(slider.max)+1);
       playback=setTimeout(step,Math.max(40,200/Number($('solid3dFsiSpeed').value)));
     };
     playback=setTimeout(step,0);

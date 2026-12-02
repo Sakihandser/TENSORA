@@ -2,10 +2,10 @@
 // of the SU2/MFEM structural response on the shared mesh, deformed geometry,
 // velocity arrows, frame playback for transient runs and interface
 // convergence history. Values are read from the saved solver frames.
-let fsiResult=null,fsiResultModel=null,fsiFrameCache=new Map(),fsiFrame=null,fsiFrameIndex=0,fsiPlayback=null,fsiLoadTicket=0;
+let fsiResult=null,fsiResultModel=null,fsiFrameCache=new ResultFrameCache(),fsiFrame=null,fsiFrameIndex=0,fsiPlayback=null,fsiPlaybackToken=0,fsiLoadTicket=0;
 let fsiCamera={zoom:1,panX:0,panY:0},fsiDrag=null;
 let fsiPostFrame=null,fsiProfilePoints=[],fsiPickingProfile=false,fsiProfileSamples=[],fsiProbePanel=null;
-let fsiRecording=false,fsiReferenceBounds=null,fsiInterfaces=null,fsiSolidNodes=[];
+let fsiRecording=false,fsiReferenceBounds=null,fsiInterfaces=null,fsiSolidNodes=[],fsiBoundaryEdges=[];
 const FSI_FIELD_INFO={
   pressure:['流体压力 p','Pa','fluid'],vmag:['流速大小 |v|','m/s','fluid'],vx:['流速 X 分量 vx','m/s','fluid'],vy:['流速 Y 分量 vy','m/s','fluid'],vz:['流速 Z 分量 vz','m/s','fluid'],
   vorticity:['涡量 ω','1/s','fluid'],q:['Q 判据','1/s²','fluid'],cp:['压力系数 Cp','1','fluid'],density:['流体密度 ρ','kg/m³','fluid'],temperature:['流体温度 T','K','fluid'],mach:['马赫数 Ma','1','fluid'],
@@ -18,16 +18,19 @@ const $fr=id=>document.getElementById(id);
 const fsiPathlines=FsiPaths.create(renderFsiResults);
 
 function clearFsiResult(){
+  gpuMeshRenderer.release(fsiResult);fsiBoundaryEdges=[];fsiSolidNodes=[];
   stopFsiPlayback();++fsiLoadTicket;fsiResult=null;fsiResultModel=null;fsiFrameCache.clear();fsiFrame=null;fsiFrameIndex=0;
   resetFsiPost();
   syncFsiResultControls();renderFsiResults();
 }
 async function setFsiResult(result,{model}){
+  gpuMeshRenderer.release(fsiResult);
   stopFsiPlayback();
   fsiResult=result;fsiResultModel=model;fsiFrameCache.clear();fsiFrame=null;
   $fr('fsiScale').value='1';
   resetFsiPost();
   fsiSolidNodes=[...new Set(model.cells.flatMap((cell,i)=>model.cellRoles[i]==='solid'?cell:[]))];
+  fsiBoundaryEdges=fsiSolidBoundary(model);
   fsiReferenceBounds=[Infinity,Infinity,-Infinity,-Infinity];
   for(const [x,y] of model.nodes){
     fsiReferenceBounds[0]=Math.min(fsiReferenceBounds[0],x);
@@ -44,39 +47,40 @@ async function setFsiResult(result,{model}){
   await showFsiFrame(result.frames.length-1);
 }
 async function loadFsiFrame(index,run=fsiResult){
-  if(run===fsiResult&&fsiFrameCache.has(index))return fsiFrameCache.get(index);
+  if(run===fsiResult)return fsiFrameCache.load(index,4*run.nodeCount*run.fields.length,()=>readFsiFrame(index,run));
+  return readFsiFrame(index,run);
+}
+async function readFsiFrame(index,run){
   const response=await fetch(`./api/fsi-runs/${run.runId}/frames/${index}`,{cache:'no-store'});
   if(!response.ok)throw Error('流固耦合结果帧已清理，请重新计算。');
   const all=new Float32Array(await response.arrayBuffer()),n=run.nodeCount;
   if(all.length!==run.fields.length*n)throw Error('流固耦合结果帧数据不完整。');
   const fields={};run.fields.forEach((key,k)=>{fields[key]=all.subarray(k*n,(k+1)*n);});
-  const data={fields,index};
-  if(run===fsiResult){
-    fsiFrameCache.set(index,data);
-    if(fsiFrameCache.size>6)fsiFrameCache.delete(fsiFrameCache.keys().next().value);
-  }
-  return data;
+  return {fields,index};
 }
 async function showFsiFrame(index){
   const ticket=++fsiLoadTicket;
   const data=await loadFsiFrame(index);
   if(ticket!==fsiLoadTicket)return;
-  fsiFrame=data;fsiFrameIndex=index;
+  fsiFrame=data;fsiFrameIndex=index;$fr('fsiFrame').value=String(index);
   renderFsiResults();
   fsiProbePanel?.refresh();
 }
-function stopFsiPlayback(){if(fsiPlayback!==null)clearTimeout(fsiPlayback);fsiPlayback=null;const b=$fr('fsiPlay');if(b)b.textContent='播放过程';}
+function stopFsiPlayback(){fsiPlaybackToken++;if(fsiPlayback!==null){clearTimeout(fsiPlayback);fsiLoadTicket++;}fsiPlayback=null;const b=$fr('fsiPlay');if(b)b.textContent='播放过程';}
 function playFsi(){
   if(fsiPlayback!==null){stopFsiPlayback();return;}
-  const slider=$fr('fsiFrame');if(slider.value===slider.max)slider.value='0';
+  const token=++fsiPlaybackToken,slider=$fr('fsiFrame');
+  let next=slider.value===slider.max?0:Number(slider.value);
   $fr('fsiPlay').textContent='暂停';
   const step=async()=>{
-    try{await showFsiFrame(Number(slider.value));}catch(error){$fr('fsiResultStatus').textContent=error.message;stopFsiPlayback();return;}
-    if(fsiPlayback===null)return;
-    if(slider.value===slider.max){
-      if(!$fr('fsiLoop').checked){stopFsiPlayback();return;}
-      slider.value='0';
-    }else slider.stepUp();
+    if(token!==fsiPlaybackToken)return;
+    try{await showFsiFrame(next);}catch(error){
+      if(token===fsiPlaybackToken){$fr('fsiResultStatus').textContent=error.message;stopFsiPlayback();}
+      return;
+    }
+    if(token!==fsiPlaybackToken)return;
+    if(next===Number(slider.max)&&!$fr('fsiLoop').checked){stopFsiPlayback();return;}
+    next=(next+1)%(Number(slider.max)+1);
     fsiPlayback=setTimeout(step,Math.max(40,400/Number($fr('fsiPlaybackSpeed').value)));
   };
   fsiPlayback=setTimeout(step,0);
@@ -158,21 +162,24 @@ function fsiFieldRange(key){
   }
   return fsiResult.frames[fsiFrameIndex]?.stats[key]||[0,0];
 }
-function fsiColor(v,min,max,diverging){
-  if(!Number.isFinite(v))return null;
-  if(diverging&&min<0&&max>0){
-    const m=Math.max(-min,max)||1,t=Math.min(1,Math.abs(v)/m);
-    const a=[244,246,244],b=v<0?[47,111,179]:[180,35,24];
-    return `rgb(${a.map((c,i)=>Math.round(c+(b[i]-c)*t)).join(',')})`;
-  }
-  const t=Math.min(1,Math.max(0,max>min?(v-min)/(max-min):0));
-  return `hsl(${Math.round(220*(1-t))},82%,${Math.round(46+6*Math.sin(Math.PI*t))}%)`;
+function fsiSolidBoundary(model){
+  const edges=new Map();
+  model.cells.forEach((cell,c)=>{
+    if(model.cellRoles[c]!=='solid')return;
+    for(let k=0;k<3;k++){
+      const a=cell[k],b=cell[(k+1)%3],id=Math.min(a,b)+','+Math.max(a,b);
+      edges.set(id,edges.has(id)?null:[a,b]);
+    }
+  });
+  return [...edges.values()].filter(Boolean);
 }
 function renderFsiResults(){
   const canvas=$fr('fsiCanvas');if(!canvas||currentPageKey()!=='fsi-results')return;
   const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
   const dpr=window.devicePixelRatio||1,w=rect.width,h=rect.height;
-  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  const width=Math.round(w*dpr),height=Math.round(h*dpr);
+  if(canvas.width!==width)canvas.width=width;
+  if(canvas.height!==height)canvas.height=height;
   const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.fillStyle='#f6f9fb';ctx.fillRect(0,0,w,h);
   const status=$fr('fsiResultStatus');
@@ -196,36 +203,48 @@ function renderFsiResults(){
   const project=p=>[w/2+fsiCamera.panX+(p[0]-cx)*fit,h/2+fsiCamera.panY-(p[1]-cy)*fit];
   canvas._fsiInverse=(x,y)=>[(x-w/2-fsiCamera.panX)/fit+cx,-(y-h/2-fsiCamera.panY)/fit+cy];
   const showMesh=$fr('fsiShowMesh').checked;
-  const isolines=values&&$fr('fsiShowIsolines').checked&&max>min?[]:null;
-  model.cells.forEach((cell,c)=>{
-    const role=model.cellRoles[c];if(role!=='fluid'&&role!=='solid')return;
-    const active=info[2]==='all'||info[2]===role;
-    const filtered=zone!=='all'&&zone!==role;
-    const pts=cell.map(i=>project(role==='fluid'?post.flowDisplay[i]:pos(i)));
-    ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.lineTo(...pts[2]);ctx.closePath();
-    if(filtered){ctx.fillStyle='rgba(225,231,235,.35)';ctx.fill();return;}
-    if(active&&values){
-      const avg=(values[cell[0]]+values[cell[1]]+values[cell[2]])/3;
-      ctx.fillStyle=fsiColor(avg,min,max,diverging)||'#dfe6ea';
-      if(isolines){
-        const levels=diverging&&min<0&&max>0?[-Math.max(-min,max),Math.max(-min,max)]:[min,max];
-        addFsiIsolines(isolines,pts,cell.map(i=>values[i]),...levels);
-      }
-    }else ctx.fillStyle=role==='solid'?'#c9ced2':'rgba(214,233,243,.6)';
-    ctx.fill();
-    if(showMesh){ctx.strokeStyle='rgba(40,60,72,.25)';ctx.lineWidth=.5;ctx.stroke();}
-    else{ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.6;ctx.stroke();}
-  });
-  if(isolines?.length){
+  const colorAt=v=>contourColor(v,min,max,diverging,true);
+  const fields=fsiFrame.fields,solid={ux:fields.ux,uy:fields.uy};
+  const fluid=fields.flowUx&&fields.flowUy?{ux:fields.flowUx,uy:fields.flowUy}:fsiResult.engine==='oneway'?{}:{...solid};
+  for(const [role,style] of [['fluid',fluid],['solid',solid]]){
+    if(zone!=='all'&&zone!==role){
+      style.color=[225/255,231/255,235/255,.35];style.hideEdges=true;
+    }else if(!values||(info[2]!=='all'&&info[2]!==role)){
+      style.color=role==='solid'?[201/255,206/255,210/255,1]:[214/255,233/255,243/255,.6];
+    }
+  }
+  const styles={fluid,solid},revision=[fsiFrameIndex,key,min,max,zone].join('/');
+  const gpu=gpuMeshRenderer.draw(ctx,{width:w,height:h,scale:fit,offsetX:w/2+fsiCamera.panX-cx*fit,offsetY:h/2+fsiCamera.panY+cy*fit},
+    dpr,fsiResult,'contour',revision,reuse=>buildGpuContour(model.nodes,model.cells,values,c=>styles[model.cellRoles[c]],colorAt,null,reuse),
+    {dynamic:true,factor:scale,stroke:showMesh?[40/255,60/255,72/255,.25]:null,lineWidth:.5});
+  if(!gpu){
+    model.cells.forEach((cell,c)=>{
+      const role=model.cellRoles[c],style=styles[role];if(!style)return;
+      const points=role==='fluid'?post.flowDisplay:post.display;
+      const [a,b,d]=cell.map(i=>project(points[i]));
+      ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...d);ctx.closePath();
+      const color=style.color||colorAt((values[cell[0]]+values[cell[1]]+values[cell[2]])/3);
+      ctx.fillStyle=contourCssColor(color);ctx.fill();
+      if(!style.hideEdges){ctx.strokeStyle=showMesh?'rgba(40,60,72,.25)':ctx.fillStyle;ctx.lineWidth=showMesh ? .5 : .6;ctx.stroke();}
+    });
+  }
+  if(values&&$fr('fsiShowIsolines').checked&&max>min){
+    const signature=revision+'/'+scale;
+    if(post.isolines?.signature!==signature){
+      const segments=[],levels=diverging&&min<0&&max>0?[-Math.max(-min,max),Math.max(-min,max)]:[min,max];
+      model.cells.forEach((cell,c)=>{
+        const role=model.cellRoles[c];if(!styles[role]||styles[role].color)return;
+        const points=role==='fluid'?post.flowDisplay:post.display;
+        addFsiIsolines(segments,cell.map(i=>points[i]),cell.map(i=>values[i]),...levels);
+      });
+      post.isolines={signature,segments};
+    }
     ctx.beginPath();
-    for(const [a,b] of isolines){ctx.moveTo(...a);ctx.lineTo(...b);}
+    for(const [a,b] of post.isolines.segments){ctx.moveTo(...project(a));ctx.lineTo(...project(b));}
     ctx.strokeStyle='rgba(23,33,44,.70)';ctx.lineWidth=.9;ctx.stroke();
   }
-  // Interface outline (solid boundary) on top.
-  const edges=new Map();
-  model.cells.forEach((cell,c)=>{if(model.cellRoles[c]!=='solid')return;for(let k=0;k<3;k++){const a=cell[k],b=cell[(k+1)%3],id=a<b?`${a},${b}`:`${b},${a}`;edges.set(id,(edges.get(id)||0)+1);}});
   ctx.strokeStyle='#263b47';ctx.lineWidth=1.4;ctx.beginPath();
-  for(const [id,count] of edges)if(count===1){const [a,b]=id.split(',').map(Number);ctx.moveTo(...project(pos(a)));ctx.lineTo(...project(pos(b)));}
+  for(const [a,b] of fsiBoundaryEdges){ctx.moveTo(...project(pos(a)));ctx.lineTo(...project(pos(b)));}
   ctx.stroke();
   if(zone!=='solid'&&$fr('fsiShowArrows').checked&&fsiFrame.fields.vx&&fsiFrame.fields.vy){
     drawFsiArrows(ctx,model,project,i=>post.flowDisplay[i],w,h);

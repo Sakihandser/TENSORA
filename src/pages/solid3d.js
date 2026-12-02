@@ -8,6 +8,7 @@ import { drawLoadGlyphs } from './solid3d-load-view.js';
 import { deformationFrame3d, initiationThresholds } from './solid3d-deformation.js';
 import { createBlastPanel, BLAST_FIELD_LABELS, BLAST_UNIT_FIELDS, blastFieldUnit } from './solid3d-blast.js';
 import { createFsiPanel, FSI_FIELD_LABELS, fsiFieldUnit } from './solid3d-fsi.js';
+import { liveTetSurfaces, prepareCycleColors, prepareModeSurface, setModeInfluences, updateFrameSurface } from './solid3d-result-surfaces.js';
 import { createDynamicsPanel, DYNAMICS_FIELD_LABELS } from './solid3d-dynamics.js';
 import { addTriangleVelocity, createVelocityVectors, hasVelocity, particleVelocitySamples, sectionVelocitySamples } from './solid3d-velocity-vectors.js';
 import { createFsiStreamlines } from './solid3d-fsi-streamlines.js';
@@ -20,7 +21,7 @@ import { geometryLoadTypes, isLinearLoad, isLinearSurfaceLoad, isPressureLoad,
 const $=id=>document.getElementById(id), host=$('solid3dViewport');
 const scene=new THREE.Scene();scene.background=new THREE.Color('#edf4f7');
 const camera=new THREE.PerspectiveCamera(45,1,.001,1e8);camera.up.set(0,0,1);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));host.append(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));host.append(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
 const velocityVectors=createVelocityVectors(scene,camera,controls,host);
 const fsiStreamlines=createFsiStreamlines(scene,draw);
@@ -131,7 +132,18 @@ function geometryChanged({resetVisibility=false}={}){
   renderVolumes();showConditions();
   schedulePreview();
 }
-function clearGroup(){while(group.children.length){const child=group.children[0];group.remove(child);child.traverse(object=>{object.geometry?.dispose();if(Array.isArray(object.material))object.material.forEach(m=>m.dispose());else object.material?.dispose();});}}
+function clearGroup(retainFrames=false){
+  while(group.children.length){
+    const child=group.children[0];
+    group.remove(child);
+    if(retainFrames&&child.userData.frameDrawable)continue;
+    child.traverse(object=>{
+      object.geometry?.dispose();
+      if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());
+      else object.material?.dispose();
+    });
+  }
+}
 function numeric(id){const v=Number($(id).value);if(!Number.isFinite(v))throw Error(`${id} 输入无效`);return v;}
 function fit(){
   const box=new THREE.Box3();
@@ -232,13 +244,15 @@ const displayedResult=()=>stage==='deformation-results'?deformationFrame:stage==
   :stage==='fsi-results'?fsiPanel?.frame()||null:stage==='dynamics-results'?dynamicsPanel?.frame()||null:stage==='deformation'||stage==='blast'||stage==='fsi'||stage==='dynamics'?null:result;
 FIELD_LABELS.damageEvolution='损伤 D';
 Object.assign(FIELD_LABELS,BLAST_FIELD_LABELS,FSI_FIELD_LABELS,DYNAMICS_FIELD_LABELS);
-const fieldUnit=key=>stage==='fsi-results'&&fsiFieldUnit(key)?fsiFieldUnit(key):/^ph[xyz]$/.test(key)?'°':key==='peeq'?'1':blastFieldUnit(key);
+const fieldUnit=key=>stage==='dynamics-results'&&DynamicsUI.UNITS[key]?DynamicsUI.UNITS[key]:stage==='fsi-results'&&fsiFieldUnit(key)?fsiFieldUnit(key):/^ph[xyz]$/.test(key)?'°':key==='peeq'?'1':blastFieldUnit(key);
 const SAFETY_COLORS=['#2f8f46','#f2c94c','#e76f51','#b42318','#64748b'];
 const SAFETY_LABELS=['安全','抗压超限','抗拉超限','屈服超限','未完成校核'];
-function displayColor(v,min,max){
-  if(!Number.isFinite(v))return new THREE.Color('#c5ccd1');
-  if(min<0&&max>0){const magnitude=Math.max(-min,max)||1,t=Math.min(1,Math.abs(v)/magnitude);return new THREE.Color('#f4f6f4').lerp(new THREE.Color(v<0?'#2f6fb3':'#b42318'),t);}
-  const t=Math.min(1,Math.max(0,max>min?(v-min)/(max-min):0));return new THREE.Color().setHSL(.61*(1-t),.88,.48);
+const neutralColor=new THREE.Color('#c5ccd1'),zeroColor=new THREE.Color('#f4f6f4');
+const negativeColor=new THREE.Color('#2f6fb3'),positiveColor=new THREE.Color('#b42318');
+function displayColor(v,min,max,out=new THREE.Color()){
+  if(!Number.isFinite(v))return out.copy(neutralColor);
+  if(min<0&&max>0)return out.copy(zeroColor).lerp(v<0?negativeColor:positiveColor,Math.min(1,Math.abs(v)/Math.max(-min,max)));
+  const t=Math.min(1,Math.max(0,max>min?(v-min)/(max-min):0));return out.setHSL(.61*(1-t),.88,.48);
 }
 function drawGuideLines(segments,color,depthTest){
   if(!segments.length)return;
@@ -308,8 +322,34 @@ function drawBoundRestraints(visibleFaces,scale){
   drawGuidePoints([...fixed].map(id=>mesh.nodes[id]).filter(Boolean),0x185ab5,5);
   drawGuidePoints([...loaded].map(id=>mesh.nodes[id]).filter(Boolean),0xb75e06,5);
 }
+let frameSurfaces=null,modeSurfaces=[],moveModeProbes=null,axisLayout=null;
+const resultExtentCache=new WeakMap();
+let sectionPhaseStamp=0;
+function dynamicsLegend(key,frame,run,angle){
+  if(!run?.frames[frame?.index]?.stats[key])return;
+  const range=DynamicsUI.fieldRange(run,frame.index,key,$('solid3dDynFixedColor').checked);
+  const field=angle==null?null:DynamicsCycle.coefficients(frame,key,range[1]);
+  const name=field?DynamicsUI.instantLabel(key):DynamicsUI.fieldLabel(run,key);
+  const min=field?(field.kind===1?-range[1]:0):range[0];
+  const text=name+'：'+min.toExponential(4)+' 至 '+range[1].toExponential(4)+' '+fieldUnit(key);
+  if($('solid3dLegend').textContent!==text)$('solid3dLegend').textContent=text;
+}
+function animateMode(manual=false){
+  if(stage!=='dynamics-results')return;
+  const scale=$('solid3dShowDeformed').checked?dynamicsPanel.displayScale():0;
+  const angle=dynamicsPanel.harmonicAngle();
+  dynamicsPanel.syncPhase();
+  DynamicsCycle.syncSelector($('solid3dDisplay'),dynamicsPanel.run(),dynamicsPanel.frame()?.fields,angle!=null);
+  if(sectionView.mode()!=='surface'){
+    if(manual||performance.now()-sectionPhaseStamp>=40){sectionView.render();sectionPhaseStamp=performance.now();}
+    return;
+  }
+  setModeInfluences(modeSurfaces,scale,angle);
+  dynamicsLegend($('solid3dDisplay').value,dynamicsPanel.frame(),dynamicsPanel.run(),angle);
+  moveModeProbes?.(scale);
+}
 function draw(){
-  clearGroup();
+  modeSurfaces=[];moveModeProbes=null;
   host.dataset.loadGlyphs='0';
   const sectionMode=sectionView.mode();
   const showSurface=sectionMode==='surface';
@@ -322,7 +362,6 @@ function draw(){
   $('solid3dFsiScale').disabled=!showSurface||!fsiFrame;
   $('solid3dShowDeformed').disabled=!showSurface;
   axes.visible=$('solid3dShowAxes').checked;
-  for(const helper of [...axes.children]){axes.remove(helper);helper.geometry.dispose();helper.material.dispose();}
   const view=displayedSolid();
   const mode=$('solid3dDisplay').value,scale=stage==='dynamics-results'&&dynamicsPanel?dynamicsPanel.displayScale():numeric(stage==='fsi-results'?'solid3dFsiScale':'solid3dScale');
   const displayFsiDeformed=showSurface&&Boolean(fsiFrame?.nodeFields?.[mode])&&$('solid3dShowDeformed').checked;
@@ -333,23 +372,32 @@ function draw(){
   fsiVolumes.update({mesh:view===mesh?mesh:null,run:fsiRun,frame:fsiFrame,hidden:hiddenVolumes});
   fsiLine.update({mesh:view===mesh?mesh:null,run:fsiRun,frame:fsiFrame,hidden:hiddenVolumes,field:mode,
     label:FIELD_LABELS[mode],unit:fieldUnit(mode),role:fsiFrame&&!fsiFrame.particles&&Object.hasOwn(FSI_FIELD_LABELS,mode)?'fluid':'solid'});
-  const extent=new THREE.Box3();
-  const point=new THREE.Vector3();
-  for(const p of view?.nodes||[])extent.expandByPoint(point.fromArray(p));
-  const axisSize=Math.max(.01,extent.isEmpty()?1:extent.getSize(point).length());
-  axes.add(new THREE.AxesHelper(axisSize*.45));
-  const grid=new THREE.GridHelper(axisSize*1.5,10,0x93adb9,0xcadce3);
+  DynamicsCycle.syncSelector($('solid3dDisplay'),stage==='dynamics-results'?dynamicsPanel?.run():null,dynamicsPanel?.frame()?.fields,stage==='dynamics-results'&&dynamicsPanel?.harmonicAngle()!=null);
+  const frameRun=fsiRun||(stage==='dynamics-results'?dynamicsPanel?.run():null);
+  let axisSize=frameRun&&view?resultExtentCache.get(view):null;
+  if(!axisSize){
+    const extent=new THREE.Box3(),point=new THREE.Vector3();
+    for(const p of view?.nodes||[])extent.expandByPoint(point.fromArray(p));
+    axisSize=Math.max(.01,extent.isEmpty()?1:extent.getSize(point).length());
+    if(frameRun&&view)resultExtentCache.set(view,axisSize);
+  }
   const plane=stage==='home'?$('solid3dBasePlane').value:'XY';
-  if(plane==='XY')grid.rotation.x=Math.PI/2;
-  if(plane==='YZ')grid.rotation.z=Math.PI/2;
-  axes.add(grid);
-  if(!view){$('solid3dMetrics').textContent='节点 0 · 四面体 0';return;}
+  if(axisLayout?.size!==axisSize||axisLayout.plane!==plane){
+    for(const helper of [...axes.children]){axes.remove(helper);helper.geometry.dispose();helper.material.dispose();}
+    axes.add(new THREE.AxesHelper(axisSize*.45));
+    const grid=new THREE.GridHelper(axisSize*1.5,10,0x93adb9,0xcadce3);
+    if(plane==='XY')grid.rotation.x=Math.PI/2;
+    if(plane==='YZ')grid.rotation.z=Math.PI/2;
+    axes.add(grid);axisLayout={size:axisSize,plane};
+  }
+  if(!view){clearGroup();frameSurfaces=null;$('solid3dMetrics').textContent='节点 0 · 四面体 0';return;}
   const analysisView=view===mesh;
   const plotted=displayedResult();
-  const displacementVector=stage==='dynamics-results'?dynamicsPanel?.displayVector():plotted?.displacementVector;
+  const displacementVector=plotted?.displacementVector;
   const values=analysisView&&showSurface?plotted?.nodeFields?.[mode]||null:null,safety=analysisView&&showSurface&&mode==='safety'&&!!plotted?.surfaceSafety;
   let min=0,max=0;
   if(values?.length){min=Infinity;max=-Infinity;for(const value of values){if(!Number.isFinite(value))continue;if(value<min)min=value;if(value>max)max=value;}if(!Number.isFinite(min))min=max=0;}
+  if(stage==='dynamics-results'&&values)[min,max]=DynamicsUI.fieldRange(frameRun,plotted.index,mode,$('solid3dDynFixedColor').checked);
   if(values&&(mode==='damageEvolution'||(BLAST_UNIT_FIELDS.has(mode)&&stage==='blast-results'))){min=0;max=1;}
   // SPH fluid–structure results: particles share the color scale with the structure.
   const particleData=stage==='fsi-results'&&analysisView&&showSurface?fsiPanel?.particles():null;
@@ -361,6 +409,17 @@ function draw(){
     if(Number.isFinite(lo)){min=lo;max=hi;}
   }
   const hiddenNow=stage==='fsi-results'&&fsiPanel?.sphHiddenVolumes()?new Set([...hiddenVolumes,...fsiPanel.sphHiddenVolumes()]):hiddenVolumes;
+  const oscillating=stage==='dynamics-results'&&['modal','harmonic'].includes(frameRun?.analysis);
+  const cacheable=!!(frameRun&&analysisView&&showSurface&&(values||particleValues)&&!oscillating);
+  const signature=cacheable?JSON.stringify([mode,[...hiddenNow],$('solid3dShowGeometry').checked,
+    fsiStreamlines.transparent(),fsiVolumes.transparent(),Boolean(particleData),fsiVolumes.hasWaterSurface(),plotted?.deletion?.count||0]):null;
+  const reuse=cacheable&&frameSurfaces?.run===frameRun&&frameSurfaces.mesh===view&&frameSurfaces.signature===signature;
+  const frameChanged=!reuse||frameSurfaces.frame!==plotted;
+  const surfaceScale=$('solid3dShowDeformed').checked?scale:0;
+  const updateSurface=frameChanged||frameSurfaces.scale!==surfaceScale||frameSurfaces.min!==min||frameSurfaces.max!==max;
+  clearGroup(reuse);
+  if(!reuse)frameSurfaces=cacheable?{run:frameRun,mesh:view,signature,faces:new Map(),particles:null}:null;
+  if(frameSurfaces){frameSurfaces.frame=plotted;frameSurfaces.scale=surfaceScale;frameSurfaces.min=min;frameSurfaces.max=max;}
   const palette=['#6b9fb5','#b68c69','#8da676','#aa83a8','#6c9c91'];
   const showShell=sectionMode==='context'&&$('solid3dShowGeometry').checked;
   const visibleFaces=[];
@@ -368,8 +427,19 @@ function draw(){
   const volumeRoles=fsiRun?.settings.volumeRoles;
   const flowField=Object.hasOwn(FSI_FIELD_LABELS,mode),stressField=mode==='vm'||/^s[xyz][xyz]$/.test(mode);
   const flowNodes=displayFsiDeformed&&!fsiFrame.particles?fsiFlowMesh(mesh,fsiRun,fsiFrame).nodes:null;
-  for(const surface of showSurface||showShell?view.surfaces:[]){
+  const surfaces=(showSurface||showShell)?liveTetSurfaces(view,plotted?.deletion,hiddenNow):[];
+  for(const surface of surfaces){
+    const saved=reuse&&frameSurfaces.faces.get(surface);
+    if(saved){
+      if(updateSurface)updateFrameSurface(saved,{nodes:view.nodes,values,min,max,scale:surfaceScale,
+        displacement:displacementVector,flowNodes,flowField,stressField,particles:particleData,colorAt:displayColor});
+      if(vectorsOnSurface&&!particleData)saved.indices.forEach((index,i)=>{
+        if(!saved.roles[i]||saved.roles[i]==='fluid')addTriangleVelocity(velocitySamples,saved.object.geometry.attributes.position.array,i*9,fsiFrame.nodeFields,surface.triangles[index]);
+      });
+      visibleFaces.push(saved);group.add(saved.object);continue;
+    }
     const positions=[],colors=[],visibleTriangles=[],faceRoles=[];
+    const factor=(values||safety)&&$('solid3dShowDeformed').checked&&!oscillating?scale:0;
     const safetyCodes=safety?result.surfaceSafety.find(s=>s.id===surface.id)?.codes:[];
     surface.triangles.forEach((tri,i)=>{
       const volumeId=String(surface.triangleVolumes?.[i]||surface.volumeId||'0'),neighbor=surface.triangleNeighborVolumes?.[i]??surface.neighborVolumeId;
@@ -377,7 +447,6 @@ function draw(){
       const role=volumeRoles?.[hiddenNow.has(volumeId)?neighbor:volumeId];
       visibleTriangles.push(i);faceRoles.push(role);
       const active=!role||((!flowField||fsiFrame.particles||role==='fluid')&&(!stressField||role==='solid'));
-      const factor=(values||safety)&&$('solid3dShowDeformed').checked?scale:0;
       for(const id of tri){
         const p=view.nodes[id];
         if(flowNodes&&role==='fluid')positions.push(...p.map((v,k)=>v+(flowNodes[id][k]-v)*factor));
@@ -424,18 +493,43 @@ function draw(){
       }
     }
     const obj=new THREE.Mesh(geo,surfaceMaterial);obj.userData.surface=surface.id;obj.userData.volume=visibleOwner;obj.userData.triangleIndices=visibleTriangles;group.add(obj);
+    if(plotted?.deletion)obj.userData.pickSurface=surface;
+    if(oscillating&&values){
+      prepareModeSurface(obj,surface.triangles,visibleTriangles,plotted,frameRun.analysis==='harmonic',Math.max(0,Number($('solid3dDynScale').value)||0));
+      if(frameRun.analysis==='harmonic')prepareCycleColors(obj,surface.triangles,visibleTriangles,DynamicsCycle.coefficients(plotted,mode,max));
+      modeSurfaces.push(obj);
+    }else if(cacheable&&values){
+      // These non-indexed triangles have one face normal per triangle.
+      if(Array.isArray(surfaceMaterial))surfaceMaterial.forEach(material=>{material.flatShading=true;});
+      else surfaceMaterial.flatShading=true;
+      obj.userData.frameDrawable=true;
+      geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+      geo.attributes.color.setUsage(THREE.DynamicDrawUsage);
+      frameSurfaces.faces.set(surface,{object:obj,surface,indices:visibleTriangles,roles:faceRoles});
+    }
     if(analysisView&&$('solid3dShowMesh').checked&&mode==='mesh'){const edges=new THREE.LineSegments(new THREE.WireframeGeometry(geo),new THREE.LineBasicMaterial({color:0x304f5d,transparent:true,opacity:.35}));group.add(edges);}
   }
   if(stage==='calculation'&&showSurface)drawMeshRefinementZones();
   if(analysisView&&(stage==='dynamics'||stage==='dynamics-results'))dynamicsPanel?.decorate(group,axisSize,{setup:stage==='dynamics'});
   if(particleData?.count&&!fsiVolumes.hasWaterSurface()){
-    const colors=new Float32Array(particleData.count*3),neutral=new THREE.Color('#4f9fc9');
-    for(let i=0;i<particleData.count;i++){const c=particleValues?displayColor(particleValues[i],min,max):neutral;colors[i*3]=c.r;colors[i*3+1]=c.g;colors[i*3+2]=c.b;}
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(particleData.positions,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    const size=fsiPanel.run()?.meta?.spacing||axisSize*.01;
-    group.add(new THREE.Points(geo,new THREE.PointsMaterial({size:size*1.1,sizeAttenuation:true,vertexColors:true})));
+    let cloud=frameSurfaces?.particles;
+    if(!cloud){
+      const geo=new THREE.BufferGeometry(),size=fsiPanel.run()?.meta?.spacing||axisSize*.01;
+      geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(particleData.count*3),3).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(particleData.count*3),3).setUsage(THREE.DynamicDrawUsage));
+      cloud=new THREE.Points(geo,new THREE.PointsMaterial({size:size*1.1,sizeAttenuation:true,vertexColors:true}));
+      if(frameSurfaces){frameSurfaces.particles=cloud;cloud.userData.frameDrawable=true;}
+    }
+    if(frameChanged){
+      const {position,color}=cloud.geometry.attributes,tint=new THREE.Color('#4f9fc9');
+      position.array.set(particleData.positions);position.needsUpdate=true;
+      for(let i=0;i<particleData.count;i++){
+        if(particleValues)displayColor(particleValues[i],min,max,tint);
+        color.setXYZ(i,tint.r,tint.g,tint.b);
+      }
+      color.needsUpdate=true;cloud.geometry.computeBoundingSphere();
+    }
+    group.add(cloud);
   }
   if(vectorsOnSurface){
     const fluidVolumes=Object.keys(volumeRoles||{}).filter(id=>volumeRoles[id]==='fluid');
@@ -461,7 +555,9 @@ function draw(){
     group.add(new THREE.Points(geo,new THREE.PointsMaterial({color:0x225c6b,size:pointSize})));
   }
   if(showSurface&&$('solid3dShowLoads').checked)for(const bc of conditions){if(isLinearSurfaceLoad(bc.type))continue;const surface=mesh.surfaces.find(s=>String(s.id)===String(bc.surface));const nodes=bc.node!=null?[Number(bc.node)]:surface?[...new Set(surface.triangles.flat())]:bc.type==='bodyForce'||bc.type==='gravity'?[...new Set(mesh.tets.filter((_,i)=>!bc.volume||String(mesh.tetVolumes[i])===String(bc.volume)).flat())]:[];if(!nodes.length)continue;const center=new THREE.Vector3();nodes.forEach(id=>center.add(new THREE.Vector3(...mesh.nodes[id])));center.divideScalar(nodes.length);if(bc.type==='fixed'||bc.type==='fixedNode'){const marker=new THREE.Mesh(new THREE.SphereGeometry(pointSize*1.5,8,8),new THREE.MeshBasicMaterial({color:0x2454b8}));marker.position.copy(center);group.add(marker);continue;}const vector=new THREE.Vector3(Number(bc.fx)||0,Number(bc.fy)||0,Number(bc.fz)||0);if(bc.type==='pressure'){const tri=surface?.triangles[0];if(tri){const a=mesh.nodes[tri[0]],b=mesh.nodes[tri[1]],c=mesh.nodes[tri[2]];vector.copy(new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).cross(new THREE.Vector3(...c).sub(new THREE.Vector3(...a))));}}if(vector.lengthSq()>0){vector.normalize();for(const id of nodes.filter((_,i)=>i%Math.max(1,Math.ceil(nodes.length/8))===0)){const arrow=new THREE.ArrowHelper(vector,new THREE.Vector3(...mesh.nodes[id]),axisSize*.12,0xd27813,axisSize*.035,axisSize*.015);group.add(arrow);}}}
-  solidProbes?.addMarkers(group,{scale:(values||safety)&&showSurface&&$('solid3dShowDeformed').checked?scale:0});
+  moveModeProbes=solidProbes?.addMarkers(group,{scale:(values||safety)&&showSurface&&$('solid3dShowDeformed').checked?scale:0,
+    nodeDisplacement:oscillating&&values?dynamicsPanel.nodeDisplacement:null});
+  if(modeSurfaces.length)animateMode();
   solidProbes?.sync();
   $('solid3dMetrics').textContent=`节点 ${mesh.nodes.length} · 四面体 ${mesh.tets.length}`+(plotted?` · 最大位移 ${plotted.maxDisplacement.toExponential(4)} m · 最大 von Mises ${plotted.maxVonMises.toExponential(4)} Pa`:'')+(plotted===result&&result?` · 迭代 ${result.iterations}`:'');
   $('solid3dResultSummary').textContent=result?`最大位移 ${result.maxDisplacement.toExponential(4)} m；最大 von Mises 应力 ${result.maxVonMises.toExponential(4)} Pa；求解迭代 ${result.iterations} 次。`:'尚无三维计算结果，请到“计算”页求解。';
@@ -474,6 +570,7 @@ function draw(){
   if(!showSurface)return;
   const legend=$('solid3dLegend');legend.replaceChildren();
   if(safety){result.safetyCounts.forEach((count,i)=>{const line=document.createElement('div'),swatch=document.createElement('span');swatch.className='solid3d-swatch';swatch.style.background=SAFETY_COLORS[i];line.append(swatch,`${SAFETY_LABELS[i]}：${count} 个单元`);legend.append(line);});}
+  else if(stage==='dynamics-results'&&values)dynamicsLegend(mode,plotted,frameRun,dynamicsPanel.harmonicAngle());
   else if(values||particleValues){legend.textContent=`${FIELD_LABELS[mode]}：${min.toExponential(4)} 至 ${max.toExponential(4)} ${fieldUnit(mode)}`;}
 }
 function drawMeshRefinementZones(){
@@ -990,7 +1087,7 @@ $('solid3dRunDeformation').addEventListener('click',event=>busy(event.target,asy
   status({aster:'Code_Aster 正在计算三维 Mazars 损伤…',oofem:'OOFEM 正在计算三维裂带断裂…',opencourant:'OpenCourant 正在进行显式准静态求解…',
     calculix:'CalculiX 正在进行增量非线性求解…'}[solver]);
   try{
-    const response=await window.fetchSpecialtyRun(controller,'./api/deformation-runs',{
+    const response=await window.fetchSpecialtyRun(controller,'./api/deformation-runs',{tensoraRunKey:'deformation3d',
       method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},
       body:JSON.stringify({solid:{mesh:analyzedMesh,settings:{materials,volumeMaterials,conditions:[...groupConditions(analyzedGuides),...analyzedConditions]}},settings})
     });
@@ -1154,7 +1251,7 @@ renderer.domElement.addEventListener('click',event=>{
   }
   if(stage.endsWith('results')&&view===mesh&&solidProbes?.pickEnabled()){
     if(solidProbes.wasDrag(event))return;
-    const surface=mesh.surfaces.find(face=>face.id===hit.object.userData.surface);
+    const surface=hit.object.userData.pickSurface??mesh.surfaces.find(face=>face.id===hit.object.userData.surface);
     const triangle=surface?.triangles[hit.object.userData.triangleIndices[hit.faceIndex]];
     if(triangle)solidProbes.pick(hit,triangle);
     return;
@@ -1233,7 +1330,7 @@ window.addEventListener('tensora-solid3d-show',event=>{
   if(dynamicsResults)for(const option of display.querySelectorAll('option'))option.hidden=!['model','mesh'].includes(option.value)&&!dynamicsFields.has(option.value);
   if(dynamicsResults){
     const run=dynamicsPanel?.run();
-    display.value=!run?'model':run.analysis==='explicit'&&dynamicsFields.has('vm')?'vm':'umag';
+    display.value=!run?.frames?.length?'model':run.analysis==='explicit'&&dynamicsFields.has('vm')?'vm':'umag';
     requestAnimationFrame(()=>dynamicsPanel?.drawCurve());
   }else if(fsiResults){
     display.value=fsiFields.has('vmag')?'vmag':fsiFields.has('vm')?'vm':fsiPanel?.hasRun()?'umag':'model';
@@ -1262,6 +1359,19 @@ function fsiFlowMesh(mesh,run,frame){
 function sectionState(){
   const field=$('solid3dDisplay').value,result=displayedResult();
   const state={stage:['deformation-results','blast-results','fsi-results','dynamics-results'].includes(stage)?'results':stage,mesh,result,field,hiddenVolumes};
+  if(stage==='dynamics-results'&&result&&$('solid3dSectionMode').value!=='surface'){
+    const run=dynamicsPanel.run(),angle=dynamicsPanel.harmonicAngle();
+    const fixed=$('solid3dDynFixedColor').checked;
+    const range=DynamicsUI.fieldRange(run,result.index,field,fixed),peak=range[1];
+    if(fixed&&run.analysis!=='modal'&&result.nodeFields[field])state.cycleRange=range;
+    const entry=angle!=null&&Number.isFinite(peak)?DynamicsCycle.coefficients(result,field,peak):null;
+    if(entry){
+      const s=Math.sin(angle),c=Math.cos(angle);
+      state.cycleValue=i=>DynamicsCycle.value(entry,i,s,c);
+      state.cycleRange=[entry.kind===1?-peak:0,peak];
+    }
+    state.fieldLabel=entry?DynamicsUI.instantLabel(field):DynamicsUI.fieldLabel(run,field);
+  }
   if(stage!=='fsi-results'||!mesh||!result||result.particles||$('solid3dSectionMode').value==='surface'||!Object.hasOwn(FSI_FIELD_LABELS,field))return state;
   const run=fsiPanel.run(),roles=run.settings.volumeRoles;
   const excluded=mesh.volumes.filter(v=>roles?.[String(v.id)]!=='fluid').map(v=>String(v.id));
@@ -1330,6 +1440,7 @@ fsiPanel=createFsiPanel({
   }
 });
 dynamicsPanel=createDynamicsPanel({
+  animateMode,
   getMesh:()=>mesh,
   selectedFace:()=>selected,
   materialName:volume=>materials.find(material=>material.id===volumeMaterials[volume])?.name||'',
@@ -1355,6 +1466,7 @@ window.addEventListener('tensora-fsi-disabled',()=>fsiPanel.abort());
 window.addEventListener('tensora-blast-disabled',()=>blastPanel.abort());
 function animate(){
   requestAnimationFrame(animate);
+  if($('solid3dPage').hidden)return;
   controls.update();
   velocityVectors.render();
   renderer.render(scene,camera);
@@ -1444,6 +1556,15 @@ function collectSolidPreflight(which){
     const source=snap.form?.solid3dBlastSource;
     if(source==='pressure'&&!snap.wallFaces?.length)out.push({...finding('error','solid.blast.wall','孔壁压力模式需要在视窗中点选孔壁面，再点击“把选中面设为孔壁”。'),target:{page:'blast',focus:'solid3dBlastAddWall'}});
     if(source==='jwl'&&!Object.values(snap.roles||{}).includes('charge'))out.push(finding('error','solid.blast.charge','JWL 模式需要把装药所在体域设为“装药（JWL）”。'));
+    // Multi-hole and delayed blasting.
+    if(source==='pressure')(snap.extraHoles||[]).forEach((hole,k)=>{
+      if(!hole.surfaces?.length)out.push({...finding('error','solid.blast.hole',`炮孔 ${k+2} 还没有孔壁面：在视窗点选孔壁面后点击该炮孔的“加入选中面”，或删除此炮孔。`),target:{page:'blast',focus:'solid3dBlastHoles'}});
+    });
+    const end3=Number(snap.form?.solid3dBlastEnd);
+    const delays=source==='pressure'?[Number(snap.form?.solid3dBlastDelay)||0,...(snap.extraHoles||[]).map(h=>Number(h.delay)||0)]
+      :Object.entries(snap.chargeSettings||{}).filter(([id])=>roleOf(id)==='charge').map(([,c])=>c.delay===''||c.delay==null?Number(snap.form?.solid3dBlastDetTime)||0:Number(c.delay));
+    const latest=Math.max(0,...delays.filter(Number.isFinite));
+    if(end3>0&&latest>=end3)out.push({...finding('error','solid.blast.delay',`最晚起爆时间 ${latest} μs 不早于计算时长 ${end3} μs，该炮孔不会起爆。请加长计算时长或减小延时。`),target:{page:'blast',focus:'solid3dBlastEnd'}});
     if(!snap.absorbFaces?.length)out.push({...finding('tip','solid.blast.absorb','没有设置吸收边界，外边界会反射应力波；模拟无限岩体时请把外表面设为吸收边界。'),target:{page:'blast',focus:'solid3dBlastAddAbsorb'}});
     for(const m of mats){
       const card=(typeof blastMaterialLibrary!=='undefined'?blastMaterialLibrary:[]).find(c=>c.id===m.blastMaterialId)?.card;

@@ -10,7 +10,7 @@ test("PETN and TNT preserve original JWL units, specific energy and reference CJ
   assert.ok(Math.abs(tnt.settings.productEnergy*1620/7e9-1)<1e-15);assert.equal(tnt.cjPressure,21e9);
   const current=Settings.normalize({x:.15,y:.1,radius:.008,chargeRadius:.005,duration:.0002,dt:1e-8,confineX:20e6,airDensity:1.25,gasCells:384});
   const applied=Library.apply(current,tnt);
-  for(const key of Object.keys(current).filter(k=>!Library.fields.includes(k) && k!=="sourceMode"))assert.equal(applied[key],current[key],key);
+  for(const key of Object.keys(current).filter(k=>!Library.fields.includes(k) && k!=="sourceMode"))assert.deepEqual(applied[key],current[key],key);
   assert.equal(applied.sourceMode,1);assert.equal(applied.productEOS,1);assert.equal(applied.pressure,current.pressure);
 });
 test("explosive storage persists edits across reopening, rejects stale concurrent writes and leaves invalid data untouched",async t=>{

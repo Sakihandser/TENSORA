@@ -11,6 +11,7 @@ const {buildFsiInputs,mfemInput}=require('./fsi-deck');
 const {prepare}=require('./fsi-model');
 const {readVtk,execute}=require('./blast3d-runner');
 const {runSph,openCourantAvailable}=require('./fsi-sph');
+const RunControl=require('./run-control');
 
 const SU2=path.join(__dirname,'third_party','su2','runtime-win-x64','SU2_CFD.exe');
 const MFEM=path.join(__dirname,'third_party','mfem','runtime-win-x64','mfem_fsi.exe');
@@ -46,7 +47,9 @@ async function pruneRuns(runsDirectory){
     if(stat)runs.push({name:entry.name,time:stat.mtimeMs});
   }
   runs.sort((a,b)=>b.time-a.time);
-  for(const run of runs.slice(KEEP_RUNS))await fs.rm(path.join(runsDirectory,run.name),{recursive:true,force:true}).catch(()=>{});
+  // A paused SPH run kept for a later continuation holds its Engine work folder here.
+  for(const run of runs.slice(KEEP_RUNS))if(!RunControl.holdsCheckpoint(path.join(runsDirectory,run.name)))
+    await fs.rm(path.join(runsDirectory,run.name),{recursive:true,force:true}).catch(()=>{});
 }
 
 // Element (cell-constant) stresses -> area/volume-weighted nodal averages.
@@ -153,8 +156,8 @@ const ROW=/^\|\s*(-?\d+)\|\s*(-?\d+)\|\s*([-+0-9.eE]+)\|\s*([-+0-9.eE]+)\|/;
 async function runFsiSph(payload,{signal,onProgress,timeoutMs,runsDirectory}){
   if(!payload?.solid)throw Error('SPH 显式流固耦合只用于三维模型，请开启“三维计算”。');
   if(!available().opencourant)throw Error('项目内缺少 OpenCourant 运行时，请恢复 third_party/opencourant/runtime-win-x64。');
-  const started=Date.now();
-  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:Date.now()-started,...extra});
+  const started=RunControl.now();
+  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started,...extra});
   progress('preparing',0);
   await fs.mkdir(runsDirectory,{recursive:true});
   await pruneRuns(runsDirectory);
@@ -166,7 +169,7 @@ async function runFsiSph(payload,{signal,onProgress,timeoutMs,runsDirectory}){
     const summary={ok:true,runId,engine:'sph',solver:'OpenCourant 20261011 SPH 显式流固耦合',dimension:3,
       settings:{...result.settings,engine:'sph'},meta:{...result.meta,converged:null},completed:result.completed,termination:result.termination,
       fields:result.meshFields,particleFields:result.particleFields,particleCount:result.particleCount,
-      nodeCount:payload.solid.mesh.nodes.length,frames:result.frames,history:[],elapsedMs:Date.now()-started};
+      nodeCount:payload.solid.mesh.nodes.length,frames:result.frames,history:[],elapsedMs:RunControl.now()-started};
     await fs.writeFile(path.join(dir,'summary.json'),JSON.stringify(summary));
     progress(summary.completed?'complete':'partial',summary.completed?1:Math.min(1,(summary.frames.at(-1).time||0)/summary.settings.endTime));
     return summary;
@@ -177,8 +180,8 @@ async function runFsi(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runsDire
   if(payload?.settings?.engine==='sph')return runFsiSph(payload,{signal,onProgress,timeoutMs,runsDirectory});
   const state=available();
   if(!state.su2)throw Error('项目内缺少 SU2 运行时，请恢复 third_party/su2/runtime-win-x64/SU2_CFD.exe。');
-  const started=Date.now();
-  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:Date.now()-started,...extra});
+  const started=RunControl.now();
+  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started,...extra});
   progress('preparing',0);
   const {model,settings:prepared}=prepare(payload);
   const inputs=buildFsiInputs(model,prepared,payload?.fluid);
@@ -332,7 +335,7 @@ async function runFsi(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runsDire
     const resultSettings=payload.solid?{...s,volumeRoles:prepared.volumeRoles||{}}:s;
     const summary={ok:true,runId,engine:s.engine,solver:s.engine==='su2'?'SU2 8.6.0 多区流固耦合':'SU2 8.6.0 流场 + MFEM 4.10 结构',
       dimension:model.dimension,settings:resultSettings,meta:inputs.meta,mfem,history:history.slice(-4000),completed:!termination,termination,
-      fields:present,nodeCount:model.nodes.length,frames,elapsedMs:Date.now()-started,
+      fields:present,nodeCount:model.nodes.length,frames,elapsedMs:RunControl.now()-started,
       zones:{fluid:inputs.split.fluid.nodes.length,solid:inputs.split.solid.nodes.length}};
     await fs.writeFile(path.join(dir,'summary.json'),JSON.stringify(summary));
     // Keep the solver inputs for inspection.

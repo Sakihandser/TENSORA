@@ -9,14 +9,29 @@ function tntSourceState(settings, frame = null) {
       settings.radius <= 0 || settings.pulse <= 0 || settings.pressure < 0) return null;
   const chargeRadius=settings.chargeRadius ?? settings.radius;
   if(!Number.isFinite(chargeRadius) || chargeRadius<=0)return null;
-  const time = frame ? Math.max(0, frame.time) : 0;
-  const pressure = frame ? Math.max(0, frame.pressure) : 0;
+  // Multi-hole runs: each borehole follows its own delay; in pressure mode its own pulse.
+  const delay = Number(settings.delay) || 0;
+  const time = frame ? Math.max(0, frame.time - delay) : 0;
+  let pressure = frame ? Math.max(0, frame.pressure) : 0;
+  if (frame && settings.sourceMode !== 1) pressure = frame.time >= delay && time < settings.pulse ? settings.pressure * Math.sin(Math.PI * time / settings.pulse) : 0;
   if (![time, pressure].every(Number.isFinite)) return null;
   const gasMode=settings.sourceMode===1,overpressure=Math.max(0,pressure-(settings.airPressure || 0));
   const ratio = gasMode ? overpressure/(overpressure+(settings.airPressure || 1)) : settings.pressure > 0 ? Math.min(1, pressure / settings.pressure) : 0;
   return {x:settings.x,y:settings.y,radius:chargeRadius,cavityRadius:settings.radius,airGap:Math.max(0,settings.radius-chargeRadius),time,pressure,ratio,
     phase:gasMode ? (!frame || time===0 ? "产物初态" : overpressure>(settings.airPressure || 1)*.01 ? "气体加载" : "空气传播中")
-      : !frame || time === 0 ? "待起爆" : time < settings.pulse ? "压力脉冲" : "脉冲结束"};
+      : !frame || frame.time < delay || time === 0 ? "待起爆" : time < settings.pulse ? "压力脉冲" : "脉冲结束"};
+}
+
+// Every borehole of the settings (borehole 1 and extraCharges) with its own parameters.
+function tntCharges(settings) {
+  if (!settings) return [];
+  const extra = Array.isArray(settings.extraCharges) ? settings.extraCharges : [];
+  return [settings, ...extra.map(c => ({...settings, x:c.x, y:c.y, radius:c.radius ?? c.chargeRadius, chargeRadius:c.chargeRadius,
+    delay:settings.sourceMode === 1 ? 0 : c.delay || 0, pressure:c.pressure ?? settings.pressure, pulse:c.pulse ?? settings.pulse}))];
+}
+
+function drawTntSource(context, projector, settings, frame = null) {
+  for (const charge of tntCharges(settings)) drawTntCharge(context, projector, charge, frame);
 }
 
 function tntVisualizationVisible() {
@@ -24,7 +39,7 @@ function tntVisualizationVisible() {
   return document.getElementById("showTntSource")?.checked !== false;
 }
 
-function drawTntSource(context, projector, settings, frame = null) {
+function drawTntCharge(context, projector, settings, frame = null) {
   if (!tntVisualizationVisible()) return;
   const source = tntSourceState(settings, frame);
   if (!source) return;
@@ -201,7 +216,8 @@ function updateTntTimeline() {
   const count=gasMode ? blastHistory.frames.length-1 : 180;
   for(let i=0;i<=count;i++) {
     const t=gasMode ? blastHistory.frames[i].time : duration*i/count;
-    const value=gasMode ? blastHistory.frames[i].pressure/peak : pressure>0 && t<pulse ? Math.sin(Math.PI*t/pulse) : 0;
+    const local=t-(blastHistory.settings.delay||0);
+    const value=gasMode ? blastHistory.frames[i].pressure/peak : pressure>0 && local>=0 && local<pulse ? Math.sin(Math.PI*local/pulse) : 0;
     const x=pad+(w-2*pad)*t/duration,y=h-pad-value*(h-2*pad);
     if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
   }

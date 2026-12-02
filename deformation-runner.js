@@ -1,4 +1,5 @@
 'use strict';
+const RunControl=require('./run-control');
 // Input/output adapter only. Equilibrium, constitutive integration and increments run in upstream CCX.
 const fs=require('node:fs/promises'),path=require('node:path'),{spawn}=require('node:child_process');
 const {createReadStream}=require('node:fs'),{createInterface}=require('node:readline');
@@ -172,8 +173,8 @@ function parseStaProgress(text){
 }
 async function runDeformation(model,raw,{signal,timeoutMs=30*60*1000,onProgress}={}){
   if(active)throw Error('已有损伤变形任务正在运行。');
-  const started=Date.now();
-  const report=(phase,p={})=>onProgress?.({phase,elapsedMs:Date.now()-started,...p});
+  const started=RunControl.now();
+  const report=(phase,p={})=>onProgress?.({phase,elapsedMs:RunControl.now()-started,...p});
   report('preparing',{fraction:0,completedIncrements:0,estimatedRemainingMs:null});
   const {input,settings,materialSettings,hasPlastic,outputFrequency}=deck(model,raw);active=true;
   const cpuThreads=meshCpuThreads(settings.threads,model.elements.length,1500);
@@ -189,7 +190,7 @@ async function runDeformation(model,raw,{signal,timeoutMs=30*60*1000,onProgress}
       if(signal?.aborted)return reject(Error('计算已取消。'));
       const child=spawn(executable,['-i','job'],{cwd:dir,windowsHide:true,env,stdio:['ignore','pipe','pipe']});let log='',stopped=null;
       const stop=(code,message)=>{if(!stopped&&child.kill())stopped={code,message};},abort=()=>stop('cancelled','计算已取消。');signal?.addEventListener('abort',abort,{once:true});
-      const timer=setTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
+      const timer=RunControl.setRunTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
       let offset=0,pending='',last={fraction:0,completedIncrements:0},reading=false,tracking=true;
       const poll=async()=>{
         if(reading)return;reading=true;
@@ -199,7 +200,7 @@ async function runDeformation(model,raw,{signal,timeoutMs=30*60*1000,onProgress}
           try{const buffer=Buffer.alloc(65536);const {bytesRead}=await handle.read(buffer,0,buffer.length,offset);offset+=bytesRead;pending+=buffer.toString('utf8',0,bytesRead);
             const end=pending.lastIndexOf('\n');if(end>=0){const next=parseStaProgress(pending.slice(0,end));pending=pending.slice(end+1);if(next&&next.fraction>last.fraction)last=next;}
           }finally{await handle.close();}
-          const elapsedMs=Date.now()-started;
+          const elapsedMs=RunControl.now()-started;
           if(tracking)report('solving',{...last,estimatedRemainingMs:last.completedIncrements>=2&&last.fraction>0&&last.fraction<1?elapsedMs*(1-last.fraction)/last.fraction:null});
         }catch{/* Status-file sharing delays must not interrupt a valid solve. */}
         finally{reading=false;}
@@ -207,7 +208,7 @@ async function runDeformation(model,raw,{signal,timeoutMs=30*60*1000,onProgress}
       const progressTimer=onProgress?setInterval(poll,500):null;
       report('solving',{fraction:0,completedIncrements:0,estimatedRemainingMs:null});
       const append=b=>{log=(log+b.toString()).slice(-2_000_000);capturedLog=log;};child.stdout.on('data',append);child.stderr.on('data',append);
-      const cleanup=()=>{tracking=false;clearTimeout(timer);clearInterval(progressTimer);signal?.removeEventListener('abort',abort);};
+      const cleanup=()=>{tracking=false;timer.clear();clearInterval(progressTimer);signal?.removeEventListener('abort',abort);};
       child.on('error',e=>{cleanup();reject(e);});child.on('close',code=>{cleanup();resolve({log,exitCode:code,stopped});});
     }).catch(async error=>{await fs.writeFile(path.join(dir,'solver.log'),capturedLog);throw error;});
     const {log,exitCode,stopped}=outcome;await fs.writeFile(path.join(dir,'solver.log'),log);

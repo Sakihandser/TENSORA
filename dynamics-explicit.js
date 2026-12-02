@@ -13,8 +13,11 @@ const B3=require('./blast3d-runner');
 const B2=require('./blast2d-opencourant');
 const Cards=require('./blast3d-cards');
 const DS=require('./dynamics-settings');
+const Deletion=require('./element-deletion');
 const {meshCpuThreads}=require('./cpu-threads');
 const {tetData}=require('./solid3d');
+const RunControl=require('./run-control');
+const Restart=require('./opencourant-restart');
 const {f20,i10,title}=Cards;
 const ENGINE_LINE=/NC=\s*(\d+)\s+T=\s*([-+0-9.Ee]+)\s+DT=\s*([-+0-9.Ee]+)/;
 const MAX_CONTACT_PARTS=12;
@@ -87,6 +90,12 @@ function geometry(m){
 
 function buildDecks(m,s){
   const g=geometry(m);
+  // Aspect-ratio deletion is defined for tetrahedra only (the slab thickness sets the brick aspect).
+  const aspect=g.kind==='tetra'&&s.deleteDistorted?s.maxAspectRatio||0:0;
+  const initialAspect=g.kind==='tetra'?Deletion.maxTetAspectRatio(g.coordinates,m.elements):null;
+  if(aspect>0)Deletion.checkAspect(aspect,initialAspect);
+  const deletion=s.deleteDistorted?{minVolumeRatio:s.minVolumeRatio,maxVolumeRatio:s.maxVolumeRatio||0,maxAspectRatio:aspect}:null;
+  const minStep=s.minTimeStep>0?s.minTimeStep:0,action=minStep>0?s.minStepAction||'mass':null;
   const S=['#RADIOSS STARTER','# TENSORA structural dynamics deck for OpenCourant (explicit impact)','/BEGIN','tensora_dynamics','      2026         0',
     '                  kg                   m                   s','                  kg                   m                   s',
     '/TITLE','TENSORA explicit impact dynamics'];
@@ -110,7 +119,7 @@ function buildDecks(m,s){
     '#   Isolid    Ismstr      Iale     Icpre  Itetra10     Inpts   Itetra4    Iframe                  Dn',
     i10(g.kind==='tetra'?0:24)+i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+f20(0),
     '#                 qa                  qb                   h              Lambda                  Mu',f20(0)+f20(0)+f20(0)+f20(0)+f20(0),
-    '#         deltaT_min            vdef_min            vdef_max             ASP_max             COL_min',f20(0)+f20(0)+f20(0)+f20(0)+f20(0),
+    '#         deltaT_min            vdef_min            vdef_max             ASP_max             COL_min',Deletion.propValues(deletion).map(f20).join(''),
     '#     Ndir sphpartID  Icontrol',i10(0)+i10(0)+i10(0));
   // OpenCourant parts: one per (mesh part, material) so energies stay per body.
   const opParts=new Map();
@@ -171,7 +180,7 @@ function buildDecks(m,s){
     for(const [a,b] of pairs)minEdge=Math.min(minEdge,Math.hypot(...sub(p[a],p[b])));
   }
   const wave=Math.max(...list.map(mat=>Math.sqrt((mat.K+4*mat.G/3)/mat.rho)));
-  const erosion=list.some(mat=>mat.erodes);
+  const erosion=s.deleteDistorted||action==='delete'||list.some(mat=>mat.erodes);
   // Contact between parts: each ordered pair (secondary nodes of i, main surface of j).
   const segmentsByPart=Array.from({length:g.partCount},()=>[]);
   for(const seg of g.segments)segmentsByPart[seg.part].push(seg.nodes);
@@ -232,14 +241,40 @@ function buildDecks(m,s){
     '/ANIM/DT',`0 ${animDt}`,
     '/ANIM/VECT/DISP','/ANIM/VECT/VEL','/ANIM/BRICK/TENS/STRESS','/ANIM/BRICK/TENS/STRAIN','/ANIM/ELEM/VONM','/ANIM/ELEM/EPSP','/ANIM/ELEM/P',
     ...Cards.damageAnimations(list),
-    // Nodal time step; a positive minimum step adds nodal mass where needed (mass scaling).
-    '/DT/NODA/CST/0',`${s.timeStepScale} ${s.minTimeStep}`,
+    // Reference (initial) and maximum step: the first cycle takes at most tIni and the
+    // step grows by at most 10 % per cycle; tMax caps every cycle (0 = no cap).
+    ...(s.explicitTimeStep>0||s.initialTimeStep>0?['/DTIX',`${s.initialTimeStep||0} ${s.explicitTimeStep||0}`]:[]),
+    // A solid may invert in one cycle before reaching the volume-ratio threshold.
+    ...(s.deleteDistorted?['/NEGVOL/DEL']:[]),
+    // Nodal time step; with the mass action a positive minimum step adds nodal mass where needed.
+    '/DT/NODA/CST/0',`${s.timeStepScale} ${action==='mass'?minStep:0}`,
+    // Element step below the minimum: delete that solid, or stop the run.
+    ...(action==='delete'?['/DT/BRICK/DEL',`${s.timeStepScale} ${minStep}`]:action==='stop'?['/DT/BRICK/STOP',`${s.timeStepScale} ${minStep}`]:[]),
     '/TFILE/0',String(Math.max(animDt/10,s.explicitEndTime/4000)),'/PRINT/-500','/PARITH/ON','/END'];
-  const timeStep=Math.max(s.timeStepScale*minEdge/wave,s.minTimeStep);
+  const stableStep=s.timeStepScale*minEdge/wave;
+  const timeStep=Math.min(Math.max(stableStep,action==='mass'?minStep:0),s.explicitTimeStep||Infinity);
   return {starter:S.join('\n')+'\n',engine:E.join('\n')+'\n',g,list,materials,animDt,
-    meta:{parts:g.partCount,minTimeStep:s.minTimeStep,bodies,contacts:contacts.length,contactGap:gap,walls,gravity,loadedNodes,loadSamples,minEdge,waveSpeed:wave,timeStepEstimate:timeStep,
+    meta:{parts:g.partCount,minTimeStep:action==='mass'?minStep:0,minStepAction:action,minStepLimit:minStep,initialTimeStep:s.initialTimeStep||0,stableStepEstimate:stableStep,
+      bodies,contacts:contacts.length,contactGap:gap,walls,gravity,loadedNodes,loadSamples,minEdge,waveSpeed:wave,timeStepEstimate:timeStep,
       cycleEstimate:Math.ceil(s.explicitEndTime/timeStep),slabThickness:g.kind==='slab'?g.thickness:null,erosion,
+      explicitTimeStep:s.explicitTimeStep,deleteDistorted:s.deleteDistorted,minVolumeRatio:s.deleteDistorted?s.minVolumeRatio:0,
+      maxVolumeRatio:deletion?.maxVolumeRatio||0,maxAspectRatio:aspect,initialAspectRatio:initialAspect,
       materials:list.map(mat=>({name:mat.name,label:mat.label,law:mat.law,E:mat.E,nu:mat.nu,rho:mat.rho}))}};
+}
+
+// Starter tabulates the estimated first-cycle mass increase at specific
+// safety factors. Use the column for this run's factor when available.
+function firstCycleStepAtFivePercent(text,scale){
+  const lines=text.split(/\r?\n/);
+  const header=lines.findIndex(line=>line.includes('DM/M at first cycle')&&line.includes('Target time step'));
+  if(header<0)return null;
+  const column=lines[header].split('|').findIndex(label=>Number(label.match(/scaling factor\s*=\s*([\d.]+)/i)?.[1])===scale);
+  if(column<1)return null;
+  for(const line of lines.slice(header+1,header+9)){
+    const values=line.split('|').map(Number);
+    if(values[0]===0.05&&values[column]>0)return values[column];
+  }
+  return null;
 }
 
 function thTable(text){
@@ -250,9 +285,22 @@ function thTable(text){
   return {head,rows};
 }
 
-// Nodal fields on model nodes from one animation frame.
-function frameFields(vtk,d,m){
-  const N=d.g.modelCount;
+// Keep the in-plane solver nodes of the extruded slab so a partially eroded
+// TRI3 has the shape and displacements of its surviving bricks.
+function slabResultGeometry(g,m){
+  const {PX,PY,quads,quadParent}=g.mesh;
+  const triangles=[],materials=[];
+  quads.forEach(([a,b,c,d],i)=>{
+    triangles.push([a,b,c],[a,c,d]);
+    const material=m.elementMaterial[quadParent[i]];
+    materials.push(material,material);
+  });
+  return {nodes:PX.map((x,i)=>[x,PY[i]]),triangles,trianglesPerCell:2,materials,
+    nodeNo:PX.map((_,i)=>m.nodeNo[i]??`S${i+1}`),materialNames:m.materials.map(mat=>mat.name)};
+}
+
+function frameFields(vtk,d,deleted){
+  const N=d.g.kind==='slab'?d.g.M:d.g.modelCount;
   const pick=names=>{const keys=Object.keys(vtk.cellData),norm=k=>k.toLowerCase().replace(/^3delem_/,'');for(const name of names){const hit=keys.find(k=>norm(k)===name.toLowerCase());if(hit)return vtk.cellData[hit];}return null;};
   const ids=vtk.pointData.NODE_ID?.values;
   const disp=Object.entries(vtk.pointData).find(([k])=>/displacement/i.test(k))?.[1];
@@ -264,8 +312,9 @@ function frameFields(vtk,d,m){
   const pressure=new Float32Array(N),peeq=new Float32Array(N),damage=new Float32Array(N);
   const f={ux,uy,uz,umag,vx,vy,vz,vmag,sxx,syy,szz,sxy,syz,sxz,vm,pressure,peeq,damage};
   const dv=disp.values,vv=vel?.values;
+  ux.fill(NaN);
   for(let p=0;p<ids.length;p++){
-    const i=ids[p]-1;if(i<0||i>=N)continue;   // 2D: the bottom-layer vertices are the model nodes
+    const i=ids[p]-1;if(i<0||i>=N)continue;   // 2D: result nodes are the bottom layer.
     const p3=3*p;
     ux[i]=dv[p3];uy[i]=dv[p3+1];uz[i]=dv[p3+2];
     if(vv){vx[i]=vv[p3];vy[i]=vv[p3+1];vz[i]=vv[p3+2];}
@@ -289,33 +338,29 @@ function frameFields(vtk,d,m){
     const dk=matDamage.get(e.material)||0;
     values[8]=dk===2?(usr3?.[c]??0):dk===1?(damg?.[c]??0):0;
   };
-  if(d.g.kind==='tetra'){
-    // Element values -> volume-weighted nodal averages (eroded elements excluded).
-    for(const e of d.g.elements){
-      const c=at[e.id-1];if(c<0||(alive&&alive[c]===0))continue;
-      read(e,c);const w=d.g.weights[e.id-1];
-      const nodes=e.nodes;
-      for(let j=0;j<nodes.length;j++){const n=nodes[j],b=n*width;weight[n]+=w;for(let k=0;k<width;k++)sums[b+k]+=w*values[k];}
-    }
-  }else{
-    // 2D slab: the three quads of a triangle are averaged, then area-weighted to its vertices.
-    const {quadParent,tris}=d.g.mesh;
-    const triSums=new Float64Array(tris.length*width),triArea=new Float64Array(tris.length);
-    for(const e of d.g.elements){
-      const c=at[e.id-1];if(c<0||(alive&&alive[c]===0))continue;
-      read(e,c);const t=quadParent[e.id-1],w=d.g.weights[e.id-1],tb=t*width;
-      triArea[t]+=w;for(let k=0;k<width;k++)triSums[tb+k]+=w*values[k];
-    }
-    for(let ti=0;ti<tris.length;ti++){
-      const ta=triArea[ti];if(!ta)continue;
-      const t=tris[ti],scale=t.area/ta,tb=ti*width,vs=t.v;
-      for(let j=0;j<vs.length;j++){const v=vs[j],b=v*width;weight[v]+=t.area;for(let k=0;k<width;k++)sums[b+k]+=scale*triSums[tb+k];}
+  const newlyDeleted=[];
+  for(const e of d.g.elements){
+    const k=e.id-1,c=at[k];
+    if(deleted[k])continue;
+    if(c<0)throw Error(`anim_to_vtk 输出缺少单元 ${e.id} 的状态。`);
+    if(alive&&alive[c]===0){newlyDeleted.push(k);continue;}
+    read(e,c);
+    const w=d.g.weights[k];
+    // Four vertices of the TET4, or the four bottom vertices of the slab brick.
+    for(let j=0;j<4;j++){
+      const n=e.nodes[j],b=n*width;weight[n]+=w;
+      for(let component=0;component<width;component++)sums[b+component]+=w*values[component];
     }
   }
+  let peakDisplacement=0;
   for(let i=0;i<N;i++){
-    umag[i]=Math.hypot(ux[i],uy[i],uz[i]);vmag[i]=Math.hypot(vx[i],vy[i],vz[i]);
     const w=weight[i];
-    if(!(w>0)){sxx[i]=syy[i]=szz[i]=sxy[i]=syz[i]=sxz[i]=pressure[i]=peeq[i]=damage[i]=vm[i]=NaN;continue;}
+    if(!(w>0)){
+      for(const field of Object.values(f))field[i]=NaN;
+      continue;
+    }
+    umag[i]=Math.hypot(ux[i],uy[i],uz[i]);vmag[i]=Math.hypot(vx[i],vy[i],vz[i]);
+    peakDisplacement=Math.max(peakDisplacement,umag[i]);
     const b=i*width,inv=1/w;
     const a=sums[b]*inv,c=sums[b+1]*inv,e=sums[b+2]*inv,xy=sums[b+3]*inv,yz=sums[b+4]*inv,xz=sums[b+5]*inv;
     sxx[i]=a;syy[i]=c;szz[i]=e;sxy[i]=xy;syz[i]=yz;sxz[i]=xz;
@@ -324,46 +369,53 @@ function frameFields(vtk,d,m){
   }
   if(!d.list.some(mat=>mat.damage))delete f.damage;
   if(!d.list.some(mat=>['jc','jh2','hjc','rht','cdpm2','dp','dpcap'].includes(mat.law)))delete f.peeq;
-  return f;
+  return {fields:f,newlyDeleted,peakDisplacement};
 }
 
 async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
   if(!B3.available().opencourant)throw Error('项目内缺少 OpenCourant 运行时，请恢复 third_party/opencourant/runtime-win-x64。');
   const d=buildDecks(m,s);
-  const work=await B3.asciiWork('tensora-dyn-'),runtime=path.join(work,'runtime');
+  // Continuing from a pause checkpoint reuses the paused run's work folder.
+  const resume=RunControl.current()?.restart||null;
+  const work=resume?resume.work:await B3.asciiWork('tensora-dyn-'),runtime=path.join(work,'runtime');
   const log=(await fs.open(path.join(dir,'solver.log'),'w')).createWriteStream();
   try{
-    await Promise.all([fs.writeFile(path.join(work,'dyn_0000.rad'),d.starter),fs.writeFile(path.join(work,'dyn_0001.rad'),d.engine)]);
+    if(!resume)await fs.writeFile(path.join(work,'dyn_0000.rad'),d.starter);
+    await fs.unlink(runtime).catch(()=>{});
     await fs.symlink(B3.OPENCOURANT,runtime,'junction');
     // OpenMP start-up dominates on small meshes; scale the thread count with the element count.
     const threads=meshCpuThreads(s.threads,d.g.elements.length,4000);
     const env=B3.environment(runtime,threads),exec=name=>path.join(runtime,'exec',name);
     env.OMP_DYNAMIC='FALSE';
     const dylib=await B3.userLibraryArgs(work,d.list);
-    progress('starter',0);
-    log.write('=== OpenCourant Starter ===\n');
-    const starterCode=await B3.execute(exec('starter_win64.exe'),['-i','dyn_0000.rad','-np','1','-nt',String(threads),...dylib],{cwd:work,env,signal,timeoutMs:20*60*1000,log});
-    if(starterCode!==0||!(await fs.readdir(work)).some(name=>/^dyn_0000_\d+\.rst$/i.test(name))){
-      const out=await fs.readFile(path.join(work,'dyn_0000.out'),'latin1').catch(()=>'');
-      await fs.writeFile(path.join(dir,'dyn_0000.out'),out);
-      const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
-      throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志。'}`);
+    if(!resume){
+      progress('starter',0);
+      log.write('=== OpenCourant Starter ===\n');
+      const starterCode=await B3.execute(exec('starter_win64.exe'),['-i','dyn_0000.rad','-np','1','-nt',String(threads),...dylib],{cwd:work,env,signal,timeoutMs:20*60*1000,log});
+      if(starterCode!==0||!(await fs.readdir(work)).some(name=>/^dyn_0000_\d+\.rst$/i.test(name))){
+        const out=await fs.readFile(path.join(work,'dyn_0000.out'),'latin1').catch(()=>'');
+        await fs.writeFile(path.join(dir,'dyn_0000.out'),out);
+        const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
+        throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志。'}`);
+      }
     }
-    progress('engine',0);
-    log.write('\n=== OpenCourant Engine ===\n');
+    progress('engine',resume?Math.min(1,resume.time/s.explicitEndTime):0,resume?{time:resume.time}:{});
+    log.write(resume?`\n=== OpenCourant Engine (continued from t = ${resume.time}) ===\n`:'\n=== OpenCourant Engine ===\n');
     let lastTime=0;
-    const {code:engineCode,termination:interruption}=await B3.execute(exec('engine_win64.exe'),['-i','dyn_0001.rad','-nt',String(threads),...dylib],
-      {cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
+    const {code:engineCode,termination:interruption}=await Restart.runEngine({work,root:'dyn',deck:d.engine,resume,execute:B3.execute,
+      command:exec('engine_win64.exe'),args:['-nt',String(threads),...dylib],checkpoint:{endTime:s.explicitEndTime,unit:'s'},
+      options:{cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
         const hit=line.match(ENGINE_LINE);if(!hit)return;
         const t=Number(hit[2]);if(!(Number.isFinite(t)&&t>=lastTime))return;lastTime=t;
         progress('engine',Math.min(1,t/s.explicitEndTime),{time:t,cycle:Number(hit[1]),dt:Number(hit[3])});
-      }});
-    if(interruption?.code==='cancelled')throw Error(interruption.message);
-    const engineOut=await fs.readFile(path.join(work,'dyn_0001.out'),'latin1').catch(()=>'');
+      }}});
+
+    const listing=await Restart.engineListing(work,'dyn');
+    const engineOut=listing.text;
     await fs.writeFile(path.join(dir,'dyn_0001.out'),engineOut);
     const normal=/NORMAL TERMINATION/i.test(engineOut);
     const animations=(await fs.readdir(work)).filter(name=>/^dynA\d{3,}$/.test(name)).sort((a,b)=>Number(a.slice(4))-Number(b.slice(4)));
-    if(!animations.length)throw Error(interruption?.message||`OpenCourant Engine 没有输出结果帧（退出码 ${engineCode}）。`);
+    if(!animations.length)throw Error(signal?.aborted?'已停止计算，尚无完整结果帧。':interruption?.message||`OpenCourant Engine 没有输出结果帧（退出码 ${engineCode}）。`);
     const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
     for(const p of m.coords)for(let k=0;k<3;k++){if(p[k]<lo[k])lo[k]=p[k];if(p[k]>hi[k])hi[k]=p[k];}
     const dispLimit=Math.max(1e3,100*Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]));
@@ -372,38 +424,46 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
     // while the frames are read and stored in order.
     const convert=async name=>{
       const vtkName=name+'.vtk',stream=(await fs.open(path.join(work,vtkName),'w')).createWriteStream();
-      let code;try{code=await B3.execute(exec('anim_to_vtk_win64.exe'),[name],{cwd:work,env,signal,timeoutMs:10*60*1000,log:stream});}
+      let code;try{code=await B3.execute(exec('anim_to_vtk_win64.exe'),[name],{cwd:work,env,timeoutMs:10*60*1000,log:stream});}
       finally{await new Promise(resolve=>stream.end(resolve));}
       if(code!==0)throw Error('anim_to_vtk 转换失败：'+name);
       return path.join(work,vtkName);
     };
     const pool=Math.max(1,Math.min(6,availableParallelism()-1)),pending=new Map();let next=0;
     const launch=()=>{while(next<animations.length&&pending.size<pool){const name=animations[next++],job=convert(name);job.catch(()=>{});pending.set(name,job);}};
-    const frames=[];let frameError=null;
+    const frames=[],deleted=new Uint8Array(d.g.elements.length);
+    let frameError=null,deletedCount=0;
     for(const name of animations){
+      if(!interruption&&signal?.aborted&&frames.length)break;
       try{
         launch();
         const file=await pending.get(name);pending.delete(name);
         const vtk=await B3.readVtk(file);await fs.rm(file,{force:true});
         const t=Number.isFinite(vtk.time)?vtk.time:frames.length*d.animDt;
         if(frames.length&&t<=frames.at(-1)+1e-15)continue;
-        const fields=frameFields(vtk,d,m);
-        if(!fields.umag.every(Number.isFinite)||fields.umag.some(v=>v>dispLimit))throw Error(`t = ${t.toPrecision(4)} s 起结果发散（单元翻转或时间步过小）。`);
-        await writeFrame(fields,t,{});
+        const {fields,newlyDeleted,peakDisplacement}=frameFields(vtk,d,deleted);
+        if(!Number.isFinite(peakDisplacement)||peakDisplacement>dispLimit)throw Error(`t = ${t.toPrecision(4)} s 起结果发散（单元翻转或时间步过小）。`);
+        const extra={deletedCount:deletedCount+newlyDeleted.length};
+        if(newlyDeleted.length)extra.newlyDeleted=newlyDeleted;
+        await writeFrame(fields,t,extra);
+        for(const k of newlyDeleted)deleted[k]=1;
+        deletedCount=extra.deletedCount;
         frames.push(t);
         progress('processing',frames.length/animations.length);
       }catch(error){frameError=error;break;}
     }
     await Promise.allSettled(pending.values());
-    if(signal?.aborted)throw Error('计算已取消。');
-    if(!frames.length)throw Error(frameError?.message||interruption?.message||'没有有效结果帧。');
+
+    if(!frames.length)throw Error(signal?.aborted?'已停止计算，尚无完整结果帧。':frameError?.message||interruption?.message||'没有有效结果帧。');
     // Global and part energies, rigid wall forces (time histories).
     const history={};
     try{
-      await B3.execute(exec('th_to_csv_win64.exe'),['dynT01'],{cwd:work,env,timeoutMs:120000,log:{write(){}}});
-      const th=thTable(await fs.readFile(path.join(work,'dynT01.csv'),'latin1'));
+      // Joined time histories of the Engine run and its continuations after pauses.
+      const csv=await Restart.timeHistoryCsv(work,'dyn',name=>B3.execute(exec('th_to_csv_win64.exe'),[name],{cwd:work,env,timeoutMs:120000,log:{write(){}}}));
+      const th=csv?thTable(csv):null;
       if(th){
         const column=pattern=>th.head.findIndex(h=>pattern.test(h));
+        if(signal?.aborted)th.rows=th.rows.filter(row=>row[0]<=frames.at(-1)*(1+1e-6));
         const time=th.rows.map(r=>r[0]);
         const series=(key,label,unit,index,scale=1)=>{if(index>=0)history[key]={label,unit,x:time,y:th.rows.map(r=>r[index]*scale)};};
         // 2D slab: energies and forces per unit thickness (divide by the slab thickness).
@@ -414,8 +474,17 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
         series('contact','接触能','J',column(/^CONTACT ENERGY$/i),unit);
         series('external','外力功','J',column(/^EXTERNAL WORK$/i),unit);
         series('hourglass','沙漏能','J',column(/^HOURGLASS ENERGY$/i),unit);
+        const stepColumn=column(/^TIME STEP$/i);
+        if(stepColumn>=0){
+          let min=Infinity,max=0;
+          for(const row of th.rows){
+            const dt=row[stepColumn];
+            if(dt>0){min=Math.min(min,dt);max=Math.max(max,dt);}
+          }
+          if(max>0)d.meta.sampledTimeStepRange=[min,max];
+        }
         const added=column(/^PERCENTAGE ADDED MASS$/i);
-        if(added>=0&&s.minTimeStep>0){let peak=0;for(let i=0;i<th.rows.length;i++){const v=th.rows[i][added];if(v>peak)peak=v;}d.meta.addedMassPercent=peak;}
+        if(added>=0&&d.meta.minTimeStep>0){let peak=0;for(let i=0;i<th.rows.length;i++){const v=th.rows[i][added];if(v>peak)peak=v;}d.meta.addedMassPercent=peak;}
         // /TH/RWALL DEF writes six unnamed columns per wall: the accumulated normal impulse
         // X, Y, Z and tangential impulse X, Y, Z (N·s). The force is its time derivative,
         // taken as a central difference of the saved samples.
@@ -433,21 +502,39 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
       }
     }catch{/* Time histories are optional; the frames remain valid. */}
     const reached=frames.at(-1)>=s.explicitEndTime-0.5*d.animDt;
-    const completed=normal&&reached&&!interruption&&!frameError;
-    const message=interruption?.message||frameError?.message||(!normal?'OpenCourant Engine 未正常结束，只保留已经输出的结果帧。'
-      :!reached?`OpenCourant Engine 在 t = ${frames.at(-1).toPrecision(4)} s 提前停止（通常为单元严重畸变），只保留此前结果帧。`:null);
-    const engine=engineOut.match(/TOTAL NUMBER OF CYCLES\s*:\s*(\d+)/i);
-    d.meta.cycles=engine?Number(engine[1]):null;
+    const killReason=engineOut.match(/\*\*\s*RUN KILLED:\s*([^\r\n]+)/i)?.[1].trim();
+    const massLimit=killReason?.includes('TOTAL MASS ERROR LIMIT');
+    if(d.meta.minTimeStep>0){
+      const starterOut=await fs.readFile(path.join(work,'dyn_0000.out'),'latin1').catch(()=>'');
+      d.meta.firstCycleStepAtFivePercent=firstCycleStepAtFivePercent(starterOut,s.timeStepScale);
+    }
+    const engineBreak=/^\s*USER BREAK\s*$/im.test(engineOut);
+    // /DT/BRICK/STOP: the Engine lists the solids whose step fell below the minimum and ends the run.
+    const minStepStop=d.meta.minStepAction==='stop'&&/TIME STEP LESS OR EQUAL DTMIN/i.test(engineOut);
+    const completed=normal&&reached&&!killReason&&!engineBreak&&!interruption&&!frameError&&!signal?.aborted;
+    const message=signal?.aborted?'计算已停止，已保留 '+frames.length+' 个完整结果帧。':interruption?.message||
+      (massLimit?'引擎因总质量误差达到上限而停止。请减小质量缩放最小时间步，或将其设为 0。':killReason?`OpenCourant Engine 提前终止（${killReason}）。`:null)||
+      (minStepStop&&!reached?`单元时间步低于设定的最小时间步 ${d.meta.minStepLimit.toPrecision(3)} s，计算按设置在 t = ${frames.at(-1).toPrecision(4)} s 终止。`:null)||
+      frameError?.message||(!normal?'OpenCourant Engine 未正常结束，只保留已经输出的结果帧。'
+      :engineBreak?`引擎报告 USER BREAK，最后保留帧 t = ${frames.at(-1).toPrecision(4)} s。`
+      :!reached?`OpenCourant Engine 在 t = ${frames.at(-1).toPrecision(4)} s 提前停止，未达到设定时长。`:null);
+    const engine=listing.last.match(/TOTAL NUMBER OF CYCLES\s*:\s*(\d+)/i);
+    d.meta.cycles=engine?listing.cyclesBefore+Number(engine[1]):null;
+    if(resume)d.meta.continuedFrom=resume.time;
     const error=engineOut.match(/ENERGY ERROR\s*:?\s*([-+0-9.Ee]+)\s*%/i)?.[1];
     d.meta.energyError=error!=null?Number(error):null;
     await Promise.all(['dyn_0000.rad','dyn_0001.rad','dyn_0000.out'].map(name=>fs.copyFile(path.join(work,name),path.join(dir,name)).catch(()=>{})));
+    d.meta.solverElementCount=deleted.length;
+    d.meta.deletedCount=deletedCount;
+    d.meta.deletionReasons=Deletion.deletionReasons(engineOut);
     return {solver:'OpenCourant 20261011 显式动力学',cpuThreads:threads,meta:d.meta,history,
-      termination:completed?null:{code:interruption?.code||'solver-stop',message}};
+      geometry:m.dimension===2?slabResultGeometry(d.g,m):undefined,
+      termination:completed?null:{code:signal?.aborted?'cancelled':interruption?.code||(massLimit?'mass-limit':'solver-stop'),message}};
   }finally{
     log.end();
     await fs.unlink(runtime).catch(()=>{});
-    if(!process.env.TENSORA_KEEP_DYNAMICS_WORK)await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+    if(!process.env.TENSORA_KEEP_DYNAMICS_WORK&&!RunControl.keepWork(work))await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
   }
 }
 
-module.exports={buildDecks,run,geometry,materialCard};
+module.exports={buildDecks,run,geometry,materialCard,frameFields,slabResultGeometry};

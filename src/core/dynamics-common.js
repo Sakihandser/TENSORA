@@ -10,6 +10,15 @@
   const MODAL_LABELS={umag:'振型位移 |φ|（质量归一化）',ux:'振型 X 分量',uy:'振型 Y 分量',uz:'振型 Z 分量',vm:'振型 von Mises 应力（相对值）'};
   const UNITS={umag:'m',ux:'m',uy:'m',uz:'m',vmag:'m/s',vx:'m/s',vy:'m/s',vz:'m/s',vm:'Pa',sxx:'Pa',syy:'Pa',szz:'Pa',sxy:'Pa',syz:'Pa',sxz:'Pa',
     pressure:'Pa',peeq:'1',damage:'1',phx:'°',phy:'°',phz:'°'};
+  for(const [key,label] of Object.entries(HARMONIC_LABELS))if(/^s[xyz]{2}$/.test(key)){
+    FIELD_LABELS['ph'+key]=label.replace('幅值','相位');UNITS['ph'+key]='°';
+    MODAL_LABELS[key]=label.replace('幅值','振型相对应力');
+  }
+  function visibleFields(run){
+    if(!run)return [];
+    return run.dimension===3?run.fields:run.fields.filter(k=>!['uz','vz','phz','syz','sxz','phsyz','phsxz'].includes(k));
+  }
+  function instantLabel(key){return (FIELD_LABELS[key]||key)+'（瞬时值）';}
   const ANALYSIS_NAMES={modal:'模态分析',harmonic:'谐响应',transient:'瞬态动力学',explicit:'显式碰撞冲击'};
   const PHASES={preparing:'准备模型',solving:'CalculiX 求解',starter:'OpenCourant Starter 检查模型',engine:'OpenCourant Engine 显式求解',
     processing:'读取结果',complete:'计算完成',partial:'计算提前停止，已保留部分结果',failed:'计算失败',cancelled:'计算已取消。'};
@@ -21,16 +30,43 @@
     if(summary?.analysis==='modal'&&MODAL_LABELS[key])return MODAL_LABELS[key];
     return FIELD_LABELS[key]||key;
   }
+  const ranges=new WeakMap();
+  function fieldRange(run,index,key,fixed){
+    if(!fixed||run.analysis==='modal')return run.frames[index]?.stats[key]||[0,0];
+    let map=ranges.get(run);if(!map){map=new Map();ranges.set(run,map);}
+    if(!map.has(key)){
+      let lo=Infinity,hi=-Infinity;
+      for(const frame of run.frames){
+        const r=frame.stats[key];if(r){lo=Math.min(lo,r[0]);hi=Math.max(hi,r[1]);}
+      }
+      map.set(key,Number.isFinite(lo)?[lo,hi]:[0,0]);
+    }
+    return map.get(key);
+  }
+  function frameDelay(run,index,next,base,speed){
+    const frames=run.frames,span=frames.at(-1).value-frames[0].value;
+    const dt=next>index?frames[next].value-frames[index].value:0;
+    const relative=dt>0&&span>0?dt*(frames.length-1)/span:1;
+    return Math.max(16,relative*base/speed);
+  }
   function harmonicDisplacement(amplitude,phaseDegrees,cycleAngle){
     return amplitude*Math.sin(cycleAngle+phaseDegrees*Math.PI/180);
+  }
+  function initialFrame(run){
+    if(!run.frames.length)return -1;
+    if(run.completed===false)return run.frames.length-1;
+    if(run.analysis==='modal')return Math.max(0,run.frames.findIndex(f=>!f.rigid));
+    if(run.analysis==='harmonic')return run.frames.reduce((best,f,i)=>(f.stats.umag?.[1]||0)>(run.frames[best].stats.umag?.[1]||0)?i:best,0);
+    return run.frames.length-1;
   }
   function frameLabel(summary,index){
     const f=summary?.frames?.[index];if(!f)return '';
     if(summary.analysis==='modal'){
-      const mode=summary.modes?.[index];
+      const mode=summary.modes?.[f.mode-1];
       return mode?.rigid?`模态 ${f.mode} · 刚体模态`:`模态 ${f.mode} · ${fmt(f.value,5)} Hz`;
     }
     if(summary.analysis==='harmonic')return `f = ${fmt(f.value,5)} Hz`;
+    if(summary.analysis==='explicit'&&f.deletedCount>0)return `t = ${fmt(f.value,4)} s · 已删除 ${f.deletedCount} 个求解单元`;
     return `t = ${fmt(f.value,4)} s`;
   }
   function axisLabel(summary){return summary?.analysis==='harmonic'?'频率 (Hz)':summary?.analysis==='modal'?'模态阶数':'时间 (s)';}
@@ -74,18 +110,34 @@
     return parts.join(' · ');
   }
 
+  const deletionFrames=new WeakMap();
+  function deletionState(summary,index){
+    const count=summary.frames[index]?.deletedCount;
+    if(!count)return null;
+    let first=deletionFrames.get(summary);
+    if(!first){
+      first=new Int32Array(summary.meta.solverElementCount);
+      summary.frames.forEach((frame,i)=>{for(const cell of frame.newlyDeleted||[])first[cell]=i+1;});
+      deletionFrames.set(summary,first);
+    }
+    return {count,first,isDeleted:cell=>first[cell]>0&&first[cell]<=index+1};
+  }
   async function loadFrame(summary,index,cache){
     const key=`${summary.runId}:${index}`;
-    if(cache?.has(key))return cache.get(key);
-    const response=await fetch(`./api/dynamics-runs/${summary.runId}/frames/${index}`,{cache:'no-store'});
+    if(cache){
+      const legacy=summary.analysis==='harmonic'&&!summary.fields.includes('phsxx');
+      const components=summary.fields.length+(summary.dimension===3?3:0)+(legacy?(summary.dimension===3?6:10):0);
+      return cache.load(key,4*components*summary.nodeCount,()=>loadFrame(summary,index,null));
+    }
+    const legacy=summary.analysis==='harmonic'&&!summary.fields.includes('phsxx');
+    const response=await fetch(`./api/dynamics-runs/${summary.runId}/frames/${index}${legacy?'?cycle=1':''}`,{cache:'no-store'});
     if(!response.ok)throw Error('动力学结果帧已清理，请重新计算。');
     const all=new Float32Array(await response.arrayBuffer()),n=summary.nodeCount;
-    if(all.length!==summary.fields.length*n)throw Error('动力学结果帧数据不完整。');
+    const names=summary.fields.concat((response.headers.get('X-Dynamics-Cycle-Fields')||'').split(',').filter(Boolean));
+    if(all.length!==names.length*n)throw Error('动力学结果帧数据不完整。');
     const fields={};
-    summary.fields.forEach((name,k)=>{fields[name]=all.subarray(k*n,(k+1)*n);});
-    const data={index,fields};
-    if(cache){cache.set(key,data);if(cache.size>12)cache.delete(cache.keys().next().value);}
-    return data;
+    names.forEach((name,k)=>{fields[name]=all.subarray(k*n,(k+1)*n);});
+    return {index,fields,deletion:deletionState(summary,index)};
   }
   async function loadProbe(summary,nodes){
     const response=await fetch(`./api/dynamics-runs/${summary.runId}/probe?nodes=${nodes.join(',')}`,{cache:'no-store'});
@@ -95,18 +147,20 @@
   }
 
   // Curves offered by a run: built-in histories plus per-frame maxima.
+  const curveCache=new WeakMap();
   function curves(summary){
     if(!summary)return [];
+    if(curveCache.has(summary))return curveCache.get(summary);
     const x=summary.frames.map(f=>f.value),out=[];
-    if(summary.analysis==='harmonic'){
+    if(x.length&&summary.analysis==='harmonic'){
       out.push({key:'frf',label:'最大位移幅值–频率（频响曲线）',unit:'m',x,y:summary.frames.map(f=>f.stats.umag?.[1]??NaN),log:true});
       if(summary.fields.includes('vm'))out.push({key:'frfStress',label:'最大 von Mises 应力幅值–频率',unit:'Pa',x,y:summary.frames.map(f=>f.stats.vm?.[1]??NaN),log:true});
     }
-    if(summary.analysis==='transient'||summary.analysis==='explicit'){
+    if(x.length&&(summary.analysis==='transient'||summary.analysis==='explicit')){
       out.push({key:'umax',label:'最大位移 |u|–时间',unit:'m',x,y:summary.frames.map(f=>f.stats.umag?.[1]??NaN)});
       if(summary.fields.includes('vm'))out.push({key:'vmmax',label:'最大 von Mises 应力–时间',unit:'Pa',x,y:summary.frames.map(f=>f.stats.vm?.[1]??NaN)});
     }
-    if((summary.analysis==='transient'||summary.analysis==='explicit')&&summary.meta?.loadSamples?.length)out.push({key:'load',label:'载荷系数–时间',unit:'1',x:summary.meta.loadSamples.map(p=>p[0]),y:summary.meta.loadSamples.map(p=>p[1])});
+    if(x.length&&(summary.analysis==='transient'||summary.analysis==='explicit')&&summary.meta?.loadSamples?.length)out.push({key:'load',label:'载荷系数–时间',unit:'1',x:summary.meta.loadSamples.map(p=>p[0]),y:summary.meta.loadSamples.map(p=>p[1])});
     if(summary.analysis==='explicit'){
       const energies=['kinetic','internal','plastic','contact','external','hourglass'].filter(k=>summary.history?.[k]);
       if(energies.length)out.push({key:'energy',label:'能量–时间',unit:'J',multi:energies.map(k=>({label:summary.history[k].label,x:summary.history[k].x,y:summary.history[k].y}))});
@@ -117,6 +171,7 @@
         const total=summary.meta?.totalEffectiveMass?.[d]||summary.meta?.mass||1;
         return {label:`${axis} 向`,x:summary.modes.map(m=>m.mode),y:summary.modes.map(m=>(m.effectiveMass?.[d]||0)/total*100)};
       })});
+    curveCache.set(summary,out);
     return out;
   }
 
@@ -124,8 +179,11 @@
   // Line (or grouped bar) chart. series: [{label,x,y}], options {unit,xLabel,log,bars,marker}.
   function drawChart(canvas,series,{unit='',xLabel='',log=false,bars=false,marker=null}={}){
     const box=canvas.getBoundingClientRect();if(!box.width||!box.height)return;
-    const dpr=window.devicePixelRatio||1;canvas.width=Math.round(box.width*dpr);canvas.height=Math.round(box.height*dpr);
+    const dpr=window.devicePixelRatio||1,width=Math.round(box.width*dpr),height=Math.round(box.height*dpr);
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
     const g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+    g.textAlign='start';g.textBaseline='alphabetic';g.lineWidth=1;
     const w=box.width,h=box.height;g.fillStyle='#fff';g.fillRect(0,0,w,h);
     g.font='11px Segoe UI, Microsoft YaHei';
     // Legend entries wrap into rows above the plot.
@@ -199,7 +257,7 @@
     return summary.modes.map(m=>{
       const ratio=[0,1,2].map(d=>totals[d]>0&&m.effectiveMass?m.effectiveMass[d]/totals[d]*100:NaN);
       ratio.forEach((r,d)=>{if(Number.isFinite(r))cumulative[d]+=r;});
-      return {mode:m.mode,rigid:m.rigid,frequency:m.frequency,period:m.period,ratio:ratio.slice(0,dims),cumulative:cumulative.slice(0,dims)};
+      return {mode:m.mode,rigid:m.rigid,frequency:m.frequency,period:m.period,ratio:ratio.slice(0,dims),cumulative:cumulative.slice(0,dims).map((v,d)=>Number.isFinite(ratio[d])?v:NaN)};
     });
   }
 
@@ -218,8 +276,24 @@
     if(summary.analysis==='explicit'){
       lines.push(`时长 ${s.explicitEndTime} s · 部件 ${m.parts} 个 · 接触对 ${m.contacts} · 刚性墙 ${(m.walls||[]).length} 个${m.cycles?` · ${m.cycles.toLocaleString()} 个循环`:''}`);
       lines.push(`时间步估计 ${fmt(m.timeStepEstimate,3)} s · 最小单元边长 ${fmt(m.minEdge,3)} m · 纵波速 ${fmt(m.waveSpeed,4)} m/s${m.slabThickness?` · 平面应变薄片厚 ${fmt(m.slabThickness,3)} m`:''}`);
-      if(m.minTimeStep>0)lines.push(`质量缩放：最小时间步 ${fmt(m.minTimeStep,3)} s${Number.isFinite(m.addedMassPercent)?`，附加质量 ${m.addedMassPercent.toFixed(2)}%`:''}`);
+      if(m.initialTimeStep>0)lines.push(`参考（起步）时间步 ${fmt(m.initialTimeStep,5)} s`);
+      if(m.explicitTimeStep>0)lines.push(`积分时间步上限 ${fmt(m.explicitTimeStep,5)} s`);
+      if(m.minStepLimit>0&&m.minStepAction==='delete')lines.push(`最小时间步 ${fmt(m.minStepLimit,3)} s：单元时间步低于此值时删除该单元`);
+      if(m.minStepLimit>0&&m.minStepAction==='stop')lines.push(`最小时间步 ${fmt(m.minStepLimit,3)} s：单元时间步低于此值时终止计算`);
+      if(m.sampledTimeStepRange)lines.push(`时程采样步长 ${fmt(m.sampledTimeStepRange[0],5)} 至 ${fmt(m.sampledTimeStepRange[1],5)} s`);
+      if(m.deleteDistorted){
+        const unit=summary.dimension===2?'面积':'体积';
+        lines.push(`畸变删除阈值（${unit}比）${m.minVolumeRatio}`);
+        if(m.maxVolumeRatio>0)lines.push(`畸变删除上限（${unit}比）${m.maxVolumeRatio}`);
+        if(m.maxAspectRatio>0)lines.push(`畸变删除长宽比上限 ${m.maxAspectRatio}（网格初始最大 ${fmt(m.initialAspectRatio,3)}）`);
+      }
+      else if(m.deleteDistorted===false)lines.push('畸变删除已关闭');
+      if(Number.isInteger(m.deletedCount))lines.push(`最后保留帧已删除 ${m.deletedCount} / ${m.solverElementCount} 个求解单元`);
+      const reasons=window.ElementDeletion?.describeReasons(m.deletionReasons);
+      if(reasons)lines.push(`删除原因（求解器记录）：${reasons}`);
+      if(m.minTimeStep>0)lines.push(`质量缩放：最小时间步 ${fmt(m.minTimeStep,3)} s${Number.isFinite(m.addedMassPercent)?`，附加质量 ${fmt(m.addedMassPercent,4)}%`:''}`);
       if(m.addedMassPercent>5)lines.push('注意：附加质量超过 5%，惯性被明显放大，冲击响应失真；请减小最小时间步或加粗网格。');
+      if(m.firstCycleStepAtFivePercent>0)lines.push(`首步附加质量为 5% 时的估算步长 ${fmt(m.firstCycleStepAtFivePercent,4)} s（后续会随变形和接触改变）`);
       for(const b of m.bodies||[])if(b.velocity.some(v=>v!==0))lines.push(`部件 ${b.part}：初速度 (${b.velocity.map(v=>fmt(v,4)).join(', ')}) m/s`);
       for(const mat of m.materials||[])lines.push(`材料 ${mat.name}：${mat.label}`);
       if(summary.history?.kinetic){
@@ -241,6 +315,34 @@
     return {list,nodePart:c.nodePart,elementPart:c.elementPart};
   }
 
+  // Explicit stable step estimate of the solver mesh: safety factor × smallest solver
+  // edge / largest P-wave speed. 2D uses the slab cells (each TRI3 -> 3 QUAD4 through
+  // the edge midpoints and the centroid), 3D the TET4 edges. Materials: elasticModulus
+  // in GPa, poissonRatio, density in kg/m³ (base material library units).
+  function stableStep({dimension,nodes,elements,materials,scale=0.67,minEdge:knownEdge=0}){
+    let minEdge=knownEdge>0?knownEdge:Infinity;
+    const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],(a[2]||0)-(b[2]||0));
+    if(!(knownEdge>0))for(const e of elements||[]){
+      const p=e.map(i=>nodes[i]);if(p.some(x=>!x))continue;
+      if(dimension===2&&p.length===3){
+        const c=[(p[0][0]+p[1][0]+p[2][0])/3,(p[0][1]+p[1][1]+p[2][1])/3];
+        for(let k=0;k<3;k++){const a=p[k],b=p[(k+1)%3],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];minEdge=Math.min(minEdge,dist(a,m),dist(m,c));}
+      }else for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)minEdge=Math.min(minEdge,dist(p[i],p[j]));
+    }
+    let wave=0;
+    for(const m of materials||[]){
+      const E=Number(m.elasticModulus)*1e9,nu=Number(m.poissonRatio)||0,rho=Number(m.density);
+      if(!(E>0&&rho>0&&nu>-1&&nu<0.5))continue;
+      wave=Math.max(wave,Math.sqrt(E*(1-nu)/((1+nu)*(1-2*nu))/rho));
+    }
+    const step=Number.isFinite(minEdge)&&minEdge>0&&wave>0?scale*minEdge/wave:0;
+    return {minEdge:Number.isFinite(minEdge)?minEdge:0,wave,step};
+  }
+  function stableStepText(estimate){
+    if(!(estimate?.step>0))return '生成网格并为各区域分配材料（弹性模量、泊松比、密度）后显示估算的稳定时间步。';
+    return `按网格估算的稳定时间步 ≈ ${fmt(estimate.step,3)} s（最小单元尺寸 ${fmt(estimate.minEdge,3)} m，纵波速 ${fmt(estimate.wave,4)} m/s）。最小时间步宜取其 1/10 至 1/100。`;
+  }
+
   root.DynamicsUI={FIELD_LABELS,UNITS,ANALYSIS_NAMES,PHASES,LOAD_SHAPES,fmt,fieldLabel,frameLabel,axisLabel,readStream,progressValue,progressText,
-    loadFrame,loadProbe,curves,drawChart,modeRows,runInfo,parts,harmonicDisplacement,PALETTE};
+    initialFrame,fieldRange,frameDelay,visibleFields,instantLabel,loadFrame,loadProbe,curves,drawChart,modeRows,runInfo,parts,harmonicDisplacement,stableStep,stableStepText,PALETTE};
 })(typeof window!=='undefined'?window:globalThis);

@@ -156,9 +156,15 @@ test('strict-port rejects occupied port, CLI --port overrides PORT env, and heal
   assert.equal(auto.port, ready.port);
   assert.equal(auto.instance, 'demo');
   const opNames = new Set(auto.operations.map(o => o.name));
-  for (const name of ['health','serverInfo','blast2d','blast3d','fsiStatus','dynamics','specialtyCancel','closeHeadlessSession']) {
+  for (const name of ['health','serverInfo','blast2d','blast3d','fsiStatus','dynamics','specialtyCancel','closeHeadlessSession',
+    'specialtyRuns','specialtyPauseAll','specialtyResumeAll','specialtyPause','specialtyResume','specialtyEvents','specialtyResult','checkpoints','deleteCheckpoint']) {
     assert.ok(opNames.has(name), 'missing operation ' + name);
   }
+  assert.ok(auto.features.includes('detach') && auto.features.includes('pause-all'));
+  assert.equal(auto.runControl.modules.dynamics, '/api/dynamics-runs');
+  assert.deepEqual(info.activeRuns, {blast3d:0, fsi:0, dynamics:0, total:0, streaming:0, detached:0, paused:0});
+  const runs = JSON.parse(require('node:child_process').execFileSync(process.execPath, [path.join(directory, 'automation-api.js'), '--port', String(ready.port), '--runs'], {encoding: 'utf8', timeout: 5000}));
+  assert.deepEqual([runs.ok, runs.runs, runs.finished], [true, [], []]);
   const {execFileSync} = require('node:child_process');
   const urlOnly = execFileSync(process.execPath, [path.join(directory, 'automation-api.js'), '--port', String(ready.port), '--url-only'], {encoding: 'utf8', timeout: 5000}).trim();
   assert.equal(urlOnly, ready.url);

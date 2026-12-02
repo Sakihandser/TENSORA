@@ -4,6 +4,7 @@
 // transient) or OpenCourant (explicit impact) executables.
 (function(root){
   'use strict';
+  const Deletion=typeof module!=='undefined'&&module.exports?require('./element-deletion'):root.ElementDeletion;
   const ANALYSES=[
     {id:'modal',solver:'calculix',name:'模态分析 · CalculiX *FREQUENCY',
       help:'求解结构固有频率、振型、参与因子与有效质量（Lanczos / ARPACK）。不需要外载荷；约束不足（自由–自由）时自动多求刚体模态并单独标注。'},
@@ -16,6 +17,7 @@
   ];
   const ANALYSIS_IDS=ANALYSES.map(a=>a.id);
   const LOAD_SHAPES=['step','ramp','sine','halfsine','pulse','table'];
+  const MIN_STEP_ACTIONS=['mass','delete','stop'];
   const DEFAULTS={
     analysis:'modal',planeMode:0,elementOrder:'quadratic',threads:0,
     // modal
@@ -26,7 +28,10 @@
     transientMethod:'modal',transientModes:30,endTime:0.1,timeStep:0.0005,frames:41,rayleighAlpha:0,rayleighBeta:0,
     load:{shape:'step',factor:1,frequency:50,duration:0.01,rise:0.001,table:[[0,0],[0.01,1],[0.02,0]]},
     // explicit
-    explicitEndTime:0.005,explicitFrames:51,timeStepScale:0.67,minTimeStep:0,gravity:[0,0,0],
+    // Time step control: reference (initial) step /DTIX tIni, maximum step /DTIX tMax,
+    // minimum step with its action (mass scaling, delete the element, or stop the run).
+    explicitEndTime:0.005,explicitFrames:51,timeStepScale:0.67,initialTimeStep:0,minTimeStep:0,minStepAction:'mass',explicitTimeStep:0,gravity:[0,0,0],
+    deleteDistorted:true,minVolumeRatio:0.1,maxVolumeRatio:0,maxAspectRatio:0,
     explicitLoads:false,contact:true,selfContact:false,friction:0.1,
     bodies:{},cards:{},walls:[]
   };
@@ -164,10 +169,28 @@
       s.explicitFrames=integer(s.explicitFrames,'保存帧数',2,LIMITS.explicitFrames);
       s.timeStepScale=finite(s.timeStepScale,'时间步安全系数');
       if(!(s.timeStepScale>0&&s.timeStepScale<=0.9))throw new Error('时间步安全系数须在 0–0.9 之间');
-      // Nodal mass scaling: 0 keeps the true mass; otherwise mass is added where the stable step is below this value.
+      // Minimum step: 0 = none. Its action: 'mass' adds nodal mass where the stable step
+      // is below it (true mass otherwise), 'delete' removes solids whose element step
+      // falls below it, 'stop' ends the run (frames written so far are kept).
       s.minTimeStep=finite(s.minTimeStep??0,'最小时间步');
       if(s.minTimeStep<0)throw new Error('最小时间步不能为负');
       if(s.minTimeStep>=s.explicitEndTime)throw new Error('最小时间步须小于计算时长');
+      s.minStepAction=MIN_STEP_ACTIONS.includes(s.minStepAction)?s.minStepAction:'mass';
+      s.explicitTimeStep=finite(s.explicitTimeStep??0,'显式时间步上限');
+      if(s.explicitTimeStep<0||s.explicitTimeStep>s.explicitEndTime)throw new Error('显式时间步上限须在 0 与计算时长之间');
+      if(s.explicitTimeStep>0&&s.minTimeStep>s.explicitTimeStep)throw new Error(s.minStepAction==='mass'?'质量缩放最小时间步不能大于显式时间步上限':'最小时间步不能大于最大时间步');
+      // Reference (initial) step: the first cycle uses at most this step and later steps
+      // grow by at most 10 % per cycle (OpenCourant /DTIX), still bounded by stability.
+      s.initialTimeStep=finite(s.initialTimeStep??0,'参考时间步');
+      if(s.initialTimeStep<0||s.initialTimeStep>=s.explicitEndTime)throw new Error('参考时间步须在 0 与计算时长之间');
+      if(s.explicitTimeStep>0&&s.initialTimeStep>s.explicitTimeStep)throw new Error('参考时间步不能大于最大时间步');
+      // With mass scaling every step is at least the minimum, so a smaller reference step cannot be taken.
+      if(s.minStepAction==='mass'&&s.initialTimeStep>0&&s.minTimeStep>s.initialTimeStep)throw new Error('参考时间步不能小于最小时间步');
+      s.deleteDistorted=s.deleteDistorted!==false;
+      if(s.deleteDistorted){
+        const d=Deletion.normalize(s,{minTimeStep:false});
+        Object.assign(s,{minVolumeRatio:d.minVolumeRatio,maxVolumeRatio:d.maxVolumeRatio,maxAspectRatio:d.maxAspectRatio});
+      }else Object.assign(s,{maxVolumeRatio:0,maxAspectRatio:0});
       s.gravity=vector(s.gravity,'重力加速度');
       s.explicitLoads=s.explicitLoads===true;
       s.contact=s.contact!==false;
@@ -205,7 +228,7 @@
     const elementPart=elements.map(e=>label.get(find(e[0])));
     return {count:roots.length,elementPart,nodePart};
   }
-  const api={ANALYSES,ANALYSIS_IDS,LOAD_SHAPES,DEFAULTS,LIMITS,normalize,normalizeLoad,normalizeBody,normalizeCard,normalizeWall,
+  const api={ANALYSES,ANALYSIS_IDS,LOAD_SHAPES,MIN_STEP_ACTIONS,DEFAULTS,LIMITS,normalize,normalizeLoad,normalizeBody,normalizeCard,normalizeWall,
     loadValue,loadSamples,rayleighFromRatio,components};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DynamicsSettings=api;
 })(typeof window!=='undefined'?window:globalThis);

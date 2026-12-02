@@ -1,4 +1,5 @@
 'use strict';
+const RunControl=require('./run-control');
 const fs=require('node:fs/promises'),path=require('node:path'),{spawn}=require('node:child_process');
 const {normalize,materialFor}=require('./deformation-settings');
 const {meshCpuThreads,threadedEnvironment}=require('./cpu-threads');
@@ -31,7 +32,7 @@ function prepareFracture(model,raw){
 let active=false;
 async function runFracture(model,raw,{signal,onProgress,timeoutMs=300000}={}){
  if(active)throw Error('已有断裂任务正在运行。');
- const request=prepareFracture(model,raw);active=true;const start=Date.now();let dir;
+ const request=prepareFracture(model,raw);active=true;const start=RunControl.now();let dir;
  const cpuThreads=meshCpuThreads(request.settings.threads,model.elements.length,4000);
  try{
   await fs.access(python).catch(()=>{throw Error('项目内缺少 PhAST 运行时，请恢复 third_party/phast/runtime-win-x64 目录。');});
@@ -52,11 +53,11 @@ async function runFracture(model,raw,{signal,onProgress,timeoutMs=300000}={}){
     stopped={code,message};
    };
    const abort=()=>stop('cancelled','计算已取消。');
-   const timer=setTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
+   const timer=RunControl.setRunTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
    signal?.addEventListener('abort',abort,{once:true});
-   const consume=line=>{if(line.startsWith('TENSORA_PROGRESS ')){try{const p=JSON.parse(line.slice(17));onProgress?.({...p,elapsedMs:Date.now()-start});}catch{/* Full log retained for diagnosis. */}}};
+   const consume=line=>{if(line.startsWith('TENSORA_PROGRESS ')){try{const p=JSON.parse(line.slice(17));onProgress?.({...p,elapsedMs:RunControl.now()-start});}catch{/* Full log retained for diagnosis. */}}};
    child.stdout.on('data',b=>{const t=b.toString('utf8');log=(log+t).slice(-2000000);pending+=t;let i;while((i=pending.indexOf('\n'))>=0){consume(pending.slice(0,i));pending=pending.slice(i+1);}});
-   child.stderr.on('data',b=>{log=(log+b.toString()).slice(-2000000);});const cleanup=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);};
+   child.stderr.on('data',b=>{log=(log+b.toString()).slice(-2000000);});const cleanup=()=>{timer.clear();signal?.removeEventListener('abort',abort);};
    child.on('error',e=>{cleanup();reject(e);});
    child.on('close',code=>{
     cleanup();
@@ -96,7 +97,7 @@ async function runFracture(model,raw,{signal,onProgress,timeoutMs=300000}={}){
   await fs.writeFile(temporaryResult,JSON.stringify(result));
   await fs.rename(temporaryResult,path.join(dir,'result.json'));
   await fs.rm(frameDir,{recursive:true,force:true}).catch(()=>{});
-  onProgress?.({phase:result.completed?'complete':'partial',fraction,completedIncrements,elapsedMs:Date.now()-start,estimatedRemainingMs:result.completed?0:null});
+  onProgress?.({phase:result.completed?'complete':'partial',fraction,completedIncrements,elapsedMs:RunControl.now()-start,estimatedRemainingMs:result.completed?0:null});
   return result;
  }finally{active=false;}
 }

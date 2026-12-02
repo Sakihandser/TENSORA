@@ -108,6 +108,11 @@
 @media (max-width: 600px) {
   .blast-rock-card > .blast-form-grid, #blastRockCards .blast-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.blast-extra-charges { display: grid; gap: 10px; margin-top: 12px; }
+.blast-extra-charge { border: 1px solid #dbe6ec; border-radius: 8px; padding: 10px 12px; }
+.blast-extra-charge-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #24414f; }
+.blast-extra-charge .blast-form-grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 8px; }
+.blast-extra-charge-head button { border: 0; background: transparent; color: #b3261e; cursor: pointer; }
 .blast-source-card > .blast-form-grid { max-width: none; grid-template-columns: repeat(4,minmax(0,1fr)); }
 .blast-source-card > .blast-form-grid > .blast-select-field { grid-column: span 2; }
 .blast-page .check-field { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; color: #4f6978; font-size: 12px; }
@@ -199,3 +204,28 @@
 #deformationLibraryForm button { justify-self: start; }
 #deformationLibraryForm input[type="url"], #deformationLibraryForm input:not([type]) { width: 100%; box-sizing: border-box; }
 @media (max-width: 720px) { .deformation-library-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Pause / continue of running calculations and pause checkpoints (src/core/specialty-run.js). */
+button.run-pause.run-paused { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.run-checkpoint-dialog { max-width: 560px; width: calc(100vw - 48px); padding: 24px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--panel-strong); box-shadow: var(--shadow); }
+.run-checkpoint-dialog::backdrop { background: #172d4166; }
+.run-checkpoint-dialog h2 { font-size: 19px; margin: 0; }
+.run-checkpoint-dialog p { line-height: 1.7; margin: 10px 0 0; overflow-wrap: anywhere; }
+.run-checkpoint-details { color: var(--muted); font-variant-numeric: tabular-nums; }
+.run-checkpoint-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.run-checkpoint-notice { position: fixed; right: 16px; bottom: 16px; z-index: 50; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-strong); color: var(--ink); box-shadow: var(--shadow); }
+.run-checkpoint-notice[hidden] { display: none; }
+.run-checkpoint-notice h2 { font-size: 15px; margin: 0; }
+.run-checkpoint-notice p { margin: 6px 0 10px; color: var(--muted); line-height: 1.6; }
+.run-checkpoint-notice ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; max-height: 40vh; overflow: auto; }
+.run-checkpoint-notice li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.run-checkpoint-notice li > div { display: grid; gap: 2px; min-width: 0; }
+.run-checkpoint-notice li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-checkpoint-notice li span { color: var(--muted); overflow-wrap: anywhere; }
+.run-checkpoint-notice li button { flex: none; }
+.run-checkpoint-model { font-weight: 600; }
+.run-checkpoint-dialog .run-checkpoint-warning { font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid #f0c36d; background: #fff8e6; color: #7a4b00; }
+.run-checkpoint-dialog .run-checkpoint-warning[hidden] { display: none; }
+.run-checkpoint-model[hidden] { display: none; }
+.run-checkpoint-dialog .run-checkpoint-hint, .run-checkpoint-notice .run-checkpoint-hint { font-size: 12.5px; color: var(--muted); }
+button.run-pause[data-state="pausing"] { cursor: progress; }

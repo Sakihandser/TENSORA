@@ -2,23 +2,12 @@
 // mesh snapshot, mode-shape animation, frame playback, mode table, curves and a
 // node probe. Frames are streamed from /api/dynamics-runs/<run>/frames/<k>.
 let dynamicsResult=null,dynamicsFrame=null,dynamicsPlayback=null,dynamicsPlaybackToken=0,dynamicsTicket=0,dynamicsProbe=null,dynamicsAnimationPhase=0;
-const dynamicsFrameCache=new Map();
+let dynamicsCycleControls;
+const dynamicsFrameCache=new ResultFrameCache();
 let dynamicsCamera={zoom:1,panX:0,panY:0,bounds:null},dynamicsDrag=null,dynamicsScreenXY=null;
 
 function dynamicsFieldRange(key){
-  const r=dynamicsResult;if(!r)return [0,0];
-  if($dyn('dynFixedColor').checked&&r.analysis!=='modal'){
-    let lo=Infinity,hi=-Infinity;for(const f of r.frames){const s=f.stats[key];if(s){lo=Math.min(lo,s[0]);hi=Math.max(hi,s[1]);}}
-    if(Number.isFinite(lo))return [lo,hi];
-  }
-  return dynamicsResult.frames[dynamicsFrame?.index??0]?.stats[key]||[0,0];
-}
-function dynamicsColor(v,min,max){
-  if(!Number.isFinite(v))return '#c5ccd1';
-  if(min<0&&max>0){const m=Math.max(-min,max)||1,t=Math.min(1,Math.abs(v)/m);
-    const a=[244,246,244],b=v<0?[47,111,179]:[180,35,24];return `rgb(${a.map((c,i)=>Math.round(c+(b[i]-c)*t)).join(',')})`;}
-  const t=Math.min(1,Math.max(0,max>min?(v-min)/(max-min):0));
-  return `hsl(${220*(1-t)},80%,${48+4*Math.sin(Math.PI*t)}%)`;
+  return DynamicsUI.fieldRange(dynamicsResult,dynamicsFrame.index,key,$dyn('dynFixedColor').checked);
 }
 function autoDynamicsScale(){
   const r=dynamicsResult;if(!r)return 1;
@@ -35,29 +24,35 @@ function autoDynamicsScale(){
 function syncDynamicsFrameControls(){
   const r=dynamicsResult,slider=$dyn('dynFrame');
   const has=Boolean(r);
-  for(const id of ['dynExport','dynExportCurve'])$dyn(id).disabled=!has;
+  $dyn('dynFixedColor').parentElement.hidden=!has||r.analysis==='modal';
+  $dyn('dynRangeTitle').textContent=r?.analysis==='harmonic'?'扫频统一色标':'全过程统一色标';
+  $dyn('dynExport').disabled=!has;
+  $dyn('dynExportCurve').disabled=!has||(!r.frames.length&&!DynamicsUI.curves(r).length);
   slider.disabled=!has||r.frames.length<2;
   $dyn('dynPrevious').disabled=slider.disabled||slider.value==='0';
   $dyn('dynNext').disabled=slider.disabled||slider.value===slider.max;
-  $dyn('dynPlay').disabled=!has||(r.analysis!=='modal'&&r.frames.length<2);
-  $dyn('dynPlay').textContent=dynamicsPlayback!==null?'暂停':r?.analysis==='modal'||r?.analysis==='harmonic'?'振型动画':'播放';
-  $dyn('dynFrameTitle').textContent=r?.analysis==='modal'?'模态阶数':r?.analysis==='harmonic'?'激励频率':'时间帧';
+  const [title,back,next,play]=DynamicsCycle.navigation(r?.analysis);
+  $dyn('dynPrevious').textContent=back;$dyn('dynNext').textContent=next;
+  $dyn('dynPlay').disabled=!r?.frames.length||(!['modal','harmonic'].includes(r.analysis)&&r.frames.length<2);
+  dynamicsCycleControls?.sync(r,dynamicsFrame?.index,$dyn('dynField').value,dynamicsFrame?.fields);
+  $dyn('dynPlay').textContent=dynamicsPlayback!==null?'暂停':play;
+  $dyn('dynFrameTitle').textContent=title;
   $dyn('dynFrameLabel').textContent=has&&dynamicsFrame?DynamicsUI.frameLabel(r,dynamicsFrame.index):'';
 }
 async function setDynamicsResult(summary){
-  stopDynamicsPlayback();dynamicsFrameCache.clear();dynamicsProbe=null;dynamicsResult=summary;dynamicsFrame=null;
+  $dyn('dynFixedColor').checked=['explicit','transient'].includes(summary.analysis);
+  dynamicsCycleControls.angle=null;
+  gpuMeshRenderer.release(dynamicsResult);
+  stopDynamicsPlayback();dynamicsTicket++;dynamicsFrameCache.clear();dynamicsProbe=null;dynamicsResult=summary;dynamicsFrame=null;
   dynamicsCamera={zoom:1,panX:0,panY:0,bounds:null};
   const select=$dyn('dynField');select.replaceChildren();
-  for(const key of summary.fields)select.add(new Option(`${DynamicsUI.fieldLabel(summary,key)}${DynamicsUI.UNITS[key]?` (${DynamicsUI.UNITS[key]})`:''}`,key));
+  for(const key of DynamicsUI.visibleFields(summary))select.add(new Option(`${DynamicsUI.fieldLabel(summary,key)}${DynamicsUI.UNITS[key]?` (${DynamicsUI.UNITS[key]})`:''}`,key));
   select.value=summary.analysis==='explicit'&&summary.fields.includes('vm')?'vm':'umag';
   const curve=$dyn('dynCurve');curve.replaceChildren();
   for(const c of DynamicsUI.curves(summary))curve.add(new Option(c.label,c.key));
   curve.disabled=!curve.options.length;
-  const slider=$dyn('dynFrame');slider.max=String(summary.frames.length-1);
-  // Modal: first elastic mode; harmonic: response peak; time histories: last frame.
-  let start=summary.frames.length-1;
-  if(summary.analysis==='modal')start=Math.max(0,(summary.modes||[]).findIndex(m=>!m.rigid));
-  if(summary.analysis==='harmonic')start=summary.frames.reduce((best,f,i)=>(f.stats.umag?.[1]||0)>(summary.frames[best].stats.umag?.[1]||0)?i:best,0);
+  const slider=$dyn('dynFrame');slider.max=String(Math.max(0,summary.frames.length-1));
+  const start=DynamicsUI.initialFrame(summary);
   slider.value=String(start);
   $dyn('dynScale').value=String(autoDynamicsScale());
   renderDynamicsModeTable();
@@ -65,9 +60,11 @@ async function setDynamicsResult(summary){
   const notice=$dyn('dynResultNotice');notice.textContent=summary.termination?.message||'';notice.hidden=!notice.textContent;
   $dyn('dynProbeClear').disabled=true;$dyn('dynProbeCanvas').hidden=true;
   $dyn('dynProbeInfo').textContent='单击云图中的位置选择最近节点，显示该节点所选结果场随时间、频率或模态的变化。';
-  await showDynamicsFrame(start);
+  if(start>=0)await showDynamicsFrame(start);
+  else{syncDynamicsFrameControls();renderDynamicsResults();renderDynamicsCurve();}
 }
 function clearDynamicsResult(){
+  gpuMeshRenderer.release(dynamicsResult);
   stopDynamicsPlayback();dynamicsTicket++;dynamicsResult=null;dynamicsFrame=null;dynamicsProbe=null;dynamicsFrameCache.clear();
   $dyn('dynField').replaceChildren();$dyn('dynCurve').replaceChildren();$dyn('dynRunInfo').textContent='';
   $dyn('dynModeCard').hidden=true;$dyn('dynResultNotice').hidden=true;
@@ -87,17 +84,20 @@ function renderDynamicsModeTable(){
   const r=dynamicsResult,card=$dyn('dynModeCard'),table=$dyn('dynModeTable');
   card.hidden=!r?.modes?.length;table.replaceChildren();
   if(card.hidden)return;
+  card.querySelector('h2').textContent=r.analysis==='modal'?'模态与有效质量':'求解使用的模态基底';
+  card.querySelector('.blast-note').hidden=r.analysis!=='modal';
   const axes=r.dimension===2?['X','Y']:['X','Y','Z'];
   const head=document.createElement('thead'),row=document.createElement('tr');
   for(const text of ['阶次','频率 (Hz)','周期 (s)',...axes.map(a=>`${a} 向质量占比`),...axes.map(a=>`${a} 向累计`)]){const th=document.createElement('th');th.textContent=text;row.append(th);}
   head.append(row);
   const body=document.createElement('tbody');
-  DynamicsUI.modeRows(r).forEach((m,i)=>{
-    const tr=document.createElement('tr');tr.dataset.index=String(i);if(m.rigid)tr.className='rigid';
+  DynamicsUI.modeRows(r).forEach(m=>{
+    const index=r.analysis==='modal'?r.frames.findIndex(f=>f.mode===m.mode):-1;
+    const tr=document.createElement('tr');tr.dataset.index=String(index);if(m.rigid)tr.className='rigid';
     const cells=[String(m.mode),m.rigid?'刚体模态':DynamicsUI.fmt(m.frequency,6),m.period?DynamicsUI.fmt(m.period,4):'—',
-      ...m.ratio.map(v=>Number.isFinite(v)?`${v.toFixed(2)}%`:'—'),...m.cumulative.map(v=>`${v.toFixed(1)}%`)];
+      ...m.ratio.map(v=>Number.isFinite(v)?`${v.toFixed(2)}%`:'—'),...m.cumulative.map(v=>Number.isFinite(v)?v.toFixed(1)+'%':'—')];
     for(const text of cells){const td=document.createElement('td');td.textContent=text;tr.append(td);}
-    if(r.analysis==='modal')tr.addEventListener('click',()=>{stopDynamicsPlayback();showDynamicsFrame(i).catch(e=>{$dyn('dynResultStatus').textContent=e.message;});});
+    if(index>=0)tr.addEventListener('click',()=>{stopDynamicsPlayback();showDynamicsFrame(index).catch(e=>{$dyn('dynResultStatus').textContent=e.message;});});
     body.append(tr);
   });
   table.append(head,body);
@@ -107,29 +107,32 @@ function dynamicsDisplayScale(){
   if(!Number.isFinite(scale)||scale<0)return 0;
   return dynamicsPlayback!==null&&dynamicsResult?.analysis==='modal'?scale*Math.sin(dynamicsAnimationPhase):scale;
 }
-function renderDynamicsResults(){
+function renderDynamicsResults(animationTick=false){
   if(currentPageKey()!=='dynamics-results')return;
   const canvas=$dyn('dynCanvas'),box=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
   if(!box.width||!box.height)return;
-  canvas.width=Math.round(box.width*dpr);canvas.height=Math.round(box.height*dpr);
+  const width=Math.round(box.width*dpr),height=Math.round(box.height*dpr);
+  if(canvas.width!==width)canvas.width=width;
+  if(canvas.height!==height)canvas.height=height;
   const g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#f2f7f9';g.fillRect(0,0,box.width,box.height);
-  const legend=$dyn('dynLegend');legend.replaceChildren();
+  const legend=$dyn('dynLegend');
   const r=dynamicsResult,frame=dynamicsFrame;
-  if(!r||!frame){$dyn('dynResultStatus').textContent='请先在结构动力学设置页运行计算。';return;}
-  if(r.dimension!==2){$dyn('dynResultStatus').textContent='三维动力学结果在三维工作区中显示；请开启“三维计算”。';return;}
+  if(!r||!frame){legend.replaceChildren();$dyn('dynResultStatus').textContent=r?.termination?.message||'请先在结构动力学设置页运行计算。';return;}
+  if(r.dimension!==2){legend.replaceChildren();$dyn('dynResultStatus').textContent='三维动力学结果在三维工作区中显示；请开启“三维计算”。';return;}
   const geo=r.geometry,key=$dyn('dynField').value,values=frame.fields[key];
   const ux=frame.fields.ux,uy=frame.fields.uy,scale=dynamicsDisplayScale();
-  const phase=r.analysis==='harmonic'&&dynamicsPlayback!==null;
+  const angle=r.analysis==='harmonic'?dynamicsCycleControls.angle:null,phase=angle!=null;
+  if(r.analysis==='harmonic')dynamicsCycleControls.sync(r,frame.index,key,frame.fields);
+  DynamicsCycle.syncSelector($dyn('dynField'),r,frame.fields,phase);
   const phx=phase?frame.fields.phx:null,phy=phase?frame.fields.phy:null;
   // Harmonic animation uses the displacement phase: u(t) = |u| sin(ωt + φ).
   const nNodes=geo.nodes.length;
-  const coords=new Array(nNodes);
-  for(let i=0;i<nNodes;i++){
+  const nodePosition=i=>{
     const p=geo.nodes[i],ax=ux[i]||0,ay=uy[i]||0;
-    const dx=phase?scale*DynamicsUI.harmonicDisplacement(ax,phx?.[i]||0,dynamicsAnimationPhase):ax*scale;
-    const dy=phase?scale*DynamicsUI.harmonicDisplacement(ay,phy?.[i]||0,dynamicsAnimationPhase):ay*scale;
-    coords[i]=[p[0]+dx,p[1]+dy];
-  }
+    const dx=phase?scale*DynamicsUI.harmonicDisplacement(ax,phx?.[i]||0,angle):ax*scale;
+    const dy=phase?scale*DynamicsUI.harmonicDisplacement(ay,phy?.[i]||0,angle):ay*scale;
+    return [p[0]+dx,p[1]+dy];
+  };
   if(!dynamicsCamera.bounds){
     let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
     let maxDisp=0;
@@ -144,36 +147,56 @@ function renderDynamicsResults(){
   const ox=box.width/2+dynamicsCamera.panX,oy=box.height/2+dynamicsCamera.panY;
   const P=p=>[ox+(p[0]-cx)*k,oy-(p[1]-cy)*k];
   dynamicsCamera.inverse=s=>[(s[0]-ox)/k+cx,-(s[1]-oy)/k+cy];
-  dynamicsCamera.project=P;dynamicsCamera.coords=coords;
-  if(!dynamicsScreenXY||dynamicsScreenXY.length<nNodes*2)dynamicsScreenXY=new Float64Array(nNodes*2);
-  const sxy=dynamicsScreenXY;
-  const [min,max]=dynamicsFieldRange(key);
-  if($dyn('dynShowUndeformed').checked&&scale!==0){
-    for(let i=0;i<nNodes;i++){const p=geo.nodes[i];sxy[i*2]=ox+(p[0]-cx)*k;sxy[i*2+1]=oy-(p[1]-cy)*k;}
-    g.strokeStyle='#9fb3bf80';g.lineWidth=.6;
-    g.beginPath();
-    for(let ti=0;ti<geo.triangles.length;ti++){
-      const t=geo.triangles[ti],a=t[0]*2,b2=t[1]*2,c=t[2]*2;
-      g.moveTo(sxy[a],sxy[a+1]);g.lineTo(sxy[b2],sxy[b2+1]);g.lineTo(sxy[c],sxy[c+1]);g.closePath();
+  dynamicsCamera.project=P;dynamicsCamera.nodePosition=nodePosition;
+  let [min,max]=dynamicsFieldRange(key);
+  const cycleField=phase?DynamicsCycle.coefficients(frame,key,max):null;
+  if(cycleField)min=cycleField.kind===1?-max:0;
+  const mesh=$dyn('dynShowMesh').checked, reference=$dyn('dynShowUndeformed').checked;
+  const harmonic=r.analysis==='harmonic';
+  const removed=ti=>frame.deletion?.isDeleted(Math.floor(ti/(geo.trianglesPerCell||1)));
+  const gpu=gpuMeshRenderer.draw(g,{width:box.width,height:box.height,scale:k,offsetX:ox-cx*k,offsetY:oy+cy*k},
+    dpr,r,'contour',[frame.index,key,min,max,cycleField?.kind].join('/'),reuse=>{
+      const style={ux,uy};
+      return buildGpuContour(geo.nodes,geo.triangles,values,ti=>removed(ti)?null:style,v=>contourColor(v,min,max,true),
+        harmonic?[frame.fields.phx,frame.fields.phy]:null,reuse,cycleField);
+    },{dynamic:true,phases:harmonic,cycle:angle,scalarKind:cycleField?.kind,factor:scale,
+      reference:reference?[159/255,179/255,191/255,.5]:null,stroke:mesh?[35/255,64/255,82/255,.38]:null,lineWidth:.4});
+  if(!gpu)drawCanvasMesh();
+  function drawCanvasMesh(){
+    if(!dynamicsScreenXY||dynamicsScreenXY.length<nNodes*2)dynamicsScreenXY=new Float64Array(nNodes*2);
+    const sxy=dynamicsScreenXY;
+    if(reference&&scale!==0){
+      for(let i=0;i<nNodes;i++){const p=geo.nodes[i];sxy[i*2]=ox+(p[0]-cx)*k;sxy[i*2+1]=oy-(p[1]-cy)*k;}
+      g.strokeStyle='#9fb3bf80';g.lineWidth=.6;
+      g.beginPath();
+      for(let ti=0;ti<geo.triangles.length;ti++){
+        if(removed(ti))continue;
+        const t=geo.triangles[ti],a=t[0]*2,b2=t[1]*2,c=t[2]*2;
+        g.moveTo(sxy[a],sxy[a+1]);g.lineTo(sxy[b2],sxy[b2+1]);g.lineTo(sxy[c],sxy[c+1]);g.closePath();
+      }
+      g.stroke();
     }
-    g.stroke();
-  }
-  for(let i=0;i<nNodes;i++){const p=coords[i];sxy[i*2]=ox+(p[0]-cx)*k;sxy[i*2+1]=oy-(p[1]-cy)*k;}
-  const mesh=$dyn('dynShowMesh').checked;
-  for(let ti=0;ti<geo.triangles.length;ti++){
-    const t=geo.triangles[ti],i0=t[0],i1=t[1],i2=t[2];
-    const v=(values[i0]+values[i1]+values[i2])/3;
-    const a=i0*2,b2=i1*2,c=i2*2;
-    g.beginPath();g.moveTo(sxy[a],sxy[a+1]);g.lineTo(sxy[b2],sxy[b2+1]);g.lineTo(sxy[c],sxy[c+1]);g.closePath();
-    g.fillStyle=dynamicsColor(v,min,max);g.fill();
-    if(mesh){g.strokeStyle='#23405260';g.lineWidth=.4;g.stroke();}else{g.strokeStyle=g.fillStyle;g.lineWidth=.6;g.stroke();}
+    for(let i=0;i<nNodes;i++){const p=nodePosition(i);sxy[i*2]=ox+(p[0]-cx)*k;sxy[i*2+1]=oy-(p[1]-cy)*k;}
+    const sin=Math.sin(angle||0),cos=Math.cos(angle||0);
+    const at=i=>cycleField?DynamicsCycle.value(cycleField,i,sin,cos):values[i];
+    for(let ti=0;ti<geo.triangles.length;ti++){
+      if(removed(ti))continue;
+      const t=geo.triangles[ti],i0=t[0],i1=t[1],i2=t[2];
+      const v=(at(i0)+at(i1)+at(i2))/3;
+      const a=i0*2,b2=i1*2,c=i2*2;
+      g.beginPath();g.moveTo(sxy[a],sxy[a+1]);g.lineTo(sxy[b2],sxy[b2+1]);g.lineTo(sxy[c],sxy[c+1]);g.closePath();
+      g.fillStyle=contourCssColor(contourColor(v,min,max,true));g.fill();
+      if(mesh){g.strokeStyle='#23405260';g.lineWidth=.4;g.stroke();}else{g.strokeStyle=g.fillStyle;g.lineWidth=.6;g.stroke();}
+    }
   }
   // Rigid walls of explicit runs.
   for(const wall of r.meta?.walls||[]){
     const tx=-wall.normal[1],ty=wall.normal[0],c=P(wall.point),span=Math.max(box.width,box.height)*2;
     g.strokeStyle='#2f4858';g.lineWidth=3;g.beginPath();g.moveTo(c[0]-tx*span,c[1]+ty*span);g.lineTo(c[0]+tx*span,c[1]-ty*span);g.stroke();
   }
-  if(dynamicsProbe){const q=P(coords[dynamicsProbe.node]);g.strokeStyle='#d9480f';g.lineWidth=2;g.beginPath();g.arc(q[0],q[1],6,0,2*Math.PI);g.stroke();}
+  if(dynamicsProbe&&Number.isFinite(ux[dynamicsProbe.node])){const q=P(nodePosition(dynamicsProbe.node));g.strokeStyle='#d9480f';g.lineWidth=2;g.beginPath();g.arc(q[0],q[1],6,0,2*Math.PI);g.stroke();}
+  if(animationTick===true)return;
+  legend.replaceChildren();
   const unit=DynamicsUI.UNITS[key]||'';
   const low=document.createElement('span'),ramp=document.createElement('span'),high=document.createElement('span');
   low.textContent=`${DynamicsUI.fmt(min,4)} ${unit}`;high.textContent=`${DynamicsUI.fmt(max,4)} ${unit}`;
@@ -181,7 +204,8 @@ function renderDynamicsResults(){
   legend.append(low,ramp,high);
   $dyn('dynZoomReadout').textContent=`${Math.round(dynamicsCamera.zoom*100)}%`;
   const stats=r.frames[frame.index].stats;
-  $dyn('dynResultStatus').textContent=[DynamicsUI.frameLabel(r,frame.index),`${DynamicsUI.fieldLabel(r,key)} ${DynamicsUI.fmt(stats[key]?.[0],4)} 至 ${DynamicsUI.fmt(stats[key]?.[1],4)} ${unit}`,
+  const fieldLabel=cycleField?DynamicsUI.instantLabel(key):DynamicsUI.fieldLabel(r,key);
+  $dyn('dynResultStatus').textContent=[DynamicsUI.frameLabel(r,frame.index),`${fieldLabel} ${cycleField?'周期色标 ':''}${DynamicsUI.fmt(cycleField?min:stats[key]?.[0],4)} 至 ${DynamicsUI.fmt(cycleField?max:stats[key]?.[1],4)} ${unit}`,
     `变形显示 ${Number($dyn('dynScale').value)}×`].join(' · ');
 }
 function renderDynamicsCurve(){
@@ -206,10 +230,14 @@ function renderDynamicsProbe(){
   $dyn('dynProbeInfo').textContent=`节点 ${r.geometry.nodeNo?.[dynamicsProbe.node]??dynamicsProbe.node+1} · (${DynamicsUI.fmt(p[0],5)}, ${DynamicsUI.fmt(p[1],5)}) m · ${DynamicsUI.fieldLabel(r,key)}`;
 }
 async function pickDynamicsProbe(event){
-  const r=dynamicsResult;if(!r||!dynamicsCamera.coords)return;
+  const r=dynamicsResult;if(!r||!dynamicsCamera.nodePosition)return;
   const box=$dyn('dynCanvas').getBoundingClientRect(),s=[event.clientX-box.left,event.clientY-box.top];
   let best=-1,distance=Infinity;
-  dynamicsCamera.coords.forEach((p,i)=>{const q=dynamicsCamera.project(p),d=(q[0]-s[0])**2+(q[1]-s[1])**2;if(d<distance){distance=d;best=i;}});
+  r.geometry.nodes.forEach((_,i)=>{
+    if(!Number.isFinite(dynamicsFrame?.fields.ux[i]))return;
+    const q=dynamicsCamera.project(dynamicsCamera.nodePosition(i)),d=(q[0]-s[0])**2+(q[1]-s[1])**2;
+    if(d<distance){distance=d;best=i;}
+  });
   if(best<0||distance>400)return;
   const selected={node:best,series:null};
   dynamicsProbe=selected;renderDynamicsResults();
@@ -223,7 +251,7 @@ function stopDynamicsPlayback(){
   dynamicsPlaybackToken++;
   if(dynamicsPlayback!==null){
     if(dynamicsPlayback.kind==='raf')cancelAnimationFrame(dynamicsPlayback.id);
-    else clearTimeout(dynamicsPlayback.id);
+    else{clearTimeout(dynamicsPlayback.id);dynamicsTicket++;}
   }
   dynamicsPlayback=null;dynamicsAnimationPhase=0;
   if(dynamicsResult)syncDynamicsFrameControls();
@@ -232,30 +260,38 @@ function playDynamics(){
   const r=dynamicsResult;if(!r)return;
   if(dynamicsPlayback!==null){stopDynamicsPlayback();renderDynamicsResults();return;}
   const token=++dynamicsPlaybackToken;
-  const speed=Number($dyn('dynSpeed').value)||1;
+  const speed=()=>Number($dyn('dynSpeed').value)||1;
   if(r.analysis==='modal'||r.analysis==='harmonic'){
     // One oscillation per 1.6 s at 1×.
     let last=performance.now();
+    dynamicsAnimationPhase=r.analysis==='harmonic'?(dynamicsCycleControls.angle||0)%(2*Math.PI):0;
+    if(r.analysis==='harmonic'){dynamicsCycleControls.angle=dynamicsAnimationPhase;renderDynamicsResults();}
     const tick=now=>{
       if(token!==dynamicsPlaybackToken)return;
       if(currentPageKey()!=='dynamics-results'){stopDynamicsPlayback();return;}
       const dt=Math.min(0.1,Math.max(0,(now-last)/1000));last=now;
-      dynamicsAnimationPhase+=dt*2*Math.PI/1.6*speed;
-      renderDynamicsResults();
+      dynamicsAnimationPhase+=dt*2*Math.PI/1.6*speed();
+      if(dynamicsAnimationPhase>=2*Math.PI&&!$dyn('dynLoop').checked){
+        if(r.analysis==='harmonic')dynamicsCycleControls.angle=2*Math.PI;
+        stopDynamicsPlayback();renderDynamicsResults();return;
+      }
+      dynamicsAnimationPhase%=2*Math.PI;
+      if(r.analysis==='harmonic')dynamicsCycleControls.angle=dynamicsAnimationPhase;
+      renderDynamicsResults(true);
       dynamicsPlayback={kind:'raf',id:requestAnimationFrame(tick)};
     };
     dynamicsPlayback={kind:'raf',id:requestAnimationFrame(tick)};syncDynamicsFrameControls();return;
   }
   const slider=$dyn('dynFrame');
-  if(slider.value===slider.max)slider.value='0';
+  let next=slider.value===slider.max?0:Number(slider.value);
   const step=async()=>{
     if(token!==dynamicsPlaybackToken)return;
-    try{await showDynamicsFrame(Number(slider.value));}catch(error){if(token===dynamicsPlaybackToken){$dyn('dynResultStatus').textContent=error.message;stopDynamicsPlayback();}return;}
+    try{await showDynamicsFrame(next);}catch(error){if(token===dynamicsPlaybackToken){$dyn('dynResultStatus').textContent=error.message;stopDynamicsPlayback();}return;}
     if(token!==dynamicsPlaybackToken||dynamicsPlayback===null)return;
     if(currentPageKey()!=='dynamics-results'){stopDynamicsPlayback();return;}
-    if(slider.value===slider.max){if(!$dyn('dynLoop').checked){stopDynamicsPlayback();return;}slider.value='0';}
-    else slider.stepUp();
-    dynamicsPlayback={kind:'timer',id:setTimeout(step,Math.max(30,160/speed))};
+    if(next===Number(slider.max)&&!$dyn('dynLoop').checked){stopDynamicsPlayback();return;}
+    const index=next;next=(next+1)%(Number(slider.max)+1);
+    dynamicsPlayback={kind:'timer',id:setTimeout(step,DynamicsUI.frameDelay(r,index,next,160,speed()))};
   };
   dynamicsPlayback={kind:'timer',id:setTimeout(step,0)};syncDynamicsFrameControls();
 }
@@ -298,6 +334,7 @@ function zoomDynamicsView(factor,point){
   renderDynamicsResults();
 }
 function initializeDynamicsResults(){
+  dynamicsCycleControls=DynamicsCycle.createControls('dyn',stopDynamicsPlayback,renderDynamicsResults);
   const guard=fn=>async(...args)=>{try{await fn(...args);}catch(error){$dyn('dynResultStatus').textContent=error.message;}};
   $dyn('dynFrame').addEventListener('input',guard(()=>{stopDynamicsPlayback();return showDynamicsFrame(Number($dyn('dynFrame').value));}));
   for(const [id,step] of [['dynPrevious',-1],['dynNext',1]])$dyn(id).addEventListener('click',guard(()=>{stopDynamicsPlayback();const s=$dyn('dynFrame');s.stepUp(step);return showDynamicsFrame(Number(s.value));}));

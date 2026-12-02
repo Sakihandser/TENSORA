@@ -13,6 +13,8 @@ const {f20}=require('./blast3d-deck');
 const {normalizeFluid}=require('./fsi-deck');
 const {assembleLoads,tetData}=require('./solid3d');
 const {readVtk,environment,execute,OPENCOURANT}=require('./blast3d-runner');
+const RunControl=require('./run-control');
+const Restart=require('./opencourant-restart');
 
 function openCourantAvailable(){
   return ['exec/starter_win64.exe','exec/engine_win64.exe','exec/anim_to_vtk_win64.exe','exec/vcruntime140.dll',
@@ -340,44 +342,54 @@ const ENGINE_LINE=/NC=\s*(\d+)\s+T=\s*([-+0-9.Ee]+)\s+DT=\s*([-+0-9.Ee]+)/;
 async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
   const decks=buildSphDecks(payload.solid,payload.settings,payload.fluid);
   const s=decks.settings,mesh=payload.solid.mesh;
-  const work=path.join(dir,'work');
+  // Continuing from a pause checkpoint reuses the paused run's work folder.
+  const resume=RunControl.current()?.restart||null;
+  const work=resume?resume.work:path.join(dir,'work');
   let driveAlias;
   try{
-    await fs.mkdir(work);
-    await Promise.all([fs.writeFile(path.join(work,'model_0000.rad'),decks.starter),fs.writeFile(path.join(work,'model_0001.rad'),decks.engine)]);
+    if(!resume){
+      await fs.mkdir(work);
+      await fs.writeFile(path.join(work,'model_0000.rad'),decks.starter);
+    }
     let cwd=work,runtime=OPENCOURANT;
     const solverEnv=()=>({...environment(runtime,s.threads,cwd),TMP:cwd,TEMP:cwd,TMPDIR:cwd});
     let env=solverEnv();
     const exec=name=>path.join(runtime,'exec',name);
-    progress('starter',0);
-    log.write('=== OpenCourant Starter ===\n');
-    const start=()=>execute(exec('starter_win64.exe'),['-i','model_0000.rad','-np','1','-nt',String(s.threads)],{cwd,env,signal,timeoutMs:20*60*1000,log});
-    let starterCode=await start();
-    // Older Intel Fortran scratch I/O requires paths representable in the system code page.
-    if(starterCode===43){
+    const useDriveAlias=async()=>{
       driveAlias=await mapProjectDrive(log);
-      if(driveAlias){
-        cwd=path.join(driveAlias.root,path.relative(__dirname,work));
-        runtime=path.join(driveAlias.root,path.relative(__dirname,OPENCOURANT));
-        env=solverEnv();
+      if(!driveAlias)return false;
+      cwd=path.join(driveAlias.root,path.relative(__dirname,work));
+      runtime=path.join(driveAlias.root,path.relative(__dirname,OPENCOURANT));
+      env=solverEnv();
+      return true;
+    };
+    if(!resume){
+      progress('starter',0);
+      log.write('=== OpenCourant Starter ===\n');
+      const start=()=>execute(exec('starter_win64.exe'),['-i','model_0000.rad','-np','1','-nt',String(s.threads)],{cwd,env,signal,timeoutMs:20*60*1000,log});
+      let starterCode=await start();
+      // Older Intel Fortran scratch I/O requires paths representable in the system code page.
+      if(starterCode===43&&await useDriveAlias()){
         log.write('Retrying OpenCourant Starter with a local Windows project drive alias.\n');
         starterCode=await start();
       }
-    }
-    if(starterCode!==0||!(await fs.readdir(work)).some(name=>/^model_0000_\d+\.rst$/i.test(name))){
-      const out=await fs.readFile(path.join(work,'model_0000.out'),'latin1').catch(()=>'');
-      await fs.writeFile(path.join(dir,'model_0000.out'),out);
-      const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,3);
-      throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志 '+runId+'。'}`);
-    }
-    progress('engine',0);
-    log.write('\n=== OpenCourant Engine ===\n');
+      if(starterCode!==0||!(await fs.readdir(work)).some(name=>/^model_0000_\d+\.rst$/i.test(name))){
+        const out=await fs.readFile(path.join(work,'model_0000.out'),'latin1').catch(()=>'');
+        await fs.writeFile(path.join(dir,'model_0000.out'),out);
+        const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,3);
+        throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志 '+runId+'。'}`);
+      }
+    }else if(resume.driveAlias)await useDriveAlias();
+    progress('engine',resume?Math.min(1,resume.time/s.endTime):0,resume?{time:resume.time}:{});
+    log.write(resume?`\n=== OpenCourant Engine (continued from t = ${resume.time}) ===\n`:'\n=== OpenCourant Engine ===\n');
     let last=0;
-    const {code:engineCode,termination:interruption}=await execute(exec('engine_win64.exe'),['-i','model_0001.rad','-nt',String(s.threads)],{cwd,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
-      const m=line.match(ENGINE_LINE);
-      if(m){const t=Number(m[2]);if(Number.isFinite(t)&&t>=last){last=t;progress('engine',Math.min(1,t/s.endTime),{time:t,cycle:Number(m[1]),dt:Number(m[3])});}}
-    }});
-    const engineOut=await fs.readFile(path.join(work,'model_0001.out'),'latin1').catch(()=>'');
+    const {code:engineCode,termination:interruption}=await Restart.runEngine({work,root:'model',deck:decks.engine,resume,execute,
+      command:exec('engine_win64.exe'),args:['-nt',String(s.threads)],checkpoint:{endTime:s.endTime,unit:'s',driveAlias:Boolean(driveAlias)},
+      options:{cwd,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
+        const m=line.match(ENGINE_LINE);
+        if(m){const t=Number(m[2]);if(Number.isFinite(t)&&t>=last){last=t;progress('engine',Math.min(1,t/s.endTime),{time:t,cycle:Number(m[1]),dt:Number(m[3])});}}
+      }}});
+    const engineOut=(await Restart.engineListing(work,'model')).text;
     await fs.writeFile(path.join(dir,'model_0001.out'),engineOut);
     const animations=(await fs.readdir(work)).filter(name=>/^modelA\d{3,}$/.test(name)).sort();
     if(!animations.length)throw Error(interruption?.message||`OpenCourant Engine 没有输出动画帧（退出码 ${engineCode}）。请查看任务日志 ${runId}。`);
@@ -431,7 +443,7 @@ async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
       meta:{...decks.meta,engine:engineStats},settings:s,meshFields:MESH_FIELDS,particleFields:PARTICLE_FIELDS,particleCount:decks.particles.length};
   }finally{
     if(driveAlias)await driveAlias.release().catch(()=>{});
-    if(!process.env.TENSORA_KEEP_FSI_WORK)await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+    if(!process.env.TENSORA_KEEP_FSI_WORK&&!RunControl.keepWork(work))await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
   }
 }
 

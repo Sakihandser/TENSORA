@@ -1,5 +1,19 @@
 // 一个共享 WebGL 画布负责网格批量绘制；文字、坐标轴和交互仍由现有 2D 画布叠加。
 // 几何/颜色只上传一次，缩放、平移和变形仅改变 uniform，不逐单元重建路径。
+// Shared by the 2D and Three.js vertex shaders. For tensor/vector norms,
+// c contains the three coefficients of the squared instantaneous magnitude.
+const dynamicsCycleShader=`
+  vec3 cycleColor(vec3 c, float kind, float angle){
+    float s=sin(angle), q=cos(angle);
+    if(kind<1.5){
+      float v=clamp(dot(c.xy,vec2(s,q)),-1.0,1.0);
+      return mix(vec3(244.,246.,244.)/255.,(v<0.?vec3(47.,111.,179.):vec3(180.,35.,24.))/255.,abs(v));
+    }
+    float t=clamp(sqrt(max(0.,dot(c,vec3(s*s,q*q,s*q)))),0.,1.);
+    float h=220.*(1.-t)/30.,l=.48+.04*sin(3.14159265*t);
+    vec3 k=mod(vec3(0.,8.,4.)+h,12.);
+    return l-.8*min(l,1.-l)*clamp(min(k-3.,9.-k),-1.,1.);
+  }`;
 const gpuMeshRenderer = (() => {
   let canvas, gl, program, locations, failed = false, generation = 0;
   let cache = new WeakMap();
@@ -9,6 +23,12 @@ const gpuMeshRenderer = (() => {
   const vertexSource = `
     attribute vec2 aPosition;
     attribute vec2 aDisplacement;
+    attribute vec2 aPhase;
+    uniform float uCycle;
+    uniform float uScalarKind;
+    ${dynamicsCycleShader}
+    uniform bool uHarmonic;
+    uniform float uFill;
     attribute vec4 aColor;
     attribute vec3 aBarycentric;
     uniform vec2 uOrigin;
@@ -22,7 +42,8 @@ const gpuMeshRenderer = (() => {
     varying vec4 vColor;
     varying vec3 vBarycentric;
     void main() {
-      vec2 world = aPosition + aDisplacement * uDeformation;
+      vec2 displacement = uHarmonic ? aDisplacement * sin(vec2(uCycle) + aPhase) : aDisplacement;
+      vec2 world = aPosition + displacement * uDeformation;
       vec2 screen = uOffset + (world + uOrigin) * vec2(uScale, -uScale);
       if (uSegments > 0.5) {
         vec2 direction = aDisplacement * vec2(uScale, -uScale);
@@ -31,7 +52,7 @@ const gpuMeshRenderer = (() => {
       }
       gl_Position = vec4(screen / uSize * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
       gl_PointSize = uPointSize;
-      vColor = aColor;
+      vColor = vec4(uScalarKind>0.5?cycleColor(aColor.rgb,uScalarKind,uCycle):aColor.rgb, aColor.a * uFill);
       vBarycentric = aBarycentric;
     }`;
   const fragmentSource = `
@@ -98,8 +119,8 @@ const gpuMeshRenderer = (() => {
         for (const shader of shaders) gl.deleteShader(shader);
       }
       locations = {};
-      for (const name of ["aPosition", "aDisplacement", "aColor", "aBarycentric"]) locations[name] = gl.getAttribLocation(program, name);
-      for (const name of ["uOrigin", "uOffset", "uSize", "uScale", "uDeformation", "uPointSize", "uStroke", "uLineWidth", "uDashed", "uPoints", "uSegments"]) locations[name] = gl.getUniformLocation(program, name);
+      for (const name of ["aPosition", "aDisplacement", "aColor", "aBarycentric", "aPhase"]) locations[name] = gl.getAttribLocation(program, name);
+      for (const name of ["uScalarKind", "uCycle", "uHarmonic", "uFill", "uOrigin", "uOffset", "uSize", "uScale", "uDeformation", "uPointSize", "uStroke", "uLineWidth", "uDashed", "uPoints", "uSegments"]) locations[name] = gl.getUniformLocation(program, name);
       return true;
     } catch (error) {
       if (gl && program) gl.deleteProgram(program);
@@ -113,6 +134,8 @@ const gpuMeshRenderer = (() => {
     const page = currentPageKey();
     requestFrame("gpu-recovery", () => {
       if (["results", "blast-results"].includes(page)) renderResultView();
+      else if (page === "dynamics-results") renderDynamicsResults();
+      else if (page === "fsi-results") renderFsiResults();
       else if (page === "calculation") renderCalculationView();
       else render();
     });
@@ -160,9 +183,20 @@ const gpuMeshRenderer = (() => {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, packet.buffer);
+      const stride = options.phases ? 52 : 44;
+      if (options.phases) {
+        gl.enableVertexAttribArray(locations.aPhase);
+        gl.vertexAttribPointer(locations.aPhase, 2, gl.FLOAT, false, stride, 44);
+      } else {
+        gl.disableVertexAttribArray(locations.aPhase);
+        gl.vertexAttrib2f(locations.aPhase, 0, 0);
+      }
+      gl.uniform1f(locations.uScalarKind, options.scalarKind || 0);
+      gl.uniform1i(locations.uHarmonic, options.cycle != null);
+      gl.uniform1f(locations.uCycle, options.cycle || 0);
       for (const [name, size, offset] of [["aPosition", 2, 0], ["aDisplacement", 2, 2], ["aColor", 4, 4], ["aBarycentric", 3, 8]]) {
         gl.enableVertexAttribArray(locations[name]);
-        gl.vertexAttribPointer(locations[name], size, gl.FLOAT, false, 44, offset * 4);
+        gl.vertexAttribPointer(locations[name], size, gl.FLOAT, false, stride, offset * 4);
       }
       // 原点平移先在 JS 双精度中完成，避免大坐标在 GPU float 中损失精度。
       gl.uniform2f(locations.uOrigin, 0, 0);
@@ -178,6 +212,17 @@ const gpuMeshRenderer = (() => {
       gl.uniform1f(locations.uSegments, options.segments ? 1 : 0);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (options.reference && options.factor !== 0) {
+        gl.uniform1f(locations.uFill, 0);
+        gl.uniform1f(locations.uDeformation, 0);
+        gl.uniform4fv(locations.uStroke, options.reference);
+        gl.uniform1f(locations.uLineWidth, .6 * dpr);
+        gl.drawArrays(gl.TRIANGLES, 0, packet.count);
+        gl.uniform1f(locations.uDeformation, options.factor);
+        gl.uniform4fv(locations.uStroke, options.stroke || [0, 0, 0, 0]);
+        gl.uniform1f(locations.uLineWidth, (options.lineWidth || 1) * dpr);
+      }
+      gl.uniform1f(locations.uFill, 1);
       gl.drawArrays(options.points ? gl.POINTS : gl.TRIANGLES, 0, packet.count);
       if (gl.isContextLost()) return false;
       context.drawImage(canvas, 0, 0, view.width, view.height);
@@ -269,6 +314,55 @@ function buildGpuSegments(edges,nodeByNo,color,reuse) {
     }
   }
   return {origin,vertices,count:cursor/11};
+}
+
+// Cell averages match the 2D result legends and the Canvas fallback. The two
+// optional harmonic attributes are the independent X/Y phase offsets in radians.
+function buildGpuContour(nodes,cells,values,styleAt,colorAt,phases,reuse,cycleField=null) {
+  const stride=phases?13:11, vertices=gpuVertexStorage(cells.length*3*stride,reuse);
+  const origin={x:nodes[0]?.[0]||0,y:nodes[0]?.[1]||0};
+  let cursor=0;
+  for(let c=0;c<cells.length;c++){
+    const style=styleAt(c);
+    if(!style)continue;
+    const ids=cells[c];
+    const color=cycleField?null:style.color||colorAt((values[ids[0]]+values[ids[1]]+values[ids[2]])/3);
+    for(let k=0;k<3;k++){
+      const id=ids[k],p=nodes[id];
+      vertices[cursor]=p[0]-origin.x;vertices[cursor+1]=p[1]-origin.y;
+      vertices[cursor+2]=style.ux?.[id]||0;vertices[cursor+3]=style.uy?.[id]||0;
+      if(cycleField){
+        const j=id*3;
+        vertices[cursor+4]=cycleField.data[j];vertices[cursor+5]=cycleField.data[j+1];
+        vertices[cursor+6]=cycleField.data[j+2];vertices[cursor+7]=1;
+      }else vertices.set(color,cursor+4);
+      for(let axis=0;axis<3;axis++)vertices[cursor+8+axis]=style.hideEdges||k===axis?1:0;
+      if(phases){
+        vertices[cursor+11]=(phases[0]?.[id]||0)*Math.PI/180;
+        vertices[cursor+12]=(phases[1]?.[id]||0)*Math.PI/180;
+      }
+      cursor+=stride;
+    }
+  }
+  return {vertices,origin,count:cursor/stride};
+}
+
+function contourCssColor([r,g,b,a]) {
+  return 'rgba('+Math.round(r*255)+','+Math.round(g*255)+','+Math.round(b*255)+','+a+')';
+}
+
+function contourColor(v,min,max,diverging,fsi=false) {
+  if(!Number.isFinite(v))return fsi?[223/255,230/255,234/255,1]:[197/255,204/255,209/255,1];
+  if(diverging&&min<0&&max>0){
+    const t=Math.min(1,Math.abs(v)/Math.max(-min,max)),end=v<0?[47,111,179]:[180,35,24];
+    return [...[244,246,244].map((a,i)=>Math.round(a+(end[i]-a)*t)/255),1];
+  }
+  const t=Math.min(1,Math.max(0,max>min?(v-min)/(max-min):0));
+  const h=(fsi?Math.round(220*(1-t)):220*(1-t))/360;
+  const l=(fsi?Math.round(46+6*Math.sin(Math.PI*t)):48+4*Math.sin(Math.PI*t))/100;
+  const a=(fsi ? .82 : .8)*Math.min(l,1-l);
+  const channel=n=>{const k=(n+h*12)%12;return l-a*Math.max(-1,Math.min(k-3,9-k,1));};
+  return [channel(0),channel(8),channel(4),1];
 }
 
 function drawGpuSceneMesh(context, viewport, dpr, options = {}) {

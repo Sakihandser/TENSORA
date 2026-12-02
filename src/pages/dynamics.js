@@ -10,6 +10,8 @@ const DYN_FORM={planeMode:['dynPlane','number'],elementOrder:['dynOrder','text']
   harmonicModes:['dynHarmonicModes','number'],transientMethod:['dynTransientMethod','text'],transientModes:['dynTransientModes','number'],endTime:['dynEndTime','number'],timeStep:['dynTimeStep','number'],frames:['dynFrames','number'],
   rayleighAlpha:['dynAlpha','number'],rayleighBeta:['dynBeta','number'],explicitEndTime:['dynExplicitEnd','number'],explicitFrames:['dynExplicitFrames','number'],
   timeStepScale:['dynDtScale','number'],minTimeStep:['dynMinDt','number'],friction:['dynFriction','number'],contact:['dynContact','check'],selfContact:['dynSelfContact','check'],
+  explicitTimeStep:['dynStepCap','number'],deleteDistorted:['dynDeleteDistorted','check'],minVolumeRatio:['dynMinVolumeRatio','number'],
+  initialTimeStep:['dynInitDt','number'],minStepAction:['dynMinStepAction','text'],maxVolumeRatio:['dynMaxVolumeRatio','number'],
   explicitLoads:['dynExplicitLoads','check']};
 const DYN_LOAD={shape:['dynLoadShape','text'],factor:['dynLoadFactor','number'],frequency:['dynLoadFrequency','number'],duration:['dynLoadDuration','number'],rise:['dynLoadRise','number']};
 const DYN_PART_COLORS=['#4f9fc9','#e07a3f','#6aa84f','#a678c9','#d4a017','#3aa6a0','#c95b7a','#7b8794'];
@@ -96,6 +98,13 @@ function dynamicsMaterials(){
   }
   return [...ids.values()];
 }
+// Stable step of the plane-strain slab cells for the current mesh, materials and safety factor.
+function dynamicsStableStep(){
+  const mesh=dynamicsMesh();
+  if(!mesh)return null;
+  const scale=Number($dyn('dynDtScale').value);
+  return DynamicsUI.stableStep({dimension:2,nodes:mesh.nodes,elements:mesh.tris,materials:dynamicsMaterials(),scale:scale>0&&scale<=0.9?scale:0.67});
+}
 function linkedBlastCard(material){
   const cards=typeof blastMaterialLibrary!=='undefined'?blastMaterialLibrary:(window.PROJECT_MATERIAL_LIBRARY?.blastMaterials||[]);
   return material?.blastMaterialId?cards.find(card=>card.id===material.blastMaterialId)||null:null;
@@ -114,6 +123,9 @@ function syncDynamicsForm(){
   // Explicit 2D runs use the plane-strain slab.
   if(analysis==='explicit')$dyn('dynPlane').value='1';
   $dyn('dynPlane').disabled=analysis==='explicit';
+  for(const id of ['dynMinVolumeRatio','dynMaxVolumeRatio'])$dyn(id).disabled=!$dyn('dynDeleteDistorted').checked;
+  $dyn('dynMinStepAction').disabled=!(Number($dyn('dynMinDt').value)>0);
+  if(analysis==='explicit')$dyn('dynStepReference').textContent=DynamicsUI.stableStepText(dynamicsStableStep());
   const loadsOff=analysis==='explicit'&&!$dyn('dynExplicitLoads').checked;
   for(const id of ['dynLoadShape','dynLoadFactor','dynLoadFrequency','dynLoadDuration','dynLoadRise','dynLoadTable'])$dyn(id).disabled=loadsOff;
   $dyn('startDynamics').textContent={modal:'运行模态分析',harmonic:'运行谐响应分析',transient:'运行瞬态动力学',explicit:'运行显式碰撞计算'}[analysis];
@@ -334,14 +346,15 @@ async function runDynamics2d(){
     status.textContent='正在提交动力学计算…';
     const response=await window.fetchSpecialtyRun(controller,'./api/dynamics-runs',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},body:JSON.stringify(request)});
     const result=await DynamicsUI.readStream(response,message=>{dynamicsProgressState={...dynamicsProgressState,...message};renderDynamicsProgress();});
+    if(controller.signal.aborted)return;
     dynamicsProgressState={...dynamicsProgressState,phase:result.completed?'complete':'partial',fraction:1,error:result.termination?.message||''};renderDynamicsProgress();
     await setDynamicsResult(result);
     status.textContent=result.termination?.message||`${DynamicsUI.ANALYSIS_NAMES[result.analysis]}完成 · ${result.frames.length} 个结果帧 · 用时 ${(result.elapsedMs/1000).toFixed(1)} s`;
     setPage('dynamics-results');
   }catch(error){
-    const cancelled=controller.signal.aborted||error.message==='计算已取消。';
+    const cancelled=controller.signal.aborted||['计算已取消。','已停止计算，尚无完整结果帧。'].includes(error.message);
     dynamicsProgressState={...(dynamicsProgressState||{}),phase:cancelled?'cancelled':'failed',error:cancelled?'':error.message};renderDynamicsProgress();
-    status.textContent=cancelled?'动力学计算已取消。':error.message;
+    status.textContent=cancelled?'已停止计算，尚无完整结果帧。':error.message;
   }finally{dynamicsController=null;$dyn('startDynamics').disabled=false;$dyn('cancelDynamics').disabled=true;}
 }
 
@@ -376,6 +389,11 @@ function initializeDynamics(){
       const r=DynamicsSettings.rayleighFromRatio(Number($dyn('dynZeta').value),Number($dyn('dynZetaF1').value),Number($dyn('dynZetaF2').value));
       $dyn('dynAlpha').value=String(Number(r.alpha.toPrecision(6)));$dyn('dynBeta').value=String(Number(r.beta.toPrecision(6)));changed();
     }catch(error){$dyn('dynStatus').textContent=error.message;}
+  });
+  $dyn('dynUseStableStep').addEventListener('click',()=>{
+    const estimate=dynamicsStableStep();
+    if(!(estimate?.step>0)){$dyn('dynStatus').textContent=DynamicsUI.stableStepText(null);return;}
+    $dyn('dynInitDt').value=String(Number(estimate.step.toPrecision(3)));changed();
   });
   $dyn('dynAddWall').addEventListener('click',addDynamicsWall);
   $dyn('startDynamics').addEventListener('click',runDynamics2d);

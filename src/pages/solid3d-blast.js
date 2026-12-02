@@ -16,6 +16,9 @@ const STORAGE_KEY='fem.blast3d.settings.v1';
 export function createBlastPanel(ctx){
   const $=id=>document.getElementById(id);
   let roles={},wallFaces=new Set(),absorbFaces=new Set(),explosives=[],library={materials:[],cards:[]};
+  // Multi-hole blasting: extra pressure holes {surfaces:Set, peak MPa, duration μs, delay μs}
+  // and per-charge-volume explosive / detonation time {explosiveId, delay μs}.
+  let extraHoles=[],chargeSettings={};
   let run=null,frame=null,frameIndex=-1,request=null,playback=null,loadTicket=0;
   const cache=new Map();
 
@@ -34,19 +37,38 @@ export function createBlastPanel(ctx){
       timeStepScale:numeric('solid3dBlastDtScale','时间步安全系数',{positive:true}),
       threads:Math.round(numeric('solid3dBlastThreads','CPU 线程数',{min:1})),
       absorbingSurfaces:[...absorbFaces],absorbingThickness:numeric('solid3dBlastLayer','吸收层厚度',{min:0}),
-      volumeRoles:{...roles},rockCards:rockCards()};
+      volumeRoles:{...roles},rockCards:rockCards(),deleteDistorted:$('solid3dBlastDeleteDistorted').checked};
+    if(settings.deleteDistorted)Object.assign(settings,{minVolumeRatio:numeric('solid3dBlastMinVolumeRatio','最小体积比'),
+      maxVolumeRatio:numeric('solid3dBlastMaxVolumeRatio','最大体积比',{min:0}),maxAspectRatio:numeric('solid3dBlastMaxAspect','最大长宽比',{min:0}),
+      deleteMinTimeStep:numeric('solid3dBlastDeleteMinDt','单元最小时间步',{min:0})*1e-6});
     if(sourceMode==='pressure'){
       Object.assign(settings,{wallSurfaces:[...wallFaces],peakPressure:numeric('solid3dBlastPeak','峰值压力',{positive:true})*1e6,
-        pulseDuration:numeric('solid3dBlastDuration','脉冲时长',{positive:true})*1e-6,pulseShape:$('solid3dBlastShape').value});
+        pulseDuration:numeric('solid3dBlastDuration','脉冲时长',{positive:true})*1e-6,pulseShape:$('solid3dBlastShape').value,
+        delay:numeric('solid3dBlastDelay','起爆延时',{min:0})*1e-6});
       if(settings.pulseShape==='exponential')settings.riseTime=numeric('solid3dBlastRise','上升时间',{positive:true})*1e-6;
+      settings.extraWallGroups=extraHoles.map((hole,k)=>{
+        const check=(value,name,positive)=>{const v=Number(value);if(!Number.isFinite(v)||v<0||(positive&&!(v>0)))throw Error(`炮孔 ${k+2} ${name} 输入无效`);return v;};
+        return {surfaces:[...hole.surfaces],peakPressure:check(hole.peak,'峰值压力',true)*1e6,pulseDuration:check(hole.duration,'脉冲时长',true)*1e-6,delay:check(hole.delay,'起爆延时')*1e-6};
+      });
     }else{
       const explosive=explosives.find(e=>e.id===$('solid3dBlastExplosive').value);
-      if(!explosive)throw Error('请在爆破库中添加炸药并选择。');
       settings.explosive=explosive;
       settings.detonationTime=numeric('solid3dBlastDetTime','起爆时间',{min:0})*1e-6;
       if($('solid3dBlastDetMode').value==='custom')settings.detonationPoint=['X','Y','Z'].map(axis=>numeric('solid3dBlastDet'+axis,'起爆点 '+axis));
+      settings.charges={};
+      for(const volume of chargeVolumes()){
+        const own=chargeSettings[volume]||{},entry={};
+        if(own.explosiveId){const e=explosives.find(x=>x.id===own.explosiveId);if(!e)throw Error(`装药体域 ${volume} 选择的炸药已不在爆破库中。`);entry.explosive=e;}
+        if(own.delay!==''&&own.delay!=null){const v=Number(own.delay);if(!Number.isFinite(v)||v<0)throw Error(`装药体域 ${volume} 起爆时间 输入无效`);entry.detonationTime=v*1e-6;}
+        if(!entry.explosive&&!explosive)throw Error('请在爆破库中添加炸药并选择。');
+        settings.charges[volume]=entry;
+      }
     }
     return settings;
+  }
+  function chargeVolumes(){
+    const mesh=ctx.getMesh();
+    return (mesh?.volumes||[]).map(v=>String(v.id)).filter(id=>roles[id]==='charge');
   }
   // Rock material cards: base material -> linked blast-library card (materials.json).
   async function refreshCards(){
@@ -89,17 +111,30 @@ export function createBlastPanel(ctx){
   window.addEventListener('tensora-blast-materials-changed',refreshCards);
   const formIds=['solid3dBlastSource','solid3dBlastPeak','solid3dBlastDuration','solid3dBlastShape','solid3dBlastRise','solid3dBlastDetMode',
     'solid3dBlastDetX','solid3dBlastDetY','solid3dBlastDetZ','solid3dBlastDetTime','solid3dBlastInitial','solid3dBlastLayer','solid3dBlastEnd',
-    'solid3dBlastFrames','solid3dBlastDtScale','solid3dBlastThreads'];
+    'solid3dBlastFrames','solid3dBlastDtScale','solid3dBlastThreads',
+    'solid3dBlastMinVolumeRatio','solid3dBlastMaxVolumeRatio','solid3dBlastMaxAspect','solid3dBlastDeleteMinDt','solid3dBlastDelay'];
+  const checkIds=['solid3dBlastDeleteDistorted'];
   function snapshot(){
-    return {form:Object.fromEntries(formIds.map(id=>[id,$(id).value])),explosiveId:$('solid3dBlastExplosive').value,
-      roles,wallFaces:[...wallFaces],absorbFaces:[...absorbFaces]};
+    return {form:Object.fromEntries([...formIds.map(id=>[id,$(id).value]),...checkIds.map(id=>[id,$(id).checked])]),explosiveId:$('solid3dBlastExplosive').value,
+      roles,wallFaces:[...wallFaces],absorbFaces:[...absorbFaces],
+      extraHoles:extraHoles.map(h=>({surfaces:[...h.surfaces],peak:h.peak,duration:h.duration,delay:h.delay})),chargeSettings:{...chargeSettings}};
   }
   function restore(data){
     if(!data||typeof data!=='object')return;
-    for(const [id,value] of Object.entries(data.form||{}))if(formIds.includes(id)&&typeof value==='string')$(id).value=value;
+    // Models saved before the deletion controls existed keep deletion off.
+    $('solid3dBlastDeleteDistorted').checked=false;
+    for(const [id,value] of Object.entries(data.form||{})){
+      if(formIds.includes(id)&&typeof value==='string')$(id).value=value;
+      if(checkIds.includes(id)&&typeof value==='boolean')$(id).checked=value;
+    }
     if(typeof data.explosiveId==='string')$('solid3dBlastExplosive').dataset.wanted=data.explosiveId;
     roles=data.roles&&typeof data.roles==='object'?{...data.roles}:{};
     wallFaces=new Set((data.wallFaces||[]).map(String));absorbFaces=new Set((data.absorbFaces||[]).map(String));
+    extraHoles=(Array.isArray(data.extraHoles)?data.extraHoles:[]).slice(0,31).map(h=>({surfaces:new Set((h?.surfaces||[]).map(String)),
+      peak:String(h?.peak??$('solid3dBlastPeak').value),duration:String(h?.duration??$('solid3dBlastDuration').value),delay:String(h?.delay??0)}));
+    chargeSettings={};
+    for(const [k,c] of Object.entries(data.chargeSettings&&typeof data.chargeSettings==='object'?data.chargeSettings:{}))
+      chargeSettings[k]={explosiveId:typeof c?.explosiveId==='string'?c.explosiveId:'',delay:c?.delay==null?'':String(c.delay)};
     syncForm();renderLists();
   }
   function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({form:snapshot().form}));}catch{/* storage unavailable */}}
@@ -110,6 +145,22 @@ export function createBlastPanel(ctx){
     $('solid3dBlastPressure').hidden=jwl;$('solid3dBlastJwl').hidden=!jwl;
     $('solid3dBlastRiseRow').hidden=$('solid3dBlastShape').value!=='exponential';
     $('solid3dBlastDetPoint').hidden=$('solid3dBlastDetMode').value!=='custom';
+    const deletion=$('solid3dBlastDeleteDistorted').checked;
+    for(const id of ['solid3dBlastMinVolumeRatio','solid3dBlastMaxVolumeRatio','solid3dBlastMaxAspect','solid3dBlastDeleteMinDt'])$(id).disabled=!deletion;
+    const aspect=deletion?initialAspect():0;
+    $('solid3dBlastAspectReference').textContent=aspect>0?`岩体网格初始最大长宽比 ${aspect.toPrecision(3)}；长宽比上限宜取其 2 倍以上。`:'';
+  }
+  // Initial OpenCourant aspect ratio of the rock tetrahedra (cached per mesh and roles).
+  let aspectCache=null;
+  function initialAspect(){
+    const mesh=ctx.getMesh();
+    if(!mesh?.tets?.length||!window.ElementDeletion)return 0;
+    const key=JSON.stringify(roles);
+    if(aspectCache?.mesh!==mesh||aspectCache.key!==key){
+      const rock=i=>(roles[String(mesh.tetVolumes?.[i])]||'rock')==='rock';
+      aspectCache={mesh,key,value:window.ElementDeletion.maxTetAspectRatio(mesh.nodes,mesh.tets,rock)};
+    }
+    return aspectCache.value;
   }
   function renderLists(){
     const mesh=ctx.getMesh();
@@ -128,10 +179,59 @@ export function createBlastPanel(ctx){
       const select=document.createElement('select');
       for(const [value,text] of Object.entries(ROLE_LABELS))select.add(new Option(text,value));
       select.value=roles[id];
-      select.addEventListener('change',()=>{roles[id]=select.value;renderCards();ctx.draw();});
+      select.addEventListener('change',()=>{roles[id]=select.value;renderCards();renderLists();ctx.draw();});
       label.append(select);host.append(label);
     }
     for(const id of Object.keys(roles))if(!mesh.volumes.some(v=>String(v.id)===id))delete roles[id];
+    for(const hole of extraHoles)for(const id of [...hole.surfaces])if(!surfaces.has(id))hole.surfaces.delete(id);
+    renderHoles();renderCharges();
+  }
+  const field=(label,value,onChange,attrs={})=>{
+    const wrap=document.createElement('label');wrap.textContent=label;
+    const input=document.createElement('input');input.type='number';input.step='any';input.min='0';input.value=String(value);Object.assign(input,attrs);
+    input.addEventListener('change',()=>onChange(input.value));wrap.append(input);return wrap;
+  };
+  // Extra pressure holes (multi-hole / delayed blasting).
+  function renderHoles(){
+    const host=$('solid3dBlastHoles');if(!host)return;host.replaceChildren();
+    if(!extraHoles.length){const li=document.createElement('li');li.textContent='只有炮孔 1。在视窗点选另一个炮孔的孔壁面后点击“用选中面新建炮孔”。';host.append(li);return;}
+    extraHoles.forEach((hole,k)=>{
+      const li=document.createElement('li');
+      const head=document.createElement('strong');head.textContent=`炮孔 ${k+2}：${hole.surfaces.size?[...hole.surfaces].map(id=>'面 '+id).join('、'):'未选择孔壁面'}`;
+      const row=document.createElement('div');row.className='solid3d-section-coordinates';
+      row.append(field('峰值压力 (MPa)',hole.peak,v=>{hole.peak=v;}),field('脉冲时长 (μs)',hole.duration,v=>{hole.duration=v;}),field('起爆延时 (μs)',hole.delay,v=>{hole.delay=v;}));
+      const actions=document.createElement('div');actions.className='solid3d-actions';
+      const add=document.createElement('button');add.type='button';add.textContent='加入选中面';
+      add.addEventListener('click',()=>{const face=ctx.selectedFace();if(face==null){ctx.status('请先在视窗中点选孔壁所在的面。');return;}assignWall(String(face),hole);});
+      const remove=document.createElement('button');remove.type='button';remove.textContent='删除此炮孔';
+      remove.addEventListener('click',()=>{extraHoles.splice(k,1);renderLists();ctx.draw();});
+      actions.append(add,remove);li.append(head,row,actions);host.append(li);
+    });
+  }
+  // A face belongs to one wall group only (primary set or one extra hole).
+  function assignWall(id,hole){
+    absorbFaces.delete(id);wallFaces.delete(id);for(const h of extraHoles)h.surfaces.delete(id);
+    (hole?hole.surfaces:wallFaces).add(id);renderLists();ctx.draw();
+  }
+  // Per-charge explosive and detonation time (JWL mode).
+  function renderCharges(){
+    const host=$('solid3dBlastCharges');if(!host)return;host.replaceChildren();
+    const volumes=chargeVolumes();
+    if(!volumes.length){const li=document.createElement('li');li.textContent='把装药所在体域的角色设为“装药”后，在此为各装药选择炸药和起爆时间。';host.append(li);return;}
+    for(const volume of volumes){
+      const own=chargeSettings[volume]||(chargeSettings[volume]={explosiveId:'',delay:''});
+      const li=document.createElement('li');
+      const head=document.createElement('strong');head.textContent=`装药体域 ${volume}`;
+      const row=document.createElement('div');row.className='solid3d-section-coordinates';
+      const pick=document.createElement('label');pick.textContent='炸药';
+      const select=document.createElement('select');select.add(new Option('默认炸药',''));
+      for(const e of explosives)select.add(new Option(e.name,e.id));
+      select.value=explosives.some(e=>e.id===own.explosiveId)?own.explosiveId:'';
+      select.addEventListener('change',()=>{own.explosiveId=select.value;});
+      pick.append(select);
+      row.append(pick,field('起爆时间 (μs，空为默认)',own.delay,v=>{own.delay=v;},{placeholder:$('solid3dBlastDetTime').value}));
+      li.append(head,row);host.append(li);
+    }
   }
   async function refreshExplosives(){
     try{
@@ -142,6 +242,7 @@ export function createBlastPanel(ctx){
     const select=$('solid3dBlastExplosive'),wanted=select.dataset.wanted||select.value;
     select.replaceChildren(...explosives.map(e=>new Option(e.name,e.id)));
     if(explosives.some(e=>e.id===wanted))select.value=wanted;
+    renderCharges();
   }
   async function refreshStatus(){
     try{
@@ -153,6 +254,7 @@ export function createBlastPanel(ctx){
   function faceColor(surfaceId){
     const id=String(surfaceId);
     if(wallFaces.has(id))return 0xd9480f;
+    if(extraHoles.some(h=>h.surfaces.has(id)))return 0xf59f00;
     if(absorbFaces.has(id))return 0x3b82c4;
     return null;
   }
@@ -265,11 +367,28 @@ export function createBlastPanel(ctx){
     $('solid3dBlastRunInfo').textContent=meta?[
       `${run.solver}${run.prestressSolver?' + '+run.prestressSolver+` 初始平衡（${run.prestress.iterations} 次 PCG 迭代）`:''}`,
       `${meta.elements.toLocaleString()} 个四面体 · ${meta.usedNodes.toLocaleString()} 个节点 · ${meta.materials.map(m=>({elastic:'线弹性',jh2:'JH2',hjc:'HJC',dp:'Drucker–Prager',jc:'Johnson–Cook',jwl:'JWL'}[m.law])+(m.failure?' + 拉伸失效':'')).join(' / ')}`,
-      meta.source.mode==='pressure'?`孔壁压力：峰值 ${(meta.source.peakPressure/1e6).toFixed(2)} MPa，${(meta.source.pulseDuration*1e6).toFixed(1)} μs，${meta.source.segments} 个加载三角面`
-        :`JWL 起爆：${meta.source.explosive}，起爆点 (${meta.source.detonationPoint.map(v=>v.toFixed(4)).join(', ')}) m`,
+      ...sourceLines(meta.source),
       meta.absorbingLayer?`吸收层：厚 ${meta.absorbingLayer.thickness.toFixed(3)} m，${meta.absorbingLayer.bands} 层，α_max ${meta.absorbingLayer.alphaMax.toExponential(2)} 1/s`:'无吸收层',
+      ...deletionLines(meta.elementDeletion),
       `计算用时 ${(run.elapsedMs/1000).toFixed(1)} s · 任务 ${run.runId}`
     ].join('\n'):'';
+  }
+  // One line per borehole / charge; older summaries carry a single source.
+  function sourceLines(src){
+    const us=t=>(t*1e6).toFixed(1);
+    if(src.mode==='pressure'){
+      const holes=src.holes||[{hole:1,peakPressure:src.peakPressure,pulseDuration:src.pulseDuration,segments:src.segments,delay:0}];
+      return holes.map(h=>`${holes.length>1?`炮孔 ${h.hole} `:''}孔壁压力：峰值 ${(h.peakPressure/1e6).toFixed(2)} MPa，${us(h.pulseDuration)} μs，${h.segments} 个加载三角面${h.delay>0?`，延时 ${us(h.delay)} μs`:''}`);
+    }
+    const charges=src.charges||[{volume:'',explosive:src.explosive,detonationPoint:src.detonationPoint,detonationTime:src.detonationTime}];
+    return charges.map(c=>`JWL 起爆${charges.length>1?`（装药体域 ${c.volume}）`:''}：${c.explosive}，起爆点 (${c.detonationPoint.map(v=>v.toFixed(4)).join(', ')}) m${c.detonationTime>0?`，t = ${us(c.detonationTime)} μs`:''}`);
+  }
+  function deletionLines(d){
+    if(!d)return [];
+    const criteria=[`最小体积比 ${d.minVolumeRatio}`,d.maxVolumeRatio>0?`最大体积比 ${d.maxVolumeRatio}`:'',d.maxAspectRatio>0?`最大长宽比 ${d.maxAspectRatio}`:'',
+      `单元最小时间步 ${(d.minTimeStep*1e6).toPrecision(3)} μs${d.automaticMinTimeStep?'（自动）':''}`].filter(Boolean).join('，');
+    const reasons=window.ElementDeletion?.describeReasons(d.reasons);
+    return [`畸变单元删除：${criteria}`,...(Number.isInteger(d.deletedElements)?[`最后保留帧已删除 ${d.deletedElements} 个岩体四面体${reasons?`（${reasons}）`:''}`]:[])];
   }
   async function exportRun(){
     if(!run)throw Error('还没有三维爆破结果。');
@@ -291,14 +410,21 @@ export function createBlastPanel(ctx){
   const guard=fn=>async event=>{try{await fn(event);}catch(error){ctx.status(error.message);}};
   for(const id of ['solid3dBlastSource','solid3dBlastShape','solid3dBlastDetMode'])$(id).addEventListener('change',syncForm);
   for(const id of formIds)$(id).addEventListener('change',persist);
+  $('solid3dBlastDeleteDistorted').addEventListener('change',()=>{syncForm();persist();});
   $('solid3dBlastAddWall').addEventListener('click',guard(()=>{
     const face=ctx.selectedFace();if(face==null)throw Error('请先在视窗中点选孔壁所在的面。');
-    absorbFaces.delete(String(face));wallFaces.add(String(face));renderLists();ctx.draw();
+    assignWall(String(face),null);
   }));
   $('solid3dBlastClearWall').addEventListener('click',()=>{wallFaces.clear();renderLists();ctx.draw();});
+  $('solid3dBlastAddHole').addEventListener('click',guard(()=>{
+    const face=ctx.selectedFace();if(face==null)throw Error('请先在视窗中点选新炮孔的孔壁面。');
+    if(extraHoles.length>=31)throw Error('最多支持 32 个炮孔。');
+    const hole={surfaces:new Set(),peak:$('solid3dBlastPeak').value,duration:$('solid3dBlastDuration').value,delay:'0'};
+    extraHoles.push(hole);assignWall(String(face),hole);
+  }));
   $('solid3dBlastAddAbsorb').addEventListener('click',guard(()=>{
     const face=ctx.selectedFace();if(face==null)throw Error('请先在视窗中点选外边界面。');
-    wallFaces.delete(String(face));absorbFaces.add(String(face));renderLists();ctx.draw();
+    wallFaces.delete(String(face));for(const h of extraHoles)h.surfaces.delete(String(face));absorbFaces.add(String(face));renderLists();ctx.draw();
   }));
   $('solid3dBlastClearAbsorb').addEventListener('click',()=>{absorbFaces.clear();renderLists();ctx.draw();});
   $('solid3dRunBlast').addEventListener('click',guard(event=>runBlast(event.target)));

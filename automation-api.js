@@ -30,9 +30,32 @@ const operations = [
   ['dynamics','POST','/api/dynamics-runs'], ['solverStatus','GET','/api/dynamics-status'],
   ['dynamicsSummary','GET','/api/dynamics-runs/{runId}'], ['dynamicsFrame','GET','/api/dynamics-runs/{runId}/frames/{index}'],
   ['dynamicsProbe','GET','/api/dynamics-runs/{runId}/probe?nodes={nodes}'],
-  ['specialtyCancel','POST','/api/specialty-runs/{runId}/cancel'],
+  // Run control for deformation, blast2d, blast3d, fsi and dynamics requests (see runControl below).
+  ['specialtyRuns','GET','/api/specialty-runs'], ['specialtyPauseAll','POST','/api/specialty-runs/pause'],
+  ['specialtyResumeAll','POST','/api/specialty-runs/resume'], ['specialtyRun','GET','/api/specialty-runs/{runId}'],
+  ['specialtyPause','POST','/api/specialty-runs/{runId}/pause'], ['specialtyResume','POST','/api/specialty-runs/{runId}/resume'],
+  ['specialtyCancel','POST','/api/specialty-runs/{runId}/cancel'], ['specialtyEvents','GET','/api/specialty-runs/{runId}/events'],
+  ['specialtyResult','GET','/api/specialty-runs/{runId}/result'],
+  ['checkpoints','GET','/api/checkpoints'], ['deleteCheckpoint','DELETE','/api/checkpoints/{key}'],
   ['headlessSession','POST','/api/automation/session'], ['closeHeadlessSession','DELETE','/api/automation/session']
 ].map(([name,method,path])=>({name,method,path}));
+// How callers drive long calculations through the run-control operations.
+const runControl = {
+  modules: {deformation:'/api/deformation-runs', blast2d:'/api/blast-runs', blast3d:'/api/blast3d-runs', fsi:'/api/fsi-runs', dynamics:'/api/dynamics-runs'},
+  modes: {
+    wait: 'plain POST; the JSON response arrives when the run ends; header X-Specialty-Run-Id names the run',
+    stream: 'Accept: application/x-ndjson; progress / run-state lines, then one result or error line',
+    detach: 'X-Tensora-Detach: 1 (or ?detach=1); 202 with runId and links at once, the run keeps going without the connection'
+  },
+  headers: {
+    'X-Tensora-Resume': 'ask (409 with the stored checkpoint) | continue (use it, or start fresh when there is none) | fresh (discard it)',
+    'X-Tensora-Run-Label': 'URI-encoded name shown for the run and its checkpoint',
+    'X-Tensora-Detach': '1 to start the run in the background'
+  },
+  states: ['running','pausing','paused','finished','failed','cancelled'],
+  finishedRunsKeptMs: 2*60*60*1000
+};
+const features = ['run-list','pause','resume','pause-all','cancel','detach','events','result','checkpoints'];
 let engine=null, starting=null;
 
 async function localJson(url, method='GET') {
@@ -68,7 +91,7 @@ async function discovery(request, response, pathname) {
   const info = {application:'TENSORA', apiVersion:1, installationId, serviceUrl, port:servicePort, pid:process.pid,
     instance, strictPort:process.env.TENSORA_STRICT_PORT==='1', headless:Boolean(profile)};
   if (!session) {
-    send(200,{...info,ready:true,engineRunning:Boolean(engine),operations}); return;
+    send(200,{...info,ready:true,engineRunning:Boolean(engine),features,operations,runControl}); return;
   }
   if (request.method === 'DELETE') {
     const hadEngine = Boolean(engine);
@@ -225,9 +248,42 @@ function parseCliArgs(argv) {
       options.port = p;
     } else if (arg === '--url') {
       options.url = next('--url');
+    } else if (arg === '--runs' || arg === '--checkpoints') {
+      setCommand(options, {action:arg.slice(2)});
+    } else if (['--pause','--resume','--cancel','--result'].includes(arg)) {
+      const target = next(arg).toLowerCase();
+      const all = target === 'all' && (arg === '--pause' || arg === '--resume');
+      if (!all && !runIdPattern.test(target)) throw Error(`计算任务编号无效：${target}`);
+      setCommand(options, {action:arg.slice(2), target});
     } else throw Error(`未知参数：${argv[i]}`);
   }
+  if (options.command && (options.all || options.urlOnly || options.portOnly)) throw Error('任务控制命令不能与 --all、--url-only 或 --port-only 同时使用。');
   return options;
+}
+const runIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+function setCommand(options, command) {
+  if (options.command) throw Error('一次只能执行一个任务控制命令。');
+  options.command = command;
+}
+
+// Run-control commands of the CLI. Exit code of --result: 0 finished, 2 still running, 1 failed or cancelled.
+async function runCommand(serviceUrl, {action, target}) {
+  const call = async (method, pathname, timeoutMs = 15000) => {
+    const response = await fetch(new URL(pathname, serviceUrl), {method, signal:AbortSignal.timeout(timeoutMs), redirect:'error'});
+    const text = await response.text();
+    const data = text ? JSON.parse(text) : {ok:response.ok};
+    if (!response.ok) throw Error(data.error || `HTTP ${response.status}`);
+    return {status:response.status, data};
+  };
+  const root = '/api/specialty-runs';
+  // Pausing waits for the solver's restart file, which can take a while for large models.
+  if (action === 'runs') return {output:(await call('GET', root)).data};
+  if (action === 'checkpoints') return {output:(await call('GET', '/api/checkpoints')).data};
+  if (action === 'pause' || action === 'resume')
+    return {output:(await call('POST', target === 'all' ? `${root}/${action}` : `${root}/${target}/${action}`, 600000)).data};
+  if (action === 'cancel') { await call('POST', `${root}/${target}/cancel`); return {output:{ok:true, runId:target, cancelled:true}}; }
+  const {status, data} = await call('GET', `${root}/${target}/result`);
+  return {output:data, exitCode:status === 202 ? 2 : data.ok ? 0 : 1};
 }
 
 if (require.main === module) {
@@ -243,11 +299,24 @@ if (require.main === module) {
         '  --url <URL>            直接探测指定本机服务 URL',
         '  --all                  扫描并列出本安装目录所有在线的桌面与后台实例',
         '  --url-only             仅输出服务根地址（便于脚本赋值）',
-        '  --port-only            仅输出端口号'
+        '  --port-only            仅输出端口号',
+        '计算任务控制（可与 --instance / --desktop / --port / --url 组合）：',
+        '  --runs                 列出正在进行和最近在后台完成的计算任务',
+        '  --pause <任务号|all>   暂停一个或全部计算（能写检查点的求解器会先写检查点）',
+        '  --resume <任务号|all>  继续一个或全部已暂停的计算',
+        '  --cancel <任务号>      取消计算并丢弃其暂停检查点',
+        '  --result <任务号>      读取后台计算的结果（退出码 0 完成、2 仍在计算、1 失败或已取消）',
+        '  --checkpoints          列出关闭软件后保留的暂停检查点'
       ].join('\n'));
       return;
     }
     const info = await detect(options);
+    if (options.command) {
+      const {output, exitCode = 0} = await runCommand(info.serviceUrl, options.command);
+      console.log(JSON.stringify(output));
+      process.exitCode = exitCode;
+      return;
+    }
     if (options.urlOnly && info.serviceUrl) console.log(info.serviceUrl);
     else if (options.portOnly && info.port) console.log(String(info.port));
     else console.log(JSON.stringify(info));
@@ -256,4 +325,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {discovery, detect, parseCliArgs, operations};
+module.exports = {discovery, detect, parseCliArgs, runCommand, operations, runControl, features};

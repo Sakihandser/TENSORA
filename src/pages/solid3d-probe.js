@@ -27,12 +27,13 @@ export function createSolidProbes(ctx){
   const activeStore=()=>stores[stage]||stores.results;
   const fields=()=>ctx.plotted()?.nodeFields||null;
 
+  const dynamicsRun=()=>stage==='dynamics-results'?ctx.dynamicsRun():null;
   function quantities(){
     const available=fields();
     const keys=available?Object.keys(available):[];
     const order=['ux','uy','uz','umag','vx','vy','vz','vmag',...tensorKeys,'s1','vm','pressure',...strainKeys,'e1','equivalentStrain','peeq','plasticStrain','damageInitiation','damageEvolution','damage','failureDamage','eroded'];
     return [...order.filter(key=>keys.includes(key)),...keys.filter(key=>!order.includes(key))]
-      .map(key=>({key,label:ctx.fieldLabel(key)||key,unit:ctx.fieldUnit(key)}));
+      .map(key=>({key,label:dynamicsRun()?DynamicsUI.fieldLabel(dynamicsRun(),key):ctx.fieldLabel(key)||key,unit:ctx.fieldUnit(key)}));
   }
   function describe(ids,weights,prefix){
     const strongest=ids[weights.indexOf(Math.max(...weights))];
@@ -58,6 +59,8 @@ export function createSolidProbes(ctx){
   function evaluate(probe){
     const available=fields();
     if(!available)return null;
+    if(dynamicsRun()?.analysis==='harmonic')return {values:DynamicsCycle.probeResponse(
+      Object.keys(available),probe.nodes,probe.weights,(key,node)=>available[key][node])};
     return {values:probeValues(available,probe)};
   }
   async function history(probes,{signal,progress}){
@@ -97,6 +100,17 @@ export function createSolidProbes(ctx){
       const perNode=ids.map((_,k)=>Object.fromEntries(body.fields.map(key=>[key,body.values[key].map(frame=>frame[k])])));
       const axis=run.analysis==='harmonic'?{key:'frequency',label:'频率',unit:'Hz',values:body.axis}
         :run.analysis==='modal'?{key:'mode',label:'模态阶数',unit:'',values:run.frames.map(frame=>frame.mode)}:{key:'time',label:'时间',unit:'s',values:body.axis};
+      if(run.analysis==='harmonic'){
+        const series=probes.map(probe=>{
+          const columns={};
+          for(let f=0;f<body.axis.length;f++){
+            const values=DynamicsCycle.probeResponse(body.fields,probe.nodes,probe.weights,(key,id)=>perNode[index.get(id)][key][f]);
+            for(const [key,v] of Object.entries(values))(columns[key]??=[]).push(v);
+          }
+          return columns;
+        });
+        return {axes:[axis],series};
+      }
       return {axes:[axis],series:combine(perNode,body.axis.length)};
     }
     const run=ctx.blastRun();if(!run)throw Error('暂无爆破结果。');
@@ -114,7 +128,7 @@ export function createSolidProbes(ctx){
     historyAvailable:()=>stage==='fsi-results'?FsiPaths.available(ctx.fsiRun())
       :stage==='deformation-results'?Boolean(ctx.deformationRun()):stage==='dynamics-results'?Boolean(ctx.dynamicsRun()):stage==='blast-results'&&Boolean(ctx.blastRun()),
     historyKey:()=>stage+':'+(stage==='fsi-results'?ctx.fsiRun()?.runId:stage==='deformation-results'?ctx.deformationRun()?.runId:stage==='dynamics-results'?ctx.dynamicsRun()?.runId:ctx.blastRun()?.runId),
-    history,historyTitle:'时程 / 增量曲线',
+    history,historyTitle:'测点曲线',
     spectrum:FsiSpectrum.spectrum,
     currentIndex:()=>stage==='deformation-results'?Number(document.getElementById('solid3dDeformationFrame').value)
       :stage==='blast-results'?Number(document.getElementById('solid3dBlastFrame').value)
@@ -146,28 +160,37 @@ export function createSolidProbes(ctx){
     wasDrag(event){return down&&Math.hypot(event.clientX-down.x,event.clientY-down.y)>4;},
     // hit: raycast result on a surface mesh drawn by draw(); ids are the triangle's mesh nodes.
     pick(hit,ids){
-      const position=hit.object.geometry.getAttribute('position'),base=hit.faceIndex*3;
-      const corners=[0,1,2].map(k=>new THREE.Vector3().fromBufferAttribute(position,base+k));
+      const base=hit.faceIndex*3;
+      const corners=[0,1,2].map(k=>hit.object.getVertexPosition(base+k,new THREE.Vector3()));
       const bary=new THREE.Triangle(...corners).getBarycoord(hit.point,new THREE.Vector3());
       if(!bary)return;
       const weights=[bary.x,bary.y,bary.z].map(w=>Math.max(0,w)),sum=weights.reduce((a,b)=>a+b,0)||1;
       panel.addAt(null,{hit:{ids,weights:weights.map(w=>w/sum)}});
     },
     // Markers follow the displayed (possibly deformed) surface.
-    addMarkers(group,{scale=0}={}){
+    addMarkers(group,{scale=0,nodeDisplacement=null}={}){
       if(!RESULT_STAGES.includes(stage))return;
       const items=activeStore().items,mesh=ctx.mesh();if(!items.length||!mesh)return;
-      const available=fields();
+      const available=fields(),markers=[];
       items.forEach((probe,i)=>{
         const values=available&&scale?probeValues({ux:available.ux,uy:available.uy,uz:available.uz},probe):null;
         const at=new THREE.Vector3(...probe.point).add(new THREE.Vector3(values?.ux||0,values?.uy||0,values?.uz||0).multiplyScalar(scale));
         const color=P.probeColor(i);
-        const dot=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(at.toArray(),3)),
+        const dot=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,0],3)),
           new THREE.PointsMaterial({color,size:11,sizeAttenuation:false,depthTest:false,depthWrite:false}));
-        dot.renderOrder=5;group.add(dot);
+        dot.position.copy(at);dot.renderOrder=5;group.add(dot);
         const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTexture(probe.label,color),depthTest:false,depthWrite:false,sizeAttenuation:false}));
         sprite.center.set(-.12,-.2);sprite.scale.set(.08,.04,1);sprite.position.copy(at);sprite.renderOrder=6;group.add(sprite);
+        if(nodeDisplacement)markers.push({dot,sprite,probe});
       });
+      if(markers.length)return factor=>{
+        for(const {dot,sprite,probe} of markers){
+          dot.position.fromArray(probe.point);
+          for(let axis=0;axis<3;axis++)dot.position.setComponent(axis,probe.point[axis]+factor*
+            probe.nodes.reduce((sum,id,k)=>sum+probe.weights[k]*nodeDisplacement(id,axis),0));
+          sprite.position.copy(dot.position);
+        }
+      };
     }
   };
 }

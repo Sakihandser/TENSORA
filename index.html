@@ -633,7 +633,7 @@
 
 
 <main class="page-view blast-page" data-page="deformation" hidden>
-<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 非线性固体力学</span><h1>损伤变形</h1><p>独立设置材料非线性与有限变形，通过 CalculiX 进行准静态增量求解。</p></div><div class="blast-heading-actions"><button data-open-page="deformation-results">查看变形结果 →</button><button id="startDeformation" class="blast-primary">运行变形计算</button><button id="cancelDeformation" disabled>取消计算</button></div></header>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 非线性固体力学</span><h1>损伤变形</h1><p>独立设置材料非线性与有限变形，通过 CalculiX 进行准静态增量求解。</p></div><div class="blast-heading-actions"><button data-open-page="deformation-results">查看变形结果 →</button><button id="startDeformation" class="blast-primary">运行变形计算</button><button id="pauseDeformation" type="button" class="run-pause" data-pause-for="cancelDeformation" data-run-url="./api/deformation-runs" data-run-key="deformation2d" data-status="deformationStatus" disabled>暂停</button><button id="cancelDeformation" disabled>取消计算</button></div></header>
 <section id="deformationProgressPanel" class="deformation-progress-panel" hidden aria-label="损伤变形计算进度">
 <div class="deformation-progress-heading"><strong id="deformationProgressPhase">正在准备计算</strong><span><span>载荷完成比例</span> <strong id="deformationProgressPercent">0.0%</strong></span></div>
 <progress id="deformationProgress" max="1" value="0" aria-label="载荷完成比例"></progress>
@@ -690,7 +690,7 @@
 </section>
 </main>
 <main class="page-view blast-page fsi-page" data-page="fsi" hidden>
-<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 流固耦合</span><h1>流固耦合</h1><p>为区域指定流体或结构，设置流体边界后由 SU2 求解流场与结构的耦合响应，或用 SU2 流场 + MFEM 结构做单向评估。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="fsi-results">查看耦合结果 →</button><button id="startFsi" class="blast-primary" type="button">运行流固耦合计算</button><button id="cancelFsi" type="button" disabled>取消计算</button></div></header>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 流固耦合</span><h1>流固耦合</h1><p>为区域指定流体或结构，设置流体边界后由 SU2 求解流场与结构的耦合响应，或用 SU2 流场 + MFEM 结构做单向评估。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="fsi-results">查看耦合结果 →</button><button id="startFsi" class="blast-primary" type="button">运行流固耦合计算</button><button id="pauseFsi" type="button" class="run-pause" data-pause-for="cancelFsi" data-run-url="./api/fsi-runs" data-run-key="2d" data-status="fsiStatus" disabled>暂停</button><button id="cancelFsi" type="button" disabled>取消计算</button></div></header>
 <section id="fsiProgressPanel" class="deformation-progress-panel" hidden aria-label="流固耦合计算进度">
 <div class="deformation-progress-heading"><strong id="fsiProgressPhase">准备模型</strong><span><span>完成比例</span> <strong id="fsiProgressPercent">0.0%</strong></span></div>
 <progress id="fsiProgress" max="1" value="0" aria-label="流固耦合计算进度"></progress>
@@ -831,7 +831,7 @@
 </section>
 </main>
     <main class="page-view blast-page dynamics-page" data-page="dynamics" hidden>
-<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 结构动力学</span><h1>结构动力学</h1><p>模态、谐响应、瞬态与碰撞冲击：隐式分析由 CalculiX 求解，显式碰撞由 OpenCourant 求解。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="dynamics-results">查看动力学结果 →</button><button id="startDynamics" class="blast-primary" type="button">运行动力学计算</button><button id="cancelDynamics" type="button" disabled>取消计算</button></div></header>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 结构动力学</span><h1>结构动力学</h1><p>模态、谐响应、瞬态与碰撞冲击：隐式分析由 CalculiX 求解，显式碰撞由 OpenCourant 求解。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="dynamics-results">查看动力学结果 →</button><button id="startDynamics" class="blast-primary" type="button">运行动力学计算</button><button id="pauseDynamics" type="button" class="run-pause" data-pause-for="cancelDynamics" data-run-url="./api/dynamics-runs" data-run-key="2d" data-status="dynStatus" disabled>暂停</button><button id="cancelDynamics" type="button" disabled>取消计算</button></div></header>
 <section id="dynProgressPanel" class="deformation-progress-panel" hidden aria-label="动力学计算进度">
 <div class="deformation-progress-heading"><strong id="dynProgressPhase">准备模型</strong><span><span>完成比例</span> <strong id="dynProgressPercent">0.0%</strong></span></div>
 <progress id="dynProgress" max="1" value="0" aria-label="动力学计算进度"></progress>
@@ -882,15 +882,30 @@
 <section class="blast-card" data-dyn-analysis="explicit"><h2><span class="blast-step">02</span>时间积分与接触</h2><div class="blast-form-grid">
 <label class="number-field"><span>计算时长 (s)</span><input id="dynExplicitEnd" type="number" min="0" step="any" value="0.005" /></label>
 <label class="number-field"><span>保存帧数</span><input id="dynExplicitFrames" type="number" min="2" max="201" step="1" value="51" /></label>
-<label class="number-field"><span>时间步安全系数</span><input id="dynDtScale" type="number" min="0.05" max="0.9" step="any" value="0.67" /></label>
 <label class="number-field"><span>接触摩擦系数</span><input id="dynFriction" type="number" min="0" step="any" value="0.1" /></label>
-<label class="number-field"><span>质量缩放最小时间步 (s，0 不缩放)</span><input id="dynMinDt" type="number" min="0" step="any" value="0" /></label>
 <label class="number-field"><span>重力加速度 gx (m/s²)</span><input id="dynGx" type="number" step="any" value="0" /></label>
 <label class="number-field"><span>重力加速度 gy (m/s²)</span><input id="dynGy" type="number" step="any" value="0" /></label>
 </div>
 <label class="check-field"><input id="dynContact" type="checkbox" checked /> 部件之间自动接触（节点–面罚函数接触）</label>
 <label class="check-field"><input id="dynSelfContact" type="checkbox" /> 部件自接触（大变形折叠、压溃）</label>
-<p class="blast-note">中心差分显式积分，时间步由最小单元按稳定条件自动确定。网格中互不相连的部分自动识别为“部件”，部件之间需留出间隙。二维按平面应变单层薄片计算，能量与力按单位厚度给出。个别很小的单元会拖慢计算时，可设质量缩放最小时间步：程序只在这些单元的节点上增加质量，结果信息给出附加质量比例（宜小于 5%）。</p></section>
+<p class="blast-note">二维按平面应变薄片计算，能量与力按单位厚度给出。保存帧数控制回放间隔。未连接的部件之间需留出接触间隙。</p></section>
+<section class="blast-card" data-dyn-analysis="explicit"><h2>时间步控制</h2><div class="blast-form-grid">
+<label class="number-field"><span>时间步安全系数</span><input id="dynDtScale" type="number" min="0.05" max="0.9" step="any" value="0.67" /></label>
+<label class="number-field"><span>参考时间步 Δt₀ (s，0 自动)</span><input id="dynInitDt" type="number" min="0" step="any" value="0" /></label>
+<label class="number-field"><span>最大时间步 Δt_max (s，0 不限)</span><input id="dynStepCap" type="number" min="0" step="any" value="0" /></label>
+<label class="number-field"><span>最小时间步 Δt_min (s，0 不设)</span><input id="dynMinDt" type="number" min="0" step="any" value="0" /></label>
+<label class="blast-select-field"><span>时间步低于 Δt_min 时</span><select id="dynMinStepAction"><option value="mass">质量缩放（加节点质量，保持步长）</option><option value="delete">删除该单元</option><option value="stop">终止计算（保留已算结果）</option></select></label>
+</div>
+<p id="dynStepReference" class="blast-note" role="status"></p>
+<div class="fsi-inline-action"><button id="dynUseStableStep" type="button">以估算稳定步长作为参考时间步</button></div>
+<p class="blast-note">参考时间步是起步步长：第一步不超过 Δt₀，之后每步最多增大 10%，同时不超过稳定步长和最大时间步。最大时间步约束每一步积分。最小时间步可选三种处理：质量缩放会改变惯性（结果中给出附加质量比例），删除单元会移除严重变形的单元，终止计算则在单元步长过小时停止并保留已算结果帧。</p></section>
+<section class="blast-card" data-dyn-analysis="explicit"><h2>畸变单元删除</h2>
+<label class="check-field"><input id="dynDeleteDistorted" type="checkbox" checked /> 删除严重畸变单元</label>
+<div class="blast-form-grid">
+<label class="number-field"><span>最小面积比（当前 / 初始）</span><input id="dynMinVolumeRatio" type="number" min="0" max="1" step="any" value="0.1" /></label>
+<label class="number-field"><span>最大面积比（0 不启用）</span><input id="dynMaxVolumeRatio" type="number" min="0" step="any" value="0" /></label>
+</div>
+<p class="blast-note">启用后，薄片子单元的面积比低于最小值、高于最大值或单元翻转时被删除，计算继续进行；删除的单元在结果中不再显示。若还需要按单元步长删除，可在“时间步控制”中设置最小时间步并选择“删除该单元”。</p></section>
 <section class="blast-card" data-dyn-analysis="transient explicit"><h2><span class="blast-step">03</span>载荷时程</h2>
 <label id="dynExplicitLoadsRow" class="check-field" data-dyn-analysis="explicit"><input id="dynExplicitLoads" type="checkbox" /> 施加结构模型中的外载荷</label>
 <div class="blast-form-grid">
@@ -938,7 +953,8 @@
 <button id="dynPrevious" type="button">上一帧</button><button id="dynNext" type="button">下一帧</button><button id="dynPlay" type="button" disabled>播放</button>
 <label>回放速度 <select id="dynSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
 <label><input id="dynLoop" type="checkbox" checked /> 循环播放</label></div>
-<div class="deformation-playback-controls"><label><input id="dynShowMesh" type="checkbox" /> 显示网格线</label><label><input id="dynShowUndeformed" type="checkbox" checked /> 显示未变形轮廓</label><label><input id="dynFixedColor" type="checkbox" /> 全过程统一色标</label></div>
+<div id="dynCycle" hidden><div class="deformation-playback-controls"><label>周期相位 <input id="dynPhase" type="range" min="0" max="360" step="1" value="0" /></label><output id="dynPhaseValue"></output><button type="button" id="dynPhaseBack">上一相位</button><button type="button" id="dynPhaseNext">下一相位</button><button type="button" id="dynAmplitude">查看幅值</button></div><p id="dynPhaseHint"></p></div>
+<div class="deformation-playback-controls"><label><input id="dynShowMesh" type="checkbox" /> 显示网格线</label><label><input id="dynShowUndeformed" type="checkbox" checked /> 显示未变形轮廓</label><label><input id="dynFixedColor" type="checkbox" checked /> <span id="dynRangeTitle">全过程统一色标</span></label></div>
 <div class="deformation-view-actions"><button id="dynZoomIn" type="button">放大</button><button id="dynZoomOut" type="button">缩小</button><button id="dynFit" type="button">适应窗口</button><output id="dynZoomReadout">100%</output><span>滚轮缩放，拖动平移；单击节点查看测点曲线；双击适应窗口。</span></div>
 <canvas id="dynCanvas" aria-label="动力学结果云图" title="滚轮缩放，拖动平移；单击节点查看测点曲线；双击适应窗口。"></canvas>
 <div id="dynLegend" class="deformation-legend"></div>
@@ -1123,6 +1139,7 @@
           <div id="solid3dDeformationPreflight" class="preflight-panel preflight-compact" aria-live="polite"></div>
           <div class="solid3d-actions">
             <button id="solid3dRunDeformation" type="button">运行损伤变形</button>
+            <button id="solid3dPauseDeformation" type="button" class="run-pause" data-pause-for="solid3dCancelDeformation" data-run-url="./api/deformation-runs" data-run-key="deformation3d" data-status="solid3dStatus solid3dInspectorStatus" disabled>暂停</button>
             <button id="solid3dCancelDeformation" type="button" disabled>取消计算</button>
           </div>
           <progress id="solid3dDeformationProgress" max="1" value="0" hidden aria-label="求解进度"></progress>
@@ -1151,24 +1168,31 @@
           <h2>爆源</h2>
           <label>爆源类型<select id="solid3dBlastSource"><option value="pressure">孔壁压力时程</option><option value="jwl">JWL 装药起爆</option></select></label>
           <div id="solid3dBlastPressure">
-            <p>孔壁面：<strong id="solid3dBlastWallList">未选择</strong></p>
+            <p>炮孔 1 孔壁面：<strong id="solid3dBlastWallList">未选择</strong></p>
             <div class="solid3d-actions"><button id="solid3dBlastAddWall" type="button">把选中面设为孔壁</button><button id="solid3dBlastClearWall" type="button">清除孔壁</button></div>
             <label>孔壁峰值压力 (MPa)<input id="solid3dBlastPeak" type="number" min="0" step="any" value="200" /></label>
             <label>压力脉冲时长 (μs)<input id="solid3dBlastDuration" type="number" min="0" step="any" value="100" /></label>
+            <label>起爆延时 (μs)<input id="solid3dBlastDelay" type="number" min="0" step="any" value="0" /></label>
             <label>脉冲形状<select id="solid3dBlastShape"><option value="sine">半正弦</option><option value="exponential">线性上升 + 指数衰减</option></select></label>
             <label id="solid3dBlastRiseRow" hidden>上升时间 (μs)<input id="solid3dBlastRise" type="number" min="0" step="any" value="10" /></label>
             <p>压力垂直作用于所选孔壁面并指向岩体。孔内空腔不离散；装药小于炮孔时，可用该模式施加等效孔壁压力。</p>
+            <h2>多孔起爆</h2>
+            <ul id="solid3dBlastHoles" class="solid3d-blast-cards"></ul>
+            <div class="solid3d-actions"><button id="solid3dBlastAddHole" type="button">用选中面新建炮孔</button></div>
+            <p>每个附加炮孔有各自的孔壁面、峰值压力、脉冲时长和起爆延时（脉冲形状与炮孔 1 相同），压力从各自的延时开始作用，用于多孔齐发或微差（毫秒延时）起爆。</p>
           </div>
           <div id="solid3dBlastJwl" hidden>
-            <label>炸药<select id="solid3dBlastExplosive"></select></label>
-            <label>起爆点<select id="solid3dBlastDetMode"><option value="auto">装药体积中心</option><option value="custom">指定坐标</option></select></label>
+            <label>默认炸药<select id="solid3dBlastExplosive"></select></label>
+            <label>起爆点<select id="solid3dBlastDetMode"><option value="auto">装药体积中心</option><option value="custom">指定坐标（仅一个装药体域时）</option></select></label>
             <div id="solid3dBlastDetPoint" class="solid3d-section-coordinates" hidden>
               <label>X (m)<input id="solid3dBlastDetX" type="number" step="any" value="0" /></label>
               <label>Y (m)<input id="solid3dBlastDetY" type="number" step="any" value="0" /></label>
               <label>Z (m)<input id="solid3dBlastDetZ" type="number" step="any" value="0" /></label>
             </div>
-            <label>起爆时间 (μs)<input id="solid3dBlastDetTime" type="number" min="0" step="any" value="0" /></label>
-            <p>装药体域与岩体共节点（耦合装药），由 OpenCourant /MAT/JWL 与 /DFS/DETPOINT 计算爆轰与产物膨胀。</p>
+            <label>默认起爆时间 (μs)<input id="solid3dBlastDetTime" type="number" min="0" step="any" value="0" /></label>
+            <h2>各装药</h2>
+            <ul id="solid3dBlastCharges" class="solid3d-blast-cards"></ul>
+            <p>装药体域与岩体共节点（耦合装药），由 OpenCourant /MAT/JWL 与 /DFS/DETPOINT 计算爆轰与产物膨胀。把多个体域设为“装药”即可多药包起爆：每个装药可选不同炸药和起爆时间（微差延时），各自从体积中心起爆，起爆点只点燃本装药，延时装药不会被相邻装药提前引爆。</p>
           </div>
           <h2>初始状态与边界</h2>
           <label>外载荷<select id="solid3dBlastInitial"><option value="prestress">先静力平衡（MFEM），再保持外载荷</option><option value="sudden">起爆时突然施加外载荷</option><option value="none">不施加外载荷</option></select></label>
@@ -1180,9 +1204,18 @@
           <label>保存帧数<input id="solid3dBlastFrames" type="number" min="2" max="201" step="1" value="41" /></label>
           <label>时间步安全系数<input id="solid3dBlastDtScale" type="number" min="0.05" max="0.9" step="any" value="0.67" /></label>
           <label>CPU 线程数<input id="solid3dBlastThreads" type="number" min="1" max="32" step="1" value="4" /></label>
+          <h2>畸变单元删除</h2>
+          <label class="solid3d-axis-row"><span>删除岩体中的畸变单元</span><input id="solid3dBlastDeleteDistorted" type="checkbox" /></label>
+          <label>最小体积比（当前 / 初始）<input id="solid3dBlastMinVolumeRatio" type="number" min="0" max="1" step="any" value="0.1" /></label>
+          <label>最大体积比（0 不启用）<input id="solid3dBlastMaxVolumeRatio" type="number" min="0" step="any" value="0" /></label>
+          <label>最大长宽比（0 不启用）<input id="solid3dBlastMaxAspect" type="number" min="0" step="any" value="0" /></label>
+          <label>单元最小时间步 (μs，0 自动)<input id="solid3dBlastDeleteMinDt" type="number" min="0" step="any" value="0" /></label>
+          <p id="solid3dBlastAspectReference" role="status"></p>
+          <p>开启后，岩体四面体的体积比低于最小值、高于最大值、长宽比超过上限、单元翻转或单元时间步低于最小时间步时被删除，计算继续进行。最小时间步取 0 时自动取最小单元初始稳定步长的 1%。装药（JWL）单元以及直接承受爆炸载荷的孔壁第一层岩体单元不删除。被删除的单元不再计入应力平均，可在“失效单元体积比例”结果中查看。</p>
           <div id="solid3dBlastPreflight" class="preflight-panel preflight-compact" aria-live="polite"></div>
           <div class="solid3d-actions">
             <button id="solid3dRunBlast" type="button">运行三维爆破模拟</button>
+            <button id="solid3dPauseBlast" type="button" class="run-pause" data-pause-for="solid3dCancelBlast" data-run-url="./api/blast3d-runs" data-status="solid3dStatus solid3dInspectorStatus" disabled>暂停</button>
             <button id="solid3dCancelBlast" type="button" disabled>取消计算</button>
           </div>
           <progress id="solid3dBlastProgress" max="1" value="0" hidden aria-label="三维爆破求解进度"></progress>
@@ -1260,6 +1293,7 @@
           <div id="solid3dFsiPreflight" class="preflight-panel preflight-compact" aria-live="polite"></div>
           <div class="solid3d-actions">
             <button id="solid3dRunFsi" type="button">运行三维流固耦合</button>
+            <button id="solid3dPauseFsi" type="button" class="run-pause" data-pause-for="solid3dCancelFsi" data-run-url="./api/fsi-runs" data-run-key="3d" data-status="solid3dStatus solid3dInspectorStatus" disabled>暂停</button>
             <button id="solid3dCancelFsi" type="button" disabled>取消计算</button>
           </div>
           <progress id="solid3dFsiProgress" max="1" value="0" hidden aria-label="三维流固耦合求解进度"></progress>
@@ -1372,8 +1406,22 @@
           <div data-dyn3="explicit" hidden>
             <label>计算时长 (s)<input id="solid3dDynExplicitEnd" type="number" min="0" step="any" value="0.005" /></label>
             <label>保存帧数<input id="solid3dDynExplicitFrames" type="number" min="2" max="201" step="1" value="51" /></label>
+            <h2>时间步控制</h2>
             <label>时间步安全系数<input id="solid3dDynDtScale" type="number" min="0.05" max="0.9" step="any" value="0.67" /></label>
-            <label>质量缩放最小时间步 (s，0 不缩放)<input id="solid3dDynMinDt" type="number" min="0" step="any" value="0" /></label>
+            <label>参考时间步 Δt₀ (s，0 自动)<input id="solid3dDynInitDt" type="number" min="0" step="any" value="0" /></label>
+            <label>最大时间步 Δt_max (s，0 不限)<input id="solid3dDynStepCap" type="number" min="0" step="any" value="0" /></label>
+            <label>最小时间步 Δt_min (s，0 不设)<input id="solid3dDynMinDt" type="number" min="0" step="any" value="0" /></label>
+            <label>时间步低于 Δt_min 时<select id="solid3dDynMinStepAction"><option value="mass">质量缩放（加节点质量，保持步长）</option><option value="delete">删除该单元</option><option value="stop">终止计算（保留已算结果）</option></select></label>
+            <p id="solid3dDynStepReference" role="status"></p>
+            <div class="solid3d-actions"><button id="solid3dDynUseStableStep" type="button">以估算稳定步长作为参考时间步</button></div>
+            <p>参考时间步是起步步长：第一步不超过 Δt₀，之后每步最多增大 10%，同时不超过稳定步长和最大时间步。最大时间步约束每一步积分。最小时间步可选三种处理：质量缩放会改变惯性（结果中给出附加质量比例），删除单元会移除严重变形的单元，终止计算则在单元步长过小时停止并保留已算结果帧。</p>
+            <h2>畸变单元删除</h2>
+            <label class="solid3d-axis-row"><span>删除严重畸变单元</span><input id="solid3dDynDeleteDistorted" type="checkbox" checked /></label>
+            <label>最小体积比（当前 / 初始）<input id="solid3dDynMinVolumeRatio" type="number" min="0" max="1" step="any" value="0.1" /></label>
+            <label>最大体积比（0 不启用）<input id="solid3dDynMaxVolumeRatio" type="number" min="0" step="any" value="0" /></label>
+            <label>最大长宽比（0 不启用）<input id="solid3dDynMaxAspect" type="number" min="0" step="any" value="0" /></label>
+            <p id="solid3dDynAspectReference" role="status"></p>
+            <p>启用后，四面体的体积比低于最小值、高于最大值、长宽比超过上限或单元翻转时被删除，计算继续进行；删除的单元在结果中不再显示。长宽比按 OpenCourant 的定义计算（正四面体约为 1），阈值须明显大于网格初始最大值。</p>
             <label class="solid3d-axis-row"><span>部件之间自动接触</span><input id="solid3dDynContact" type="checkbox" checked /></label>
             <label class="solid3d-axis-row"><span>部件自接触（压溃折叠）</span><input id="solid3dDynSelfContact" type="checkbox" /></label>
             <label>接触摩擦系数<input id="solid3dDynFriction" type="number" min="0" step="any" value="0.1" /></label>
@@ -1404,6 +1452,7 @@
           <div id="solid3dDynamicsPreflight" class="preflight-panel preflight-compact" aria-live="polite"></div>
           <div class="solid3d-actions">
             <button id="solid3dRunDynamics" type="button">运行三维模态分析</button>
+            <button id="solid3dPauseDynamics" type="button" class="run-pause" data-pause-for="solid3dCancelDynamics" data-run-url="./api/dynamics-runs" data-run-key="3d" data-status="solid3dStatus solid3dInspectorStatus" disabled>暂停</button>
             <button id="solid3dCancelDynamics" type="button" disabled>取消计算</button>
           </div>
           <progress id="solid3dDynProgress" max="1" value="0" hidden aria-label="三维动力学求解进度"></progress>
@@ -1416,6 +1465,9 @@
             <button id="solid3dDynPrevious" type="button" disabled>上一帧</button><button id="solid3dDynNext" type="button" disabled>下一帧</button>
             <button id="solid3dPlayDynamics" type="button" disabled>播放 / 暂停</button>
           </div>
+          <div id="solid3dDynCycle" hidden><div class="deformation-playback-controls"><label>周期相位 <input id="solid3dDynPhase" type="range" min="0" max="360" step="1" value="0" /></label><output id="solid3dDynPhaseValue"></output><button type="button" id="solid3dDynPhaseBack">上一相位</button><button type="button" id="solid3dDynPhaseNext">下一相位</button><button type="button" id="solid3dDynAmplitude">查看幅值</button></div><p id="solid3dDynPhaseHint"></p></div>
+          <label>回放速度 <select id="solid3dDynSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label><label><input id="solid3dDynLoop" type="checkbox" checked /> 循环播放</label>
+          <label><input id="solid3dDynFixedColor" type="checkbox" checked /> <span id="solid3dDynRangeTitle">全过程统一色标</span></label>
           <label>变形显示倍率<input id="solid3dDynScale" type="number" min="0" step="any" value="1" /></label>
           <div class="solid3d-actions">
             <button id="solid3dDynAutoScale" type="button">自动倍率</button>
@@ -1476,7 +1528,7 @@
       <section id="blastCompatibility" class="blast-compatibility" role="alert" aria-live="polite" hidden><strong id="blastCompatibilityTitle"></strong><p id="blastCompatibilityMessages"></p></section>
       <section id="blastPreflight" class="preflight-panel preflight-page" aria-live="polite"></section>
       <dialog id="blastCompatibilityDialog" class="blast-compatibility-dialog" aria-labelledby="blastCompatibilityDialogTitle"><h2 id="blastCompatibilityDialogTitle">本构与计算条件不兼容</h2><p id="blastCompatibilityDialogText"></p><button id="blastCompatibilityClose" type="button" class="blast-primary">返回调整条件或本构</button></dialog>
-      <header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 瞬态动力学</span><h1>爆破模拟</h1><p>设置炮孔、围压与边界条件，观察应力波传播和拉伸损伤。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="blast-results">查看爆破结果 →</button><button id="startBlast" type="button" class="blast-primary">运行爆破模拟</button><button id="cancelBlast" type="button" disabled>取消计算</button></div></header>
+      <header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 瞬态动力学</span><h1>爆破模拟</h1><p>设置炮孔、围压与边界条件，观察应力波传播和拉伸损伤。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="blast-results">查看爆破结果 →</button><button id="startBlast" type="button" class="blast-primary">运行爆破模拟</button><button id="pauseBlast" type="button" class="run-pause" data-pause-for="cancelBlast" data-run-url="./api/blast-runs" data-status="blastStatus" disabled>暂停</button><button id="cancelBlast" type="button" disabled>取消计算</button></div></header>
       <div class="blast-workbench"><div class="blast-settings-grid">
 
       <section class="blast-card blast-card-wide blast-source-card"><h2><span class="blast-step">01</span>计算方式与炮孔</h2><p id="blastSourceHelp" class="blast-note blast-source-help"><span data-blast-source-mode="pressure">直接输入孔壁压力和脉冲时长，即可计算岩体响应。</span><span data-blast-source-mode="gas" hidden>炮孔内的炸药产物与间隙气体由 OpenCourant ALE 多物质单元计算，在孔心起爆后直接作用于孔壁，请在下方选择或填写参数。</span></p><div class="blast-form-grid"><label class="blast-select-field"><span>计算方式</span><select id="blastSourceMode" aria-describedby="blastSourceHelp"><option value="0" selected>直接给定孔壁压力脉冲</option><option value="1">炸药与气体参数 → 孔内 ALE 起爆计算</option></select></label>
@@ -1486,7 +1538,11 @@
 
 <label class="number-field blast-cavity-radius"><span>炮孔半径 (m，自动识别)</span><input id="blastCavityRadius" type="number" readonly placeholder="识别或运行时读取" /></label>
 <label data-blast-source-mode="pressure" class="number-field calculation-field"><span>孔壁峰值压力 (MPa)</span><input id="blastPressure" type="number" min="0" step="any" value="10" /></label>
-<label data-blast-source-mode="pressure" class="number-field calculation-field"><span>脉冲时长 (ms)</span><input id="blastPulse" type="number" min="0.000001" step="any" value="0.1" /></label></div><p class="blast-note">二维爆破按平面应变截面计算（深部岩体，沿孔轴方向应变为零），结果按单位厚度（1 m）给出；坐标单位为 m。炮孔应在结构绘制中建为圆形外部空气区域，孔壁至少有 6 条网格边。</p><p id="blastAirGap"></p><button id="identifyBlastCavity" type="button" class="blast-text-button">识别并填入炮孔</button><select id="blastCavityChoice" aria-label="选择要起爆的圆孔" hidden></select><output id="blastCavityStatus" role="status"></output></section>
+<label data-blast-source-mode="pressure" class="number-field calculation-field"><span>脉冲时长 (ms)</span><input id="blastPulse" type="number" min="0.000001" step="any" value="0.1" /></label>
+<label data-blast-source-mode="pressure" class="number-field calculation-field"><span>起爆延时 (ms)</span><input id="blastDelay" type="number" min="0" step="any" value="0" /></label></div><p class="blast-note">二维爆破按平面应变截面计算（深部岩体，沿孔轴方向应变为零），结果按单位厚度（1 m）给出；坐标单位为 m。炮孔应在结构绘制中建为圆形外部空气区域，孔壁至少有 6 条网格边。</p><p id="blastAirGap"></p><button id="identifyBlastCavity" type="button" class="blast-text-button">识别并填入炮孔</button><select id="blastCavityChoice" aria-label="选择要起爆的圆孔" hidden></select><output id="blastCavityStatus" role="status"></output></section>
+      <section class="blast-card blast-card-wide"><h2>多孔起爆</h2><p class="blast-note">上方为炮孔 1。在此添加其余装药炮孔，即可计算多孔齐发或微差（延时）起爆：压力模式下每个孔有各自的峰值压力、脉冲时长和起爆延时；气体模式下每个孔可选不同炸药，各孔同时起爆（OpenCourant 的 ALE 炸药单元无法保持延时，微差起爆请用压力模式）。未列入的圆孔按空孔（导向孔、自由面）处理。</p>
+<div id="blastExtraCharges" class="blast-extra-charges"></div>
+<div class="fsi-inline-action"><button id="addBlastCharge" type="button">添加炮孔</button><button id="detectBlastCharges" type="button">把网格中的其余圆孔全部设为装药炮孔</button></div><output id="blastChargesStatus" class="blast-status" role="status"></output></section>
       <section id="blastGasCard" data-blast-source-mode="gas" class="blast-card blast-card-wide" hidden>
 <h2><span class="blast-step">气体</span>炸药与间隙气体</h2>
 
@@ -1507,7 +1563,11 @@
 
 <section class="blast-card"><h2><span class="blast-step">03</span>边界与反射</h2><div class="blast-form-grid"><label class="blast-select-field"><span>外边界默认条件</span><select id="blastBoundary"><option value="0">沿用原约束（反射）</option><option value="1">自由面（反射）</option><option value="2">吸收（近似无反射）</option><option value="3">固定边界（反射）</option></select></label></div><p class="blast-note">全局条件用于外边界；可按曲线编号单独覆盖。炮孔壁由压力脉冲控制，内部材料界面不受影响。吸收边界释放原有固定约束，交角处固定优先。</p><details class="blast-boundary-details"><summary>按曲线单独设置边界</summary><div id="blastBoundaryOverrides"></div></details></section>
       <section class="blast-card blast-card-wide blast-rock-card"><h2>岩体本构</h2><div class="blast-form-grid"><label class="blast-select-field"><span>默认固体本构</span><select id="blastRockModel"><option value="3">JH2</option></select></label></div><p id="blastRockHelp" class="blast-note"></p><div id="blastRockCards"></div><button id="saveBlastRockCards" type="button" class="blast-text-button">保存各材料本构参数</button><output id="blastRockStatus" role="status" class="blast-status"></output><p class="blast-note">岩体由 OpenCourant 按更新拉格朗日（有限变形）格式计算：线弹性为 /MAT/ELAST，JH2 为 /MAT/JOHN_HOLM（损伤是本构的一部分），Mohr–Coulomb 按平面应变匹配为 Drucker–Prager 锥（/MAT/DPRAG1）。损伤为连续损伤带，裂缝不分离，不含碎块接触。</p></section><section class="blast-card "><h2><span class="blast-step">04</span>模拟时长与阻尼</h2><div class="blast-form-grid"><label class="number-field calculation-field"><span>模拟时长 (ms)</span><input id="blastDuration" type="number" min="0.000001" step="any" value="1" /></label>
-<label class="number-field calculation-field"><span>质量阻尼 (1/s)</span><input id="blastDamping" type="number" min="0" step="any" value="0" /></label></div><p class="blast-note">时间步由 OpenCourant 按单元稳定条件自动确定，冲击波使用求解器默认体积黏性。若单元严重畸变使时间步跌到正常值的千分之一以下，计算提前停止并保留已算出的帧，结果状态栏会说明原因。气体模式从孔心起爆开始。</p></section>
+<label class="number-field calculation-field"><span>质量阻尼 (1/s)</span><input id="blastDamping" type="number" min="0" step="any" value="0" /></label></div><p class="blast-note">时间步由 OpenCourant 按单元稳定条件自动确定，冲击波使用求解器默认体积黏性。未开启畸变单元删除时，若单元严重畸变使时间步跌到正常值的千分之一以下，计算提前停止并保留已算出的帧，结果状态栏会说明原因。气体模式从孔心起爆开始。</p></section>
+      <section class="blast-card "><h2>畸变单元删除</h2><div class="blast-form-grid"><label class="blast-select-field"><span>畸变单元处理</span><select id="blastDeleteDistorted"><option value="0">不删除（严重畸变时终止计算）</option><option value="1">删除畸变单元并继续计算</option></select></label>
+<label class="number-field calculation-field"><span>最小面积比（当前 / 初始）</span><input id="blastMinVolumeRatio" type="number" min="0" max="1" step="any" value="0.1" /></label>
+<label class="number-field calculation-field"><span>最大面积比（0 不启用）</span><input id="blastMaxVolumeRatio" type="number" min="0" step="any" value="0" /></label>
+<label class="number-field calculation-field"><span>单元最小时间步 (μs，0 自动)</span><input id="blastDeleteMinDt" type="number" min="0" step="any" value="0" /></label></div><p class="blast-note">开启后，岩体子单元面积比低于最小值、高于最大值、单元翻转或单元时间步低于最小时间步时被删除，计算继续进行。最小时间步取 0 时自动取最小单元初始稳定步长的 1%。删除只作用于岩体：炮孔壁上承受压力或约束气体的第一层岩体单元和炮孔内的 ALE 气体单元不删除。被删除区域不再承受应力，在损伤云图中显示为 1，结果状态栏给出删除数量与原因。</p></section>
       <section class="blast-card "><h2><span class="blast-step">05</span>结果与计算资源</h2><div class="blast-form-grid"><label class="number-field calculation-field"><span>保存帧数</span><input id="blastFrames" type="number" min="2" max="201" value="61" /></label>
 <label class="number-field calculation-field"><span>最长计算时间（秒）</span><input id="blastTimeLimit" type="number" min="1" max="7200" value="1800" /></label></div><p class="blast-note">结果逐帧压缩保存，浏览器按需读取。保存帧数控制回放精度，不改变求解时间步。</p><progress id="blastProgress" max="1" hidden style="width:100%" aria-label="爆破计算进度"></progress><p id="blastProgressText" class="blast-note" role="status" hidden></p><p id="blastStatus" class="blast-status" role="status">准备模型后即可运行。</p></section>
       </div><aside class="blast-model-panel">
@@ -1881,6 +1941,27 @@
       </main>
     </div>
 
+    <dialog id="runCheckpointDialog" class="run-checkpoint-dialog" aria-labelledby="runCheckpointDialogTitle">
+      <h2 id="runCheckpointDialogTitle">发现暂停保存的检查点</h2>
+      <p>这个模型和计算设置上次暂停时保存了检查点。可以从检查点继续计算，也可以丢弃检查点重新计算。</p>
+      <p id="runCheckpointDialogModel" class="run-checkpoint-model" hidden></p>
+      <p id="runCheckpointDialogDetails" class="run-checkpoint-details"></p>
+      <p id="runCheckpointDialogInexact" class="run-checkpoint-warning" hidden>注意：这是准静态（动态松弛）计算。从检查点继续时阻尼会重新初始化，带软化损伤的结果（损伤分布、裂缝位置）可能与不间断计算不同；需要严格可重复的结果时请选择“重新计算”。</p>
+      <p class="run-checkpoint-hint">“重新计算”会删除这个检查点；“暂不计算”保留检查点，之后仍可继续。</p>
+      <div class="run-checkpoint-actions">
+        <button id="runCheckpointContinue" type="button" class="blast-primary">从检查点继续</button>
+        <button id="runCheckpointFresh" type="button">重新计算</button>
+        <button id="runCheckpointCancel" type="button">暂不计算</button>
+      </div>
+    </dialog>
+    <aside id="runCheckpointNotice" class="run-checkpoint-notice" aria-live="polite" hidden>
+      <h2>有暂停保存的计算</h2>
+      <p>打开对应模型，保持计算设置不变，在原页面再次点击计算，即可选择从检查点继续。</p>
+      <p class="run-checkpoint-hint">检查点保存在系统临时文件夹中，清理临时文件会删除它们；不再需要的检查点可以删除以释放磁盘空间。</p>
+      <ul id="runCheckpointNoticeList"></ul>
+      <button id="runCheckpointNoticeClose" type="button">知道了</button>
+    </aside>
+
     <dialog id="shapeDialog" class="shape-dialog" aria-labelledby="shapeDialogTitle">
       <form id="shapeForm" novalidate>
         <h2 id="shapeDialogTitle">规则图形参数</h2>
@@ -1941,6 +2022,7 @@
     <script src="./src/core/gpu-renderer.js"></script>
     <script src="./src/core/calculation-export.js"></script>
     <script src="./gas-eos.js"></script>
+    <script src="./element-deletion.js"></script>
     <script src="./blast-settings.js"></script>
     <script src="./blast-materials.js"></script>
     <script src="./blast3d-cards.js"></script>
@@ -1990,6 +2072,7 @@
     <script src="./src/pages/results/probe.js"></script>
     <script src="./fluid-library.js"></script>
     <script src="./src/pages/fsi.js"></script>
+    <script src="./src/core/result-frame-cache.js"></script>
     <script src="./src/core/fsi-post.js"></script>
     <script src="./src/core/fsi-export.js"></script>
     <script src="./src/core/fsi-paths.js"></script>
@@ -1998,6 +2081,7 @@
     <script src="./src/pages/fsi-results.js"></script>
     <script src="./src/pages/fsi-library.js"></script>
     <script src="./dynamics-settings.js"></script>
+    <script src="./src/core/dynamics-cycle.js"></script>
     <script src="./src/core/dynamics-common.js"></script>
     <script src="./src/pages/dynamics.js"></script>
     <script src="./src/pages/dynamics-results.js"></script>

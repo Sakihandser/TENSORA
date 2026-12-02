@@ -9,6 +9,7 @@
 const {assembleLoads,tetData}=require('./solid3d');
 const BlastMaterials=require('./blast-materials');
 const Blast3dCards=require('./blast3d-cards');
+const Deletion=require('./element-deletion');
 
 const LIMITS={nodes:300_000,tets:1_200_000,frames:201,endTime:1};
 const finite=(value,name)=>{const n=Number(value);if(!Number.isFinite(n))throw Error(`${name} 必须为有限数值`);return n;};
@@ -42,6 +43,15 @@ function normalizeSettings(raw={}){
   s.threads=Math.max(1,Math.min(32,Math.round(finite(s.threads??4,'线程数'))));
   s.timeStepScale=finite(s.timeStepScale??0.67,'时间步安全系数');
   if(!(s.timeStepScale>0&&s.timeStepScale<=0.9))throw Error('时间步安全系数须在 0–0.9 之间。');
+  // Distorted-element deletion of the rock (off by default): volume ratio range,
+  // aspect ratio limit and the element step below which a tetrahedron is deleted (0 = automatic).
+  s.deleteDistorted=s.deleteDistorted===true;
+  if(s.deleteDistorted){
+    const d=Deletion.normalize({minVolumeRatio:s.minVolumeRatio,maxVolumeRatio:s.maxVolumeRatio,maxAspectRatio:s.maxAspectRatio,minTimeStep:s.deleteMinTimeStep});
+    if(d.minTimeStep>=s.endTime)throw Error('删除单元的最小时间步须小于计算时长。');
+    Object.assign(s,{minVolumeRatio:d.minVolumeRatio,maxVolumeRatio:d.maxVolumeRatio,maxAspectRatio:d.maxAspectRatio,deleteMinTimeStep:d.minTimeStep});
+  }
+  const delayOf=(value,label)=>{const t=finite(value??0,label);if(t<0||t>=s.endTime)throw Error(`${label}须在 0 与计算时长之间。`);return t;};
   if(s.sourceMode==='pressure'){
     s.wallSurfaces=[...new Set((s.wallSurfaces||[]).map(String))];
     if(!s.wallSurfaces.length)throw Error('请选择承受爆炸压力的孔壁 CAD 面。');
@@ -49,16 +59,53 @@ function normalizeSettings(raw={}){
     s.pulseDuration=positive(s.pulseDuration,'压力脉冲时长');
     s.pulseShape=['sine','exponential'].includes(s.pulseShape)?s.pulseShape:'sine';
     if(s.pulseShape==='exponential'){s.riseTime=positive(s.riseTime,'压力上升时间');if(s.riseTime>=s.pulseDuration)throw Error('上升时间须小于脉冲时长。');}
+    s.delay=delayOf(s.delay,'起爆延时');
+    // Multi-hole blasting: every wall group is a borehole with its own pulse and delay
+    // (group 1 is the primary input above; the pulse shape is shared).
+    const extra=(Array.isArray(s.extraWallGroups)?s.extraWallGroups:[]).map((g,k)=>{
+      const label=`孔壁组 ${k+2}`;
+      const surfaces=[...new Set((g?.surfaces||[]).map(String))];
+      if(!surfaces.length)throw Error(`${label}：请选择孔壁 CAD 面。`);
+      const group={surfaces,peakPressure:positive(g.peakPressure??s.peakPressure,`${label}峰值压力`),pulseDuration:positive(g.pulseDuration??s.pulseDuration,`${label}脉冲时长`),
+        pulseShape:s.pulseShape,delay:delayOf(g.delay,`${label}起爆延时`)};
+      if(s.pulseShape==='exponential'){group.riseTime=Math.min(s.riseTime,group.pulseDuration*0.5);}
+      return group;
+    });
+    if(extra.length>MAX_CHARGES-1)throw Error(`最多支持 ${MAX_CHARGES} 个炮孔（孔壁组）。`);
+    s.wallGroups=[{surfaces:s.wallSurfaces,peakPressure:s.peakPressure,pulseDuration:s.pulseDuration,pulseShape:s.pulseShape,riseTime:s.riseTime,delay:s.delay},...extra];
+    const seen=new Map();
+    s.wallGroups.forEach((g,k)=>{for(const id of g.surfaces){if(seen.has(id))throw Error(`CAD 面 ${id} 同时属于孔壁组 ${seen.get(id)+1} 和 ${k+1}。`);seen.set(id,k);}});
+    s.extraWallGroups=extra;
   }else{
-    const e=s.explosive?.settings;
-    if(!e)throw Error('请选择炸药。');
-    for(const key of ['productDensity','productEnergy','detonationVelocity','jwlA','jwlB','jwlR1','jwlR2','jwlOmega'])positive(e[key],`炸药参数 ${key}`);
+    // A charge volume may carry its own explosive, detonation point and delay; the
+    // global explosive, point and time are the defaults.
+    if(s.explosive)checkExplosive(s.explosive,'');
     s.detonationPoint=(s.detonationPoint||[]).map((v,i)=>finite(v,'起爆点坐标 '+'XYZ'[i]));
     if(s.detonationPoint.length&&s.detonationPoint.length!==3)throw Error('起爆点需要三个坐标。');
-    s.detonationTime=finite(s.detonationTime??0,'起爆时间');
-    if(s.detonationTime<0||s.detonationTime>=s.endTime)throw Error('起爆时间须在 0 与计算时长之间。');
+    s.detonationTime=delayOf(s.detonationTime,'起爆时间');
+    const charges={};
+    for(const [volume,c] of Object.entries(s.charges&&typeof s.charges==='object'?s.charges:{})){
+      if(!c||typeof c!=='object')continue;
+      const label=`装药体域 ${volume}：`,entry={};
+      if(c.explosive)entry.explosive=checkExplosive(c.explosive,label);
+      if(c.detonationTime!=null&&c.detonationTime!=='')entry.detonationTime=delayOf(c.detonationTime,`${label}起爆时间`);
+      if(Array.isArray(c.detonationPoint)&&c.detonationPoint.length){
+        if(c.detonationPoint.length!==3)throw Error(`${label}起爆点需要三个坐标。`);
+        entry.detonationPoint=c.detonationPoint.map((v,i)=>finite(v,`${label}起爆点坐标 ${'XYZ'[i]}`));
+      }
+      charges[String(volume)]=entry;
+    }
+    s.charges=charges;
+    if(!s.explosive&&!Object.values(charges).some(c=>c.explosive))throw Error('请选择炸药。');
   }
   return s;
+}
+const MAX_CHARGES=32;
+function checkExplosive(explosive,label){
+  const e=explosive?.settings;
+  if(!e)throw Error(`${label}请选择炸药。`);
+  for(const key of ['productDensity','productEnergy','detonationVelocity','jwlA','jwlB','jwlR1','jwlR2','jwlOmega'])positive(e[key],`${label}炸药参数 ${key}`);
+  return explosive;
 }
 
 function faceKey(a,b,c){return [a,b,c].sort((x,y)=>x-y).join(',');}
@@ -200,6 +247,12 @@ function pulseFunction(s){
   points.push([T*1.0001,0],[Math.max(s.endTime*2,T*2),0]);
   return points;
 }
+// Pulse of one borehole shifted by its detonation delay (zero before the delay).
+function delayedPulse(group){
+  const delay=group.delay||0,points=pulseFunction(group);
+  if(!(delay>0))return points;
+  return [[0,0],...points.map(([t,y])=>[t+delay,y])];
+}
 function pushFunction(lines,id,name,points){
   lines.push(`/FUNCT/${id}`,title(name),'#                  X                   Y');
   for(const [x,y] of points)lines.push(f20(x)+f20(y));
@@ -233,7 +286,12 @@ function buildDecks(solid,raw,{prestress=null}={}){
       const material=library.get(String(solidSettings.volumeMaterials?.[volume]));
       if(!material)throw Error(`体域 ${volume} 尚未指定材料。`);
       key='rock:'+material.id;make=id=>rockCard(material,id,s.rockCards[material.id]);
-    }else if(role==='charge'){key='charge';make=id=>explosiveCard(s.explosive,id);}
+    }else if(role==='charge'){
+      // One JWL material per charge volume: each charge detonates from its own point and time.
+      const explosive=s.charges[volume]?.explosive||s.explosive;
+      if(!explosive)throw Error(`装药体域 ${volume}：请选择炸药。`);
+      key='charge:'+volume;make=id=>({...explosiveCard(explosive,id),volume,explosive:explosive.name||'explosive'});
+    }
     else throw Error('体域角色无效。');
     if(!materialIdFor.has(key)){const id=materials.length+1;materials.push({id,key,role,...make(id)});materialIdFor.set(key,id);}
     const part={id:parts.length+1,volume,role,materialId:materialIdFor.get(key)};
@@ -268,26 +326,69 @@ function buildDecks(solid,raw,{prestress=null}={}){
   S.push('/NODE','#  node_ID                 Xc                  Yc                  Zc');
   for(let i=0;i<mesh.nodes.length;i++)if(used[i]){const [x,y,z]=mesh.nodes[i];S.push(i10(i+1)+f20(x)+f20(y)+f20(z));}
   for(const m of materials)S.push(...m.lines);
-  S.push('/PROP/SOLID/1','tet4 explicit',
+  // Distorted-element deletion acts on the rock: its property carries the geometric
+  // criteria; the charge property gets a tiny deltaT_min so /DT/BRICK/DEL keeps the JWL products.
+  let deletion=null;
+  if(s.deleteDistorted){
+    const initialAspect=Deletion.maxTetAspectRatio(mesh.nodes,mesh.tets,i=>rockTet[i]);
+    Deletion.checkAspect(s.maxAspectRatio,initialAspect);
+    // Smallest rock altitude (the OpenCourant TET4 length) and the fastest rock P wave.
+    let altitude=Infinity;
+    mesh.tets.forEach((tet,i)=>{if(!rockTet[i])return;const p=tet.map(n=>mesh.nodes[n]);let maxArea=0;
+      for(const [a,b,c] of [[0,1,2],[0,1,3],[0,2,3],[1,2,3]])maxArea=Math.max(maxArea,Math.hypot(...cross(sub(p[b],p[a]),sub(p[c],p[a])))/2);
+      const v=Math.abs(tetData(p).volume);if(maxArea>0&&v>0)altitude=Math.min(altitude,3*v/maxArea);});
+    const wave=Math.max(...materials.filter(m=>m.role==='rock').map(m=>Math.sqrt((m.K+4*m.G/3)/m.rho)).filter(Number.isFinite),0);
+    const nominal=wave>0&&Number.isFinite(altitude)?altitude/wave:0;
+    const minTimeStep=s.deleteMinTimeStep>0?s.deleteMinTimeStep:1e-2*s.timeStepScale*nominal;
+    deletion={minVolumeRatio:s.minVolumeRatio,maxVolumeRatio:s.maxVolumeRatio,maxAspectRatio:s.maxAspectRatio,minTimeStep,
+      automaticMinTimeStep:!(s.deleteMinTimeStep>0),initialAspectRatio:initialAspect,nominalStep:s.timeStepScale*nominal};
+  }
+  const hasCharge=parts.some(p=>p.role==='charge');
+  const solidProp=(id,name,values)=>S.push(`/PROP/SOLID/${id}`,name,
     '#   Isolid    Ismstr      Iale     Icpre  Itetra10     Inpts   Itetra4    Iframe                  Dn',
     i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+f20(0),
     '#                 qa                  qb                   h              Lambda                  Mu',
     f20(0)+f20(0)+f20(0)+f20(0)+f20(0),
     '#         deltaT_min            vdef_min            vdef_max             ASP_max             COL_min',
-    f20(0)+f20(0)+f20(0)+f20(0)+f20(0),
+    values.map(f20).join(''),
     '#     Ndir sphpartID  Icontrol',i10(0)+i10(0)+i10(0));
+  solidProp(1,'tet4 explicit',Deletion.propValues(deletion));
+  if(hasCharge)solidProp(2,'tet4 explicit charge',deletion?[1e-30,0,0,0,0]:[0,0,0,0,0]);
+  // Rock tetrahedra on the loaded borehole wall (pressure mode) or sharing nodes with the
+  // charge (JWL mode) transmit the blast load; deleting them would leave loaded nodes
+  // without stiffness, so they are kept in separate parts with their own property.
+  const wallPartOf=new Map(),wallTets=new Set();
+  if(deletion){
+    const loaded=new Set();
+    if(s.sourceMode==='pressure'){
+      const walls=new Set(s.wallGroups.flatMap(g=>g.surfaces));
+      for(const face of mesh.surfaces||[])if(walls.has(String(face.id)))for(const tri of face.triangles)for(const n of tri)loaded.add(n);
+    }
+    else mesh.tets.forEach((tet,i)=>{if(active[i]&&!rockTet[i])for(const n of tet)loaded.add(n);});
+    solidProp(3,'tet4 explicit rock at the blast wall (not deleted)',[1e-30,0,0,0,0]);
+    let kept=0;
+    mesh.tets.forEach((tet,i)=>{
+      if(!rockTet[i]||!tet.some(n=>loaded.has(n)))return;
+      const main=partOfVolume.get(String(mesh.tetVolumes[i]));
+      if(!wallPartOf.has(main.id)){const part={id:parts.length+1,volume:main.volume,role:'rock',materialId:main.materialId,keptAtWall:true};parts.push(part);wallPartOf.set(main.id,part);}
+      wallTets.add(i);kept++;
+    });
+    deletion.keptWallElements=kept;
+  }
   const tetsByPart=new Map(parts.map(p=>[p.id,[]]));
   let elementCount=0;
   mesh.tets.forEach((tet,i)=>{
     if(!active[i])return;
-    const part=partOfVolume.get(String(mesh.tetVolumes[i]));
+    let part=partOfVolume.get(String(mesh.tetVolumes[i]));
+    if(wallTets.has(i))part=wallPartOf.get(part.id);
     const nodes=[...tet];
     if(tetData(nodes.map(n=>mesh.nodes[n])).orientation<0)[nodes[1],nodes[2]]=[nodes[2],nodes[1]];
     elementCount++;
     tetsByPart.get(part.id).push(i10(i+1)+nodes.map(n=>i10(n+1)).join(''));
   });
   for(const part of parts){
-    S.push(`/PART/${part.id}`,title(`volume ${part.volume} ${part.role}`),'#  prop_ID    mat_ID subset_ID',i10(1)+i10(part.materialId)+i10(0));
+    S.push(`/PART/${part.id}`,title(`volume ${part.volume} ${part.role}${part.keptAtWall?' wall layer':''}`),'#  prop_ID    mat_ID subset_ID',
+      i10(part.role==='charge'?2:part.keptAtWall?3:1)+i10(part.materialId)+i10(0));
     const rows=tetsByPart.get(part.id);
     // Append row by row: spreading >~120k rows as arguments overflows the call stack.
     if(rows.length){S.push(`/TETRA4/${part.id}`);for(const row of rows)S.push(row);}
@@ -344,47 +445,61 @@ function buildDecks(solid,raw,{prestress=null}={}){
   let source;
   if(s.sourceMode==='pressure'){
     const owners=faceOwners(mesh.tets,rockTet);
-    const segments=[];let area=0;
-    for(const id of s.wallSurfaces){
-      const face=surfaceMap.get(id);
-      if(!face)throw Error(`未找到孔壁面 ${id}。`);
-      for(const tri of face.triangles){
-        const list=owners.get(faceKey(...tri));
-        if(!list||list.length!==1)throw Error(`CAD 面 ${id} 不是岩体的外表面（例如位于两个岩体之间），不能作为孔壁加载面。`);
-        const [a,b,c]=tri.map(n=>mesh.nodes[n]);
-        const normal=cross(sub(b,a),sub(c,a));
-        // A positive OpenCourant /PLOAD pushes along the segment normal (verified with
-        // the borehole regression), so orient each segment normal into the rock.
-        const seg=dot(normal,sub(mesh.nodes[list[0].opposite],a))>0?tri:[tri[0],tri[2],tri[1]];
-        segments.push(seg);area+=Math.hypot(...normal)/2;
+    // Each wall group (borehole) gets its own segments, delayed pulse and /PLOAD.
+    const groups=s.wallGroups.map((group,k)=>{
+      const segments=[];let area=0;
+      for(const id of group.surfaces){
+        const face=surfaceMap.get(id);
+        if(!face)throw Error(`未找到孔壁面 ${id}。`);
+        for(const tri of face.triangles){
+          const list=owners.get(faceKey(...tri));
+          if(!list||list.length!==1)throw Error(`CAD 面 ${id} 不是岩体的外表面（例如位于两个岩体之间），不能作为孔壁加载面。`);
+          const [a,b,c]=tri.map(n=>mesh.nodes[n]);
+          const normal=cross(sub(b,a),sub(c,a));
+          // A positive OpenCourant /PLOAD pushes along the segment normal (verified with
+          // the borehole regression), so orient each segment normal into the rock.
+          const seg=dot(normal,sub(mesh.nodes[list[0].opposite],a))>0?tri:[tri[0],tri[2],tri[1]];
+          segments.push(seg);area+=Math.hypot(...normal)/2;
+        }
       }
-    }
-    const surf=++cardId,funct=++cardId;
-    S.push(`/SURF/SEG/${surf}`,'blast hole wall');
-    segments.forEach((seg,k)=>S.push(i10(k+1)+i10(seg[0]+1)+i10(seg[1]+1)+i10(seg[2]+1)+i10(seg[2]+1)));
-    pushFunction(S,funct,'blast hole pressure history',pulseFunction(s));
-    S.push(`/PLOAD/${++cardId}`,'blast hole pressure',
-      '#  surf_ID  functIDT sensor_ID    Ipinch      Idel   Itypfun            Ascale_x            Fscale_y',
-      i10(surf)+i10(funct)+i10(0)+i10(0)+i10(0)+i10(0)+f20(1)+f20(s.peakPressure));
-    source={mode:'pressure',segments:segments.length,wallArea:area,peakPressure:s.peakPressure,pulseDuration:s.pulseDuration,pulseShape:s.pulseShape};
+      const surf=++cardId,funct=++cardId;
+      S.push(`/SURF/SEG/${surf}`,title(`blast hole wall ${k+1}`));
+      segments.forEach((seg,j)=>S.push(i10(j+1)+i10(seg[0]+1)+i10(seg[1]+1)+i10(seg[2]+1)+i10(seg[2]+1)));
+      pushFunction(S,funct,`blast hole ${k+1} pressure history`,delayedPulse({...group,endTime:s.endTime}));
+      S.push(`/PLOAD/${++cardId}`,title(`blast hole ${k+1} pressure`),
+        '#  surf_ID  functIDT sensor_ID    Ipinch      Idel   Itypfun            Ascale_x            Fscale_y',
+        i10(surf)+i10(funct)+i10(0)+i10(0)+i10(0)+i10(0)+f20(1)+f20(group.peakPressure));
+      return {hole:k+1,surfaces:group.surfaces,segments:segments.length,wallArea:area,peakPressure:group.peakPressure,pulseDuration:group.pulseDuration,delay:group.delay};
+    });
+    source={mode:'pressure',segments:groups.reduce((n,g)=>n+g.segments,0),wallArea:groups.reduce((a,g)=>a+g.wallArea,0),
+      peakPressure:s.peakPressure,pulseDuration:s.pulseDuration,pulseShape:s.pulseShape,delay:s.delay,holes:groups};
   }else{
-    const chargeMaterial=materials.find(m=>m.role==='charge');
-    let point=s.detonationPoint;
-    if(!point.length){
-      // Default: centroid of the charge volumes.
-      let sum=[0,0,0],volume=0;
+    // One detonation point per charge volume, restricted to that charge's JWL material
+    // (mat_IDDET), so a delayed charge is not lit by the detonation of its neighbour.
+    const chargeMaterials=materials.filter(m=>m.role==='charge');
+    const centroid=volumeId=>{
+      let sum=[0,0,0],total=0;
       mesh.tets.forEach((tet,i)=>{
-        if(!active[i]||partOfVolume.get(String(mesh.tetVolumes[i])).role!=='charge')return;
+        if(!active[i]||String(mesh.tetVolumes[i])!==volumeId)return;
         const pts=tet.map(n=>mesh.nodes[n]),v=Math.abs(tetData(pts).volume);
         for(let d=0;d<3;d++)sum[d]+=v*(pts[0][d]+pts[1][d]+pts[2][d]+pts[3][d])/4;
-        volume+=v;
+        total+=v;
       });
-      point=sum.map(v=>v/volume);
-    }
-    S.push(`/DFS/DETPOINT/${++cardId}`,'#               XDET                YDET                ZDET                TDET mat_IDDET',
-      f20(point[0])+f20(point[1])+f20(point[2])+f20(s.detonationTime)+i10(chargeMaterial.id));
-    source={mode:'jwl',detonationPoint:point,detonationTime:s.detonationTime,explosive:s.explosive.name,cjPressure:chargeMaterial.pcj,
-      E0:chargeMaterial.E0};
+      return sum.map(v=>v/total);
+    };
+    const single=chargeMaterials.length===1;
+    const charges=chargeMaterials.map(m=>{
+      const own=s.charges[m.volume]||{};
+      // The global custom point applies to a single charge; several charges start at their centroids.
+      const point=own.detonationPoint||(single&&s.detonationPoint.length?s.detonationPoint:centroid(m.volume));
+      const time=own.detonationTime??s.detonationTime;
+      S.push(`/DFS/DETPOINT/${++cardId}`,'#               XDET                YDET                ZDET                TDET mat_IDDET',
+        f20(point[0])+f20(point[1])+f20(point[2])+f20(time)+i10(m.id));
+      return {volume:m.volume,explosive:m.explosive,detonationPoint:point,detonationTime:time,cjPressure:m.pcj,E0:m.E0,materialId:m.id};
+    });
+    const first=charges[0];
+    source={mode:'jwl',detonationPoint:first.detonationPoint,detonationTime:first.detonationTime,explosive:first.explosive,cjPressure:first.cjPressure,
+      E0:first.E0,charges};
   }
   // Initial stress from the MFEM equilibrium (rock elements only).
   if(prestress){
@@ -416,6 +531,8 @@ function buildDecks(solid,raw,{prestress=null}={}){
     '/ANIM/BRICK/TENS/STRESS','/ANIM/BRICK/TENS/STRAIN','/ANIM/ELEM/VONM','/ANIM/ELEM/EPSP','/ANIM/ELEM/P',
     ...Blast3dCards.damageAnimations(materials),
     '/DT/NODA/CST/0',`${s.timeStepScale} 0`,
+    // Distorted rock tetrahedra (step below the minimum, or inverted) are deleted and the run continues.
+    ...(deletion?['/NEGVOL/DEL','/DT/BRICK/DEL',`${s.timeStepScale} ${deletion.minTimeStep.toExponential(6)}`]:[]),
     '/TFILE/0',String(Math.max(animDt/20,s.endTime/2000)),
     '/PRINT/-500',parith,'/END');
   return {
@@ -423,6 +540,7 @@ function buildDecks(solid,raw,{prestress=null}={}){
     meta:{nodes:mesh.nodes.length,usedNodes:used.reduce((a,b)=>a+b,0),elements:elementCount,parts,materials:materials.map(({lines,...m})=>m),
       fixedDofs:fixed.reduce((a,b)=>a+b,0),absorbingNodes,loadedNodes,source,applyLoads,animDt,
       absorbingLayer:layer?{thickness:layer.thickness,alphaMax:layer.alphaMax,bands:layer.groups.length,waveSpeed:layer.waveSpeed}:null,
+      elementDeletion:deletion,
       volumeRoles:Object.fromEntries(volumes.map(v=>[v,roleOf(v)]))},
     force,fixed,used,rockTet,partOfVolume,materials
   };

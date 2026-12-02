@@ -60,6 +60,92 @@ test('deck maps materials, borehole pressure, restraints and the absorbing layer
   assert.throws(()=>buildDecks(solid(mesh,rock({blastConstitutive:{law:6}}),[]),{sourceMode:'pressure',wallSurfaces:f.hole,peakPressure:1e8,pulseDuration:1e-4}),/Mohr/);
 });
 
+test('distorted-element deletion writes rock criteria, keeps the wall layer and is off by default',async()=>{
+  const mesh=await boreholeMesh(),f=faces(mesh);
+  const base={sourceMode:'pressure',wallSurfaces:f.hole,peakPressure:2e8,pulseDuration:1e-4,endTime:3e-4,frames:4,initialState:'none'};
+  const off=buildDecks(solid(mesh,rock(),[]),base);
+  assert.doesNotMatch(off.engine,/\/DT\/BRICK|\/NEGVOL/);
+  assert.equal(off.meta.elementDeletion,null);
+  assert.equal((off.starter.match(/\/PROP\/SOLID\//g)||[]).length,1);
+  const on=buildDecks(solid(mesh,rock(),[]),{...base,deleteDistorted:true,minVolumeRatio:0.2,maxVolumeRatio:3,maxAspectRatio:40});
+  const d=on.meta.elementDeletion;
+  assert.ok(d.minTimeStep>0&&d.automaticMinTimeStep&&d.initialAspectRatio>1&&d.keptWallElements>0);
+  assert.match(on.engine,new RegExp(`/NEGVOL/DEL\\n/DT/BRICK/DEL\\n0.67 ${d.minTimeStep.toExponential(6).replace('+','\\+')}\\n`));
+  const props=[...on.starter.matchAll(/\/PROP\/SOLID\/(\d+)[\s\S]*?vdef_min.*\n([^\n]+)/g)].map(m=>[m[1],m[2].match(/.{20}/g).map(Number)]);
+  assert.deepEqual(props,[['1',[0,0.2,3,40,0]],['3',[1e-30,0,0,0,0]]]);
+  assert.ok(on.meta.parts.some(p=>p.keptAtWall));
+  assert.equal(on.meta.elements,mesh.tets.length);
+  assert.throws(()=>buildDecks(solid(mesh,rock(),[]),{...base,deleteDistorted:true,maxAspectRatio:1.05}),/初始最大长宽比/);
+  assert.throws(()=>normalizeSettings({...base,deleteDistorted:true,minVolumeRatio:0}),/体积比/);
+  assert.throws(()=>normalizeSettings({...base,deleteDistorted:true,deleteMinTimeStep:1}),/最小时间步/);
+});
+
+test('OpenCourant deletes crushed rock tetrahedra beside the borehole and continues',{skip:skipNative},async()=>{
+  const mesh=await boreholeMesh(),f=faces(mesh);
+  const summary=await blast3d.runBlast3d({solid:solid(mesh,rock({blastConstitutive:JH2}),[{type:'fixed',surface:f.bottom[0],axes:[false,false,true]}]),
+    settings:{sourceMode:'pressure',wallSurfaces:f.hole,peakPressure:2e9,pulseDuration:1e-4,endTime:2e-4,frames:5,initialState:'none',threads:4,
+      // Gmsh meshes differ slightly between runs; 0.995 is reached well beyond the kept wall layer.
+      deleteDistorted:true,minVolumeRatio:0.995}});
+  const d=summary.meta.elementDeletion;
+  assert.equal(summary.completed,true,summary.termination?.message);
+  assert.ok(d.deletedElements>0&&d.deletedElements<mesh.tets.length-d.keptWallElements,JSON.stringify(d));
+  assert.ok(d.reasons.minVolume>0,JSON.stringify(d.reasons));
+  assert.ok(summary.fields.includes('eroded'));
+  const last=summary.frames.at(-1).stats;
+  assert.ok(last.eroded[1]>0&&last.eroded[1]<=1+1e-6);
+});
+
+test('several borehole wall groups get their own pressure, delayed pulse and /PLOAD',async()=>{
+  const mesh=await boreholeMesh(),f=faces(mesh);
+  // Split the hole faces into two groups to exercise the multi-hole deck on one mesh.
+  const [first,...rest]=f.hole;
+  assert.ok(rest.length>0);
+  const decks=buildDecks(solid(mesh,rock(),[]),{sourceMode:'pressure',wallSurfaces:[first],peakPressure:2e8,pulseDuration:1e-4,endTime:3e-4,frames:4,initialState:'none',
+    extraWallGroups:[{surfaces:rest,peakPressure:1e8,pulseDuration:5e-5,delay:1e-4}]});
+  assert.equal((decks.starter.match(/\/PLOAD\//g)||[]).length,2);
+  const holes=decks.meta.source.holes;
+  assert.deepEqual(holes.map(h=>[h.peakPressure,h.delay]),[[2e8,0],[1e8,1e-4]]);
+  // The second pressure history is zero until the delay.
+  const funct=decks.starter.split('/FUNCT/').find(block=>block.startsWith('')&&/blast hole 2 pressure history/.test(block));
+  const rows=funct.split('\n').filter(line=>/^\s*[-+0-9.e]+\s+[-+0-9.e]+\s*$/.test(line)).map(line=>line.match(/.{20}/g).map(Number));
+  for(const [t,y] of rows)if(t<1e-4)assert.equal(y,0);
+  // A quarter of the 50 μs half-sine after the 100 μs delay: sin(π/4).
+  assert.ok(rows.some(([t,y])=>Math.abs(t-1.125e-4)<1e-9&&Math.abs(y-Math.SQRT1_2)<1e-6));
+  assert.throws(()=>normalizeSettings({sourceMode:'pressure',wallSurfaces:[first],peakPressure:1e8,pulseDuration:1e-4,extraWallGroups:[{surfaces:[first]}]}),/同时属于/);
+  assert.throws(()=>normalizeSettings({sourceMode:'pressure',wallSurfaces:[first],peakPressure:1e8,pulseDuration:1e-4,endTime:1e-4,extraWallGroups:[{surfaces:rest,delay:2e-4}]}),/延时/);
+});
+
+test('two JWL charges get their own material, detonation point and delay; the delayed one waits',{skip:skipNative},async()=>{
+  const mesh=await solid3d.meshSolid({meshSize:0.08,shapes:[
+    {type:'box',featureId:'b',dx:1.4,dy:0.8,dz:0.8,x:-0.7,y:-0.4,z:0,operation:'add'},
+    {type:'cylinder',featureId:'c1',radius:0.04,height:0.4,x:-0.3,y:0,z:0.4,operation:'add'},
+    {type:'cylinder',featureId:'c2',radius:0.04,height:0.4,x:0.3,y:0,z:0.4,operation:'add'}]});
+  const charges=[...mesh.volumes].sort((a,b)=>a.elements-b.elements).slice(0,2).map(v=>String(v.id));
+  const library=JSON.parse(fs.readFileSync(path.join(__dirname,'..','explosives','library.json'),'utf8'));
+  const centre=id=>{let s=[0,0,0],n=0;mesh.tets.forEach((t,i)=>{if(String(mesh.tetVolumes[i])!==id)return;for(const k of t){for(let d=0;d<3;d++)s[d]+=mesh.nodes[k][d];n++;}});return s.map(v=>v/n);};
+  const [late]=charges.filter(id=>centre(id)[0]>0),[early]=charges.filter(id=>centre(id)[0]<0);
+  const settings={sourceMode:'jwl',explosive:library.explosives[0],volumeRoles:{[early]:'charge',[late]:'charge'},endTime:8e-5,frames:5,initialState:'none',threads:4,
+    charges:{[late]:{detonationTime:4e-5,explosive:library.explosives[1]}}};
+  const decks=buildDecks(solid(mesh,rock({blastConstitutive:JH2}),[]),settings);
+  const points=[...decks.starter.matchAll(/\/DFS\/DETPOINT\/\d+\n.*\n([^\n]+)/g)].map(m=>m[1].match(/.{20}|.{10}$/g).map(Number));
+  assert.equal(points.length,2);
+  const times=Object.fromEntries(decks.meta.source.charges.map(c=>[c.volume,c.detonationTime]));
+  assert.equal(times[early],0);assert.equal(times[late],4e-5);
+  assert.equal(decks.meta.source.charges.find(c=>c.volume===late).explosive,library.explosives[1].name);
+  assert.equal(new Set(points.map(p=>p.at(-1))).size,2,'each point lights its own JWL material');
+  const summary=await blast3d.runBlast3d({solid:solid(mesh,rock({blastConstitutive:JH2}),[]),settings});
+  assert.equal(summary.completed,true,summary.termination?.message);
+  const lateNodes=new Set();mesh.tets.forEach((t,i)=>{if(String(mesh.tetVolumes[i])===late)for(const k of t)lateNodes.add(k);});
+  const earlyNodes=new Set();mesh.tets.forEach((t,i)=>{if(String(mesh.tetVolumes[i])===early)for(const k of t)earlyNodes.add(k);});
+  const peak=(frame,set)=>Math.max(...[...set].map(k=>frame.pressure[k]));
+  // t = 20 μs: the early charge has detonated; the delayed one (60 cm away, ~130 μs
+  // for the rock wave) is still unloaded. t = 60 μs: the delayed charge has detonated.
+  const f1=await readFrame(summary,1),f3=await readFrame(summary,3);
+  assert.ok(peak(f1,earlyNodes)>1e9,`early charge at 20 μs: ${peak(f1,earlyNodes)} Pa`);
+  assert.ok(peak(f1,lateNodes)<1e7,`delayed charge at 20 μs: ${peak(f1,lateNodes)} Pa`);
+  assert.ok(peak(f3,lateNodes)>1e9,`delayed charge at 60 μs: ${peak(f3,lateNodes)} Pa`);
+});
+
 test('rock material cards validate parameters and convert Drucker–Prager input',()=>{
   const Cards=require('../blast3d-cards');
   assert.deepEqual(Cards.MODELS.map(m=>m.id),['elastic','jh2','rht','hjc','cdpm2','dp','dpcap','jc']);

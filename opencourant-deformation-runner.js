@@ -14,6 +14,8 @@ const Cards=require('./blast3d-cards');
 const {normalize,materialFor}=require('./deformation-settings');
 const {meshCpuThreads}=require('./cpu-threads');
 const {tetData}=require('./solid3d');
+const RunControl=require('./run-control');
+const Restart=require('./opencourant-restart');
 const {f20,i10,title}=Cards;
 
 const RUNS=path.join(__dirname,'calculation-data','deformation');
@@ -259,43 +261,52 @@ function frame3d(vtk,d,model,time,reader){
 async function runOpenCourantDeformation(model,raw,{signal,onProgress,timeoutMs=60*60*1000}={}){
   if(!B3.available().opencourant)throw Error('项目内缺少 OpenCourant 运行时，请恢复 third_party/opencourant/runtime-win-x64。');
   signal?.throwIfAborted();
-  const started=Date.now();
-  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:Date.now()-started,...extra});
+  const started=RunControl.now();
+  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started,...extra});
   progress('preparing',0,{completedIncrements:0});
   const d=buildDecks(model,raw),s=d.settings;
   await fs.mkdir(RUNS,{recursive:true});
   const dir=await fs.mkdtemp(path.join(RUNS,'opencourant-'));
   const runId=path.basename(dir);
   const logFile=await fs.open(path.join(dir,'solver.log'),'w'),log=logFile.createWriteStream();
-  const work=await B3.asciiWork('tensora-deform-'),runtime=path.join(work,'runtime');
+  // Continuing from a pause checkpoint reuses the paused run's work folder.
+  const resume=RunControl.current()?.restart||null;
+  const work=resume?resume.work:await B3.asciiWork('tensora-deform-'),runtime=path.join(work,'runtime');
   try{
     await fs.writeFile(path.join(dir,'request.json'),JSON.stringify({model,settings:s}));
-    await Promise.all([fs.writeFile(path.join(work,'deform_0000.rad'),d.starter),fs.writeFile(path.join(work,'deform_0001.rad'),d.engine)]);
+    if(!resume)await fs.writeFile(path.join(work,'deform_0000.rad'),d.starter);
+    await fs.unlink(runtime).catch(()=>{});
     await fs.symlink(B3.OPENCOURANT,runtime,'junction');
     // OpenMP start-up dominates on small meshes; scale the thread count with the element count.
     const threads=meshCpuThreads(s.threads,d.geometry.elements.length,4000);
     const env=B3.environment(runtime,threads),exec=name=>path.join(runtime,'exec',name);
     env.OMP_DYNAMIC='FALSE';
     const dylib=await B3.userLibraryArgs(work,d.list);
-    log.write('=== OpenCourant Starter ===\n');
-    const starterCode=await B3.execute(exec('starter_win64.exe'),['-i','deform_0000.rad','-np','1','-nt',String(threads),...dylib],{cwd:work,env,signal,timeoutMs:20*60*1000,log});
-    if(starterCode!==0||!(await fs.readdir(work)).some(name=>/^deform_0000_\d+\.rst$/i.test(name))){
-      const out=await fs.readFile(path.join(work,'deform_0000.out'),'latin1').catch(()=>'');
-      await fs.writeFile(path.join(dir,'deform_0000.out'),out);
-      const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
-      throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志 '+runId+'。'}`);
+    if(!resume){
+      log.write('=== OpenCourant Starter ===\n');
+      const starterCode=await B3.execute(exec('starter_win64.exe'),['-i','deform_0000.rad','-np','1','-nt',String(threads),...dylib],{cwd:work,env,signal,timeoutMs:20*60*1000,log});
+      if(starterCode!==0||!(await fs.readdir(work)).some(name=>/^deform_0000_\d+\.rst$/i.test(name))){
+        const out=await fs.readFile(path.join(work,'deform_0000.out'),'latin1').catch(()=>'');
+        await fs.writeFile(path.join(dir,'deform_0000.out'),out);
+        const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
+        throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志 '+runId+'。'}`);
+      }
     }
-    log.write('\n=== OpenCourant Engine ===\n');
+    log.write(resume?`\n=== OpenCourant Engine (continued from t = ${resume.time}) ===\n`:'\n=== OpenCourant Engine ===\n');
     let lastTime=0;
-    const {code:engineCode,termination:interruption}=await B3.execute(exec('engine_win64.exe'),['-i','deform_0001.rad','-nt',String(threads),...dylib],
-      {cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
+    const startFraction=resume?Math.min(1,resume.time/d.rampTime):0;
+    const {code:engineCode,termination:interruption}=await Restart.runEngine({work,root:'deform',deck:d.engine,resume,execute:B3.execute,
+      // /ADYREL restarts its damping estimate on continuation, so the continued path is
+      // not bit-identical; softening damage can then localise differently.
+      command:exec('engine_win64.exe'),args:['-nt',String(threads),...dylib],checkpoint:{endTime:d.rampTime,unit:'s',exact:false},
+      options:{cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
         const m=line.match(ENGINE_LINE);if(!m)return;
         const t=Number(m[2]);if(!(Number.isFinite(t)&&t>=lastTime))return;lastTime=t;
-        const fraction=Math.min(1,t/d.rampTime),elapsed=Date.now()-started;
+        const fraction=Math.min(1,t/d.rampTime),elapsed=RunControl.now()-started,done=fraction-startFraction;
         progress('solving',fraction,{completedIncrements:Math.floor(fraction*s.increments+1e-9),cycle:Number(m[1]),
-          estimatedRemainingMs:fraction>0.02?elapsed*(1-fraction)/fraction:null});
-      }});
-    const engineOut=await fs.readFile(path.join(work,'deform_0001.out'),'latin1').catch(()=>'');
+          estimatedRemainingMs:done>0.02?elapsed*(1-fraction)/done:null});
+      }}});
+    const engineOut=(await Restart.engineListing(work,'deform')).text;
     await fs.writeFile(path.join(dir,'deform_0001.out'),engineOut);
     const normal=/NORMAL TERMINATION/i.test(engineOut);
     const userError=engineOut.match(/RHT USER01:[^\n]*/)?.[0];
@@ -328,10 +339,11 @@ async function runOpenCourantDeformation(model,raw,{signal,onProgress,timeoutMs=
     const reached=frames.at(-1).time>=1-0.25/s.increments;
     // Quasi-static check: kinetic energy at the end of the ramp relative to internal energy.
     const warnings=[...d.warnings];
+    if(resume)warnings.push(`本结果从暂停检查点（载荷比例 ${(startFraction*s.loadFactor).toFixed(4)}）继续计算得到。动态松弛在继续时重新初始化，带软化损伤的结果（损伤分布、裂缝位置）可能与不间断计算不同。`);
     let energyRatio=null;
     try{
-      await B3.execute(exec('th_to_csv_win64.exe'),['deformT01'],{cwd:work,env,timeoutMs:120000,log:{write(){}}});
-      const th=thColumns(await fs.readFile(path.join(work,'deformT01.csv'),'latin1'));
+      const csv=await Restart.timeHistoryCsv(work,'deform',name=>B3.execute(exec('th_to_csv_win64.exe'),[name],{cwd:work,env,timeoutMs:120000,log:{write(){}}}));
+      const th=csv?thColumns(csv):null;
       const ke=th?.col('KINETIC ENERGY'),ie=th?.col('INTERNAL ENERGY');
       if(th&&ke>=0&&ie>=0&&th.rows.length){
         const last=th.rows.filter(r=>r[0]<=d.rampTime*1.0001).at(-1)||th.rows.at(-1);
@@ -349,7 +361,7 @@ async function runOpenCourantDeformation(model,raw,{signal,onProgress,timeoutMs=
       solver:'OpenCourant 20261011 · 显式准静态',cpuThreads:threads,model,settings:s,frames,
       materialSettings:Object.fromEntries([...d.cards].map(([no,card])=>[no,card])),
       damageEvolution:anyDamage,plasticity:true,warnings,
-      meta:{dimension:d.dimension,rampTime:d.rampTime,waveSpeed:d.waveSpeed,modelSize:d.modelSize,slabThickness:d.dimension===2?d.thickness:null,
+      meta:{dimension:d.dimension,rampTime:d.rampTime,waveSpeed:d.waveSpeed,continuedFrom:resume?resume.time:null,modelSize:d.modelSize,slabThickness:d.dimension===2?d.thickness:null,
         energyRatio,loadedNodes:d.loadedNodes,materials:d.list.map(({lines,...m})=>({materialNo:m.materialNo,law:m.law,damage:m.damage,userLibrary:m.userLibrary}))}};
     await fs.writeFile(path.join(dir,'result.json'),JSON.stringify(result));
     await Promise.all(['deform_0000.rad','deform_0001.rad','deform_0000.out'].map(name=>fs.copyFile(path.join(work,name),path.join(dir,name)).catch(()=>{})));
@@ -358,7 +370,7 @@ async function runOpenCourantDeformation(model,raw,{signal,onProgress,timeoutMs=
   }finally{
     log.end();await logFile.close().catch(()=>{});
     await fs.unlink(runtime).catch(()=>{});
-    if(!process.env.TENSORA_KEEP_DEFORM_WORK)await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+    if(!process.env.TENSORA_KEEP_DEFORM_WORK&&!RunControl.keepWork(work))await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
   }
 }
 

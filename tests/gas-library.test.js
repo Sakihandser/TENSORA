@@ -6,7 +6,7 @@ test("air polynomial EOS parameters map to the stored ideal gas without overwrit
   assert.equal(p.airDensity,1.25);assert.equal(p.airGamma,1.4);assert.equal(p.airPressure,.4*250000);
   const current=Settings.normalize({sourceMode:1,productEOS:1,productDensity:1620,productEnergy:7e9/1620,jwlA:373.77e9,jwlB:3.7471e9,chargeRadius:.005,radius:.008});
   const applied=Gas.apply(current,record);
-  for(const key of Object.keys(current).filter(k=>!Gas.fields.includes(k)))assert.equal(applied[key],current[key],key);
+  for(const key of Object.keys(current).filter(k=>!Gas.fields.includes(k)))assert.deepEqual(applied[key],current[key],key);
 });
 test("gas records persist independently and failed validation or a stale save preserves the existing file",async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),"fem-gas-test-"));t.after(()=>fs.rm(directory,{recursive:true,force:true}));

@@ -6,23 +6,31 @@
 import * as THREE from '../vendor/three/three.module.js';
 
 export const DYNAMICS_FIELD_LABELS={phx:'X 位移相位',phy:'Y 位移相位',phz:'Z 位移相位'};
+for(const [key,label] of Object.entries(window.DynamicsUI.FIELD_LABELS)){
+  if(key.startsWith('phs'))DYNAMICS_FIELD_LABELS[key]=label;
+}
 const STORAGE_KEY='fem.dynamics3d.settings.v1';
 const PART_COLORS=[0x4f9fc9,0xe07a3f,0x6aa84f,0xa678c9,0xd4a017,0x3aa6a0,0xc95b7a,0x7b8794];
 const FORM={analysis:'solid3dDynAnalysis',elementOrder:'solid3dDynOrder',threads:'solid3dDynThreads',modes:'solid3dDynModes',
   freqMin:'solid3dDynFreqMin',freqMax:'solid3dDynFreqMax',freqPoints:'solid3dDynFreqPoints',dampingRatio:'solid3dDynDamping',harmonicModes:'solid3dDynHarmonicModes',
   transientMethod:'solid3dDynTransientMethod',transientModes:'solid3dDynTransientModes',endTime:'solid3dDynEndTime',timeStep:'solid3dDynTimeStep',frames:'solid3dDynFrames',rayleighAlpha:'solid3dDynAlpha',rayleighBeta:'solid3dDynBeta',
-  explicitEndTime:'solid3dDynExplicitEnd',explicitFrames:'solid3dDynExplicitFrames',timeStepScale:'solid3dDynDtScale',minTimeStep:'solid3dDynMinDt',friction:'solid3dDynFriction'};
-const CHECKS={contact:'solid3dDynContact',selfContact:'solid3dDynSelfContact',explicitLoads:'solid3dDynExplicitLoads'};
+  explicitEndTime:'solid3dDynExplicitEnd',explicitFrames:'solid3dDynExplicitFrames',timeStepScale:'solid3dDynDtScale',minTimeStep:'solid3dDynMinDt',friction:'solid3dDynFriction',
+  explicitTimeStep:'solid3dDynStepCap',minVolumeRatio:'solid3dDynMinVolumeRatio',initialTimeStep:'solid3dDynInitDt',minStepAction:'solid3dDynMinStepAction',
+  maxVolumeRatio:'solid3dDynMaxVolumeRatio',maxAspectRatio:'solid3dDynMaxAspect'};
+const CHECKS={contact:'solid3dDynContact',selfContact:'solid3dDynSelfContact',explicitLoads:'solid3dDynExplicitLoads',deleteDistorted:'solid3dDynDeleteDistorted'};
 const LOAD={shape:'solid3dDynLoadShape',factor:'solid3dDynLoadFactor',frequency:'solid3dDynLoadFrequency',duration:'solid3dDynLoadDuration',rise:'solid3dDynLoadRise'};
 const GRAVITY=['solid3dDynGx','solid3dDynGy','solid3dDynGz'];
-const TEXT=new Set(['analysis','elementOrder','shape','transientMethod']);
+const TEXT=new Set(['analysis','elementOrder','shape','transientMethod','minStepAction']);
 
 export function createDynamicsPanel(ctx){
   const $=id=>document.getElementById(id);
   const UI=window.DynamicsUI,DS=window.DynamicsSettings;
   let velocities={},cards={},walls=[],run=null,frame=null,request=null,playback=null,playbackToken=0,phase=0,loadTicket=0,partsCache=null;
-  const cache=new Map();
-  let animatedVector=null;
+  const cache=new ResultFrameCache();
+  const cycle= DynamicsCycle.createControls('solid3dDyn',stopPlayback,()=>ctx.animateMode(true));
+  function syncPhase(){
+    cycle.sync(run,frame?.index,$('solid3dDisplay').value,frame?.fields);
+  }
 
   // ------------------------------------------------------------ model parts
   function parts(){
@@ -39,6 +47,22 @@ export function createDynamicsPanel(ctx){
     const mesh=ctx.getMesh(),ids=new Set();
     for(const volume of mesh?.volumes||[]){const id=ctx.volumeMaterial(String(volume.id));if(id)ids.add(String(id));}
     return [...ids].map(id=>ctx.material(id)).filter(Boolean);
+  }
+  // Smallest TET4 edge and initial OpenCourant aspect ratio of the current mesh (cached per mesh).
+  let qualityCache=null;
+  function meshQuality(){
+    const mesh=ctx.getMesh();
+    if(!mesh?.tets?.length)return null;
+    if(qualityCache?.mesh!==mesh){
+      const minEdge=UI.stableStep({dimension:3,nodes:mesh.nodes,elements:mesh.tets,materials:[]}).minEdge;
+      qualityCache={mesh,minEdge,aspect:window.ElementDeletion?.maxTetAspectRatio(mesh.nodes,mesh.tets)||0};
+    }
+    return qualityCache;
+  }
+  function stableStep(quality=meshQuality()){
+    if(!quality)return null;
+    const scale=Number($('solid3dDynDtScale').value);
+    return UI.stableStep({dimension:3,minEdge:quality.minEdge,materials:materials(),scale:scale>0&&scale<=0.9?scale:0.67});
   }
   function linkedCard(material){
     const list=typeof blastMaterialLibrary!=='undefined'?blastMaterialLibrary:(window.PROJECT_MATERIAL_LIBRARY?.blastMaterials||[]);
@@ -76,6 +100,14 @@ export function createDynamicsPanel(ctx){
   }
   function restore(data){
     if(!data||typeof data!=='object')return;
+    // Models saved before these controls existed use the solver defaults.
+    $('solid3dDynStepCap').value=DS.DEFAULTS.explicitTimeStep;
+    $('solid3dDynMinVolumeRatio').value=DS.DEFAULTS.minVolumeRatio;
+    $('solid3dDynDeleteDistorted').checked=DS.DEFAULTS.deleteDistorted;
+    $('solid3dDynInitDt').value=DS.DEFAULTS.initialTimeStep;
+    $('solid3dDynMinStepAction').value=DS.DEFAULTS.minStepAction;
+    $('solid3dDynMaxVolumeRatio').value=DS.DEFAULTS.maxVolumeRatio;
+    $('solid3dDynMaxAspect').value=DS.DEFAULTS.maxAspectRatio;
     for(const [id,value] of Object.entries(data.form||{})){
       if(!FORM_IDS.includes(id))continue;
       if($(id).type==='checkbox')$(id).checked=Boolean(value);else if(typeof value==='string')$(id).value=value;
@@ -90,6 +122,13 @@ export function createDynamicsPanel(ctx){
   // ------------------------------------------------------------ view
   function syncForm(){
     const analysis=$('solid3dDynAnalysis').value;
+    for(const id of ['solid3dDynMinVolumeRatio','solid3dDynMaxVolumeRatio','solid3dDynMaxAspect'])$(id).disabled=!$('solid3dDynDeleteDistorted').checked;
+    $('solid3dDynMinStepAction').disabled=!(Number($('solid3dDynMinDt').value)>0);
+    if(analysis==='explicit'){
+      const quality=meshQuality();
+      $('solid3dDynStepReference').textContent=UI.stableStepText(stableStep(quality));
+      $('solid3dDynAspectReference').textContent=quality?`网格初始最大长宽比 ${UI.fmt(quality.aspect,3)}；长宽比上限宜取其 2 倍以上。`:'';
+    }
     for(const el of document.querySelectorAll('#solid3dPage [data-dyn3]'))el.hidden=!el.dataset.dyn3.split(' ').includes(analysis);
     const shape=$('solid3dDynLoadShape').value;
     for(const el of document.querySelectorAll('#solid3dPage [data-dyn3-load]'))el.hidden=!el.dataset.dyn3Load.split(' ').includes(shape);
@@ -229,11 +268,12 @@ export function createDynamicsPanel(ctx){
       const response=await window.fetchSpecialtyRun(controller,'./api/dynamics-runs',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},
         body:JSON.stringify({solid,settings})});
       const result=await UI.readStream(response,message=>{progress.value=UI.progressValue(message,settings.analysis);text.textContent=UI.progressText(message,settings);});
+      if(controller.signal.aborted)return;
       await setRun(result);
       ctx.status(result.termination?.message||`${UI.ANALYSIS_NAMES[result.analysis]}完成 · ${result.frames.length} 个结果帧 · 用时 ${(result.elapsedMs/1000).toFixed(1)} s`);
       ctx.setPage('dynamics-results');
     }catch(error){
-      if(controller.signal.aborted||error.message==='计算已取消。')ctx.status('三维动力学计算已取消。');else throw error;
+      if(controller.signal.aborted||error.message==='计算已取消。')ctx.status('已停止计算，尚无完整结果帧。');else throw error;
     }finally{request=null;button.disabled=false;$('solid3dCancelDynamics').disabled=true;progress.hidden=true;}
   }
 
@@ -248,17 +288,17 @@ export function createDynamicsPanel(ctx){
     return peak>0?Number((0.1*size/peak).toPrecision(2)):1;
   }
   async function setRun(summary){
-    stopPlayback();cache.clear();run=summary;frame=null;
+    $('solid3dDynFixedColor').checked=['explicit','transient'].includes(summary.analysis);
+    cycle.angle=null;stopPlayback();loadTicket++;cache.clear();run=summary;frame=null;
     $('solid3dDynScale').value=String(autoScale(summary));
-    const slider=$('solid3dDynFrame');slider.max=String(summary.frames.length-1);
-    let start=summary.frames.length-1;
-    if(summary.analysis==='modal')start=Math.max(0,(summary.modes||[]).findIndex(m=>!m.rigid));
-    if(summary.analysis==='harmonic')start=summary.frames.reduce((best,f,i)=>(f.stats.umag?.[1]||0)>(summary.frames[best].stats.umag?.[1]||0)?i:best,0);
+    const slider=$('solid3dDynFrame');slider.max=String(Math.max(0,summary.frames.length-1));
+    const start=UI.initialFrame(summary);
     slider.value=String(start);
     const curve=$('solid3dDynCurveSelect');curve.replaceChildren();
     for(const c of UI.curves(summary))curve.add(new Option(c.label,c.key));
     updateResultControls();
-    await showFrame(start);
+    if(start>=0)await showFrame(start);
+    else{$('solid3dDynSummary').textContent=summary.termination?.message||'';ctx.draw();}
   }
   async function loadFrame(summary,index){
     const data=await UI.loadFrame(summary,index,cache);
@@ -294,14 +334,18 @@ export function createDynamicsPanel(ctx){
     const table=$('solid3dDynModeTable');table.replaceChildren();
     $('solid3dDynModesWrap').hidden=!run?.modes?.length;
     if(!run?.modes?.length)return;
+    const caption=document.createElement('caption');caption.textContent=run.analysis==='modal'?'模态与有效质量':'求解使用的模态基底';table.append(caption);
     const head=document.createElement('tr');
-    for(const text of ['阶次','频率 (Hz)','X 向累计','Y 向累计','Z 向累计']){const th=document.createElement('th');th.textContent=text;head.append(th);}
+    const axes=['X','Y','Z'];
+    for(const text of ['阶次','频率 (Hz)','周期 (s)',...axes.map(a=>a+' 向质量占比'),...axes.map(a=>a+' 向累计')]){const th=document.createElement('th');th.textContent=text;head.append(th);}
     const thead=document.createElement('thead');thead.append(head);
     const body=document.createElement('tbody');
-    UI.modeRows(run).forEach((m,i)=>{
-      const tr=document.createElement('tr');tr.dataset.index=String(i);if(m.rigid)tr.className='rigid';
-      for(const text of [String(m.mode),m.rigid?'刚体模态':UI.fmt(m.frequency,6),...m.cumulative.map(v=>`${v.toFixed(1)}%`)]){const td=document.createElement('td');td.textContent=text;tr.append(td);}
-      if(run.analysis==='modal')tr.addEventListener('click',()=>{stopPlayback();showFrame(i).catch(e=>ctx.status(e.message));});
+    UI.modeRows(run).forEach(m=>{
+      const index=run.analysis==='modal'?run.frames.findIndex(f=>f.mode===m.mode):-1;
+      const tr=document.createElement('tr');tr.dataset.index=String(index);if(m.rigid)tr.className='rigid';
+      for(const text of [String(m.mode),m.rigid?'刚体模态':UI.fmt(m.frequency,6),m.period?UI.fmt(m.period,4):'—',
+        ...m.ratio.map(v=>Number.isFinite(v)?v.toFixed(2)+'%':'—'),...m.cumulative.map(v=>Number.isFinite(v)?v.toFixed(1)+'%':'—')]){const td=document.createElement('td');td.textContent=text;tr.append(td);}
+      if(index>=0)tr.addEventListener('click',()=>{stopPlayback();showFrame(index).catch(e=>ctx.status(e.message));});
       body.append(tr);
     });
     table.className='dyn-mode-table';table.append(thead,body);
@@ -309,11 +353,16 @@ export function createDynamicsPanel(ctx){
   function updateFrameButtons(){
     const slider=$('solid3dDynFrame'),many=Boolean(run)&&run.frames.length>1;
     slider.disabled=!many;
+    $('solid3dDynFixedColor').parentElement.hidden=!run||run.analysis==='modal';
+    $('solid3dDynRangeTitle').textContent=run?.analysis==='harmonic'?'扫频统一色标':'全过程统一色标';
     $('solid3dDynPrevious').disabled=!many||slider.value==='0';
     $('solid3dDynNext').disabled=!many||slider.value===slider.max;
-    $('solid3dPlayDynamics').disabled=!run||(!many&&run.analysis!=='modal');
-    $('solid3dPlayDynamics').textContent=playback!==null?'暂停':run?.analysis==='modal'||run?.analysis==='harmonic'?'振型动画':'播放 / 暂停';
-    $('solid3dDynFrameTitle').textContent=run?.analysis==='modal'?'模态阶数':run?.analysis==='harmonic'?'激励频率':'时间帧';
+    const [title,back,next,playLabel]=DynamicsCycle.navigation(run?.analysis);
+    $('solid3dDynPrevious').textContent=back;$('solid3dDynNext').textContent=next;
+    $('solid3dPlayDynamics').disabled=!run?.frames.length||(!many&&!['modal','harmonic'].includes(run.analysis));
+    syncPhase();
+    $('solid3dPlayDynamics').textContent=playback!==null?'暂停':playLabel;
+    $('solid3dDynFrameTitle').textContent=title;
   }
   function updateResultControls(){
     const available=Boolean(run);
@@ -326,33 +375,43 @@ export function createDynamicsPanel(ctx){
     playbackToken++;
     if(playback!==null){
       if(playback.kind==='raf')cancelAnimationFrame(playback.id);
-      else clearTimeout(playback.id);
+      else{clearTimeout(playback.id);loadTicket++;}
     }
-    playback=null;phase=0;animatedVector=null;updateFrameButtons();
+    playback=null;phase=0;updateFrameButtons();
   }
   function play(){
     if(!run)return;
-    if(playback!==null){stopPlayback();ctx.draw();return;}
+    if(playback!==null){stopPlayback();ctx.animateMode();return;}
     const token=++playbackToken;
     if(run.analysis==='modal'||run.analysis==='harmonic'){
       let last=performance.now();
+      phase=run.analysis==='harmonic'?(cycle.angle||0)%(2*Math.PI):0;
+      if(run.analysis==='harmonic')cycle.angle=phase;
       const tick=now=>{
         if(token!==playbackToken)return;
         if($('solid3dDynCurve')?.closest('[hidden]')){stopPlayback();return;}
         const dt=Math.min(0.1,Math.max(0,(now-last)/1000));last=now;
-        phase+=dt*2*Math.PI/1.6;ctx.draw();
+        phase+=dt*2*Math.PI/1.6*Number($('solid3dDynSpeed').value);
+        if(phase>=2*Math.PI&&!$('solid3dDynLoop').checked){
+          if(run.analysis==='harmonic')cycle.angle=2*Math.PI;
+          stopPlayback();ctx.animateMode();return;
+        }
+        phase%=2*Math.PI;
+        if(run.analysis==='harmonic')cycle.angle=phase;
+        ctx.animateMode();
         playback={kind:'raf',id:requestAnimationFrame(tick)};
       };
       playback={kind:'raf',id:requestAnimationFrame(tick)};updateFrameButtons();return;
     }
     const slider=$('solid3dDynFrame');
-    if(slider.value===slider.max)slider.value='0';
+    let next=slider.value===slider.max?0:Number(slider.value);
     const step=async()=>{
       if(token!==playbackToken)return;
-      try{await showFrame(Number(slider.value));}catch(error){if(token===playbackToken){ctx.status(error.message);stopPlayback();}return;}
+      try{await showFrame(next);}catch(error){if(token===playbackToken){ctx.status(error.message);stopPlayback();}return;}
       if(token!==playbackToken||playback===null)return;
-      if(slider.value===slider.max){stopPlayback();return;}
-      slider.stepUp();playback={kind:'timer',id:setTimeout(step,150)};
+      if(next===Number(slider.max)&&!$('solid3dDynLoop').checked){stopPlayback();return;}
+      const index=next;next=(next+1)%(Number(slider.max)+1);
+      playback={kind:'timer',id:setTimeout(step,UI.frameDelay(run,index,next,150,Number($('solid3dDynSpeed').value)))};
     };
     playback={kind:'timer',id:setTimeout(step,0)};updateFrameButtons();
   }
@@ -362,18 +421,12 @@ export function createDynamicsPanel(ctx){
     if(!Number.isFinite(scale)||scale<0)return 0;
     return playback!==null&&run?.analysis==='modal'?scale*Math.sin(phase):scale;
   }
-  function displayVector(){
-    if(!frame||playback===null||run?.analysis!=='harmonic')return frame?.displacementVector;
-    const amplitude=frame.displacementVector;
-    if(animatedVector?.length!==amplitude.length)animatedVector=new Float32Array(amplitude.length);
-    const phases=[frame.fields.phx,frame.fields.phy,frame.fields.phz];
-    for(let axis=0;axis<3;axis++){
-      for(let node=0;node<run.nodeCount;node++){
-        const i=node*3+axis;
-        animatedVector[i]=UI.harmonicDisplacement(amplitude[i],phases[axis]?.[node]??0,phase);
-      }
-    }
-    return animatedVector;
+  function harmonicAngle(){
+    return run?.analysis==='harmonic'?cycle.angle:null;
+  }
+  function nodeDisplacement(id,axis){
+    const amplitude=frame.displacementVector[id*3+axis],angle=harmonicAngle();
+    return angle==null?amplitude:UI.harmonicDisplacement(amplitude,frame.fields[['phx','phy','phz'][axis]]?.[id]||0,angle);
   }
   async function exportRun(){
     const summary=run;
@@ -399,6 +452,11 @@ export function createDynamicsPanel(ctx){
     const r=DS.rayleighFromRatio(Number($('solid3dDynZeta').value),Number($('solid3dDynZetaF1').value),Number($('solid3dDynZetaF2').value));
     $('solid3dDynAlpha').value=String(Number(r.alpha.toPrecision(6)));$('solid3dDynBeta').value=String(Number(r.beta.toPrecision(6)));persist();
   }));
+  $('solid3dDynUseStableStep').addEventListener('click',guard(()=>{
+    const estimate=stableStep();
+    if(!(estimate?.step>0))throw Error(UI.stableStepText(null));
+    $('solid3dDynInitDt').value=String(Number(estimate.step.toPrecision(3)));syncForm();persist();
+  }));
   $('solid3dDynAddWall').addEventListener('click',guard(()=>addWall(false)));
   $('solid3dDynFaceWall').addEventListener('click',guard(()=>addWall(true)));
   $('solid3dRunDynamics').addEventListener('click',guard(event=>runDynamics(event.target)));
@@ -408,6 +466,7 @@ export function createDynamicsPanel(ctx){
     stopPlayback();const slider=$('solid3dDynFrame');slider.stepUp(step);return showFrame(Number(slider.value));
   }));
   $('solid3dPlayDynamics').addEventListener('click',play);
+  $('solid3dDynFixedColor').addEventListener('change',()=>ctx.draw());
   $('solid3dDynScale').addEventListener('change',()=>ctx.draw());
   $('solid3dDynAutoScale').addEventListener('click',()=>{$('solid3dDynScale').value=String(autoScale());ctx.draw();});
   $('solid3dDynCurveSelect').addEventListener('change',drawCurve);
@@ -416,7 +475,7 @@ export function createDynamicsPanel(ctx){
   syncForm();
 
   return {
-    show,volumeTint,decorate,snapshot,restore,stopPlayback,displayScale,displayVector,drawCurve,readSettings,
+    show,volumeTint,decorate,snapshot,restore,stopPlayback,syncPhase,displayScale,harmonicAngle,nodeDisplacement,drawCurve,readSettings,
     partCount:()=>parts()?.list.length||0,
     frame:()=>frame,hasRun:()=>Boolean(run),run:()=>run,fields:()=>run?.fields||[],
     currentIndex:()=>Number($('solid3dDynFrame').value),

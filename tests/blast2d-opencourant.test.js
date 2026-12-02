@@ -59,6 +59,32 @@ test('settings saved by the removed legacy core load as plane strain with suppor
   assert.doesNotThrow(()=>B2.normalizeSettings(s));
 });
 
+test('distorted-element deletion settings are off by default and validated when enabled',()=>{
+  const Settings=require('../blast-settings');
+  const s=Settings.normalize(base);
+  assert.equal(s.deleteDistorted,0);assert.equal(s.minVolumeRatio,.1);assert.equal(s.maxVolumeRatio,0);assert.equal(s.deleteMinTimeStep,0);
+  assert.throws(()=>Settings.normalize({...base,deleteDistorted:2}),/删除开关/);
+  assert.throws(()=>Settings.normalize({...base,deleteDistorted:1,minVolumeRatio:1}),/体积比/);
+  assert.throws(()=>Settings.normalize({...base,deleteDistorted:1,maxVolumeRatio:.5}),/最大体积比/);
+  assert.throws(()=>Settings.normalize({...base,deleteDistorted:1,deleteMinTimeStep:1}),/最小时间步/);
+  // Disabled criteria are not checked, so stored drafts never block a run.
+  assert.doesNotThrow(()=>Settings.normalize({...base,deleteDistorted:0,minVolumeRatio:1}));
+});
+
+test('extra boreholes are validated: overlap, delay range and undelayable ideal-gas products',()=>{
+  const Settings=require('../blast-settings');
+  const s=Settings.normalize({...base,extraCharges:[{x:.5,y:0,chargeRadius:.05,delay:1e-4}]});
+  assert.equal(s.extraCharges.length,1);assert.equal(s.extraCharges[0].radius,.05);assert.equal(s.extraCharges[0].pressure,base.pressure);
+  assert.equal(Settings.charges(s).length,2);
+  assert.throws(()=>Settings.normalize({...base,extraCharges:[{x:.05,y:0,chargeRadius:.05}]}),/重叠/);
+  assert.throws(()=>Settings.normalize({...base,extraCharges:[{x:.5,y:0,chargeRadius:.05,delay:1}]}),/起爆延时/);
+  assert.throws(()=>Settings.normalize({...base,extraCharges:[{x:.5,y:0,chargeRadius:.06,radius:.05}]}),/装药半径/);
+  const gas={...base,sourceMode:1,productEOS:0,productDensity:1000,productEnergy:4e6,productGamma:1.3};
+  assert.throws(()=>Settings.normalize({...gas,extraCharges:[{x:.5,y:0,chargeRadius:.05,delay:1e-4}]}),/同时起爆/);
+  assert.throws(()=>Settings.normalize({...gas,delay:1e-5}),/同时起爆/);
+  assert.equal(Settings.normalize({...gas,extraCharges:[{x:.5,y:0,chargeRadius:.05}]}).extraCharges.length,1);
+});
+
 test('the charge fraction integrates the circle area on a cut cell',()=>{
   const s={x:0,y:0,chargeRadius:1};
   assert.equal(B2.chargeFraction([[-.1,-.1],[.1,-.1],[.1,.1],[-.1,.1]],s),1);
@@ -131,5 +157,74 @@ test('a JWL charge with an air gap detonates in ALE and drives the JH2 wall outw
     assert.ok(last.gasWallRadius>.0051,`wall radius ${last.gasWallRadius}`);
     assert.ok(Math.max(...history.frames.map(f=>f.pressure))>100e6);
     assert.ok(last.gasWallWork>0&&last.kineticEnergy>0);
+  }finally{await removeRun(history.id);}
+});
+
+test('two boreholes load their own walls, the second one after its delay',{skip:!(solverReady&&B2.available().gmsh)},async()=>{
+  const {blastHoles}=require('./helpers/blast-holes');
+  const model=await blastHoles({holes:[{x:-.3,y:0,r:.05},{x:.3,y:0,r:.05}],size:.04,holeSize:.012});
+  const mesh=B2.buildMesh(model,base),s=B2.normalizeSettings({...base,x:-.3,y:0,radius:.05,chargeRadius:.05,boundary:2,
+    extraCharges:[{x:.3,y:0,radius:.05,chargeRadius:.05,delay:2e-4,pressure:20e6}]});
+  const bnd=B2.classifyBoundary(mesh,model,s);
+  assert.equal(bnd.holes.length,2);assert.ok(bnd.holes.every(edges=>edges.length>=6));
+  const history=await runOpenCourantBlast(model,{...s,pressure:20e6,pulse:1e-4,duration:3e-4,frames:7},{lazy:true});
+  try{
+    assert.equal(history.completed,true,history.termination?.message);
+    assert.equal(history.holes.length,2);
+    const {times,pressures}=history.holePressureHistory;
+    // Hole 2 is silent until its delay and peaks at its own half-sine maximum.
+    times.forEach((t,k)=>{if(t<2e-4-1e-9)assert.equal(pressures[k][1],0);});
+    assert.ok(Math.abs(Math.max(...pressures.map(p=>p[1]))-20e6)<1e3);
+    const radial=(frame,c)=>{let sum=0,n=0;model.nodes.forEach((node,i)=>{const dx=node.x-c.x,dy=node.y-c.y,r=Math.hypot(dx,dy);
+      if(Math.abs(r-.05)<1e-6){sum+=(frame.u[2*i]*dx+frame.u[2*i+1]*dy)/r;n++;}});return sum/n;};
+    const early=await readBlastFrame(history.id,1);   // t = 50 μs: hole 1 loaded, hole 2 not yet reached
+    const r1=radial(early,{x:-.3,y:0}),r2=radial(early,{x:.3,y:0});
+    assert.ok(r1>0&&Math.abs(r2)<.02*r1,`hole 1 ${r1} m, hole 2 ${r2} m at 50 μs`);
+    const late=await readBlastFrame(history.id,history.frames.length-1);
+    assert.ok(radial(late,{x:.3,y:0})>0,'hole 2 wall moves outward after its delay');
+  }finally{await removeRun(history.id);}
+});
+
+test('two ALE boreholes with different explosives detonate together, each in its own cavity',{skip:!(solverReady&&B2.available().gmsh)},async()=>{
+  const {blastHoles}=require('./helpers/blast-holes');
+  const model=await blastHoles({width:.3,height:.16,holes:[{x:-.07,y:0,r:.005},{x:.07,y:0,r:.005}],size:.012,holeSize:.001,blastConstitutive:jh2});
+  for(const m of [...model.materials,...model.elements]){m.elasticModulus=51.166e9;m.poissonRatio=.168;m.density=2660;}
+  const tnt={productEOS:1,productDensity:1620,productEnergy:4.320987654320988e6,productGamma:1.35,detonationVelocity:6930,jwlA:373.77e9,jwlB:3.7471e9,jwlR1:4.15,jwlR2:.9,jwlOmega:.35};
+  const petn={productEOS:1,productDensity:1320,productEnergy:5.590909090909091e6,productGamma:1.282,detonationVelocity:6690,jwlA:586e9,jwlB:21.6e9,jwlR1:5.81,jwlR2:1.77,jwlOmega:.282};
+  const settings={...base,x:-.07,y:0,radius:.005,chargeRadius:.004,rockModel:3,boundary:2,duration:8e-6,frames:5,sourceMode:1,...tnt,
+    airDensity:1.25,airPressure:1e5,airGamma:1.4,extraCharges:[{x:.07,y:0,radius:.005,chargeRadius:.004,explosive:petn,explosiveName:'PETN'}]};
+  const history=await runOpenCourantBlast(model,settings,{lazy:true});
+  try{
+    assert.equal(history.holes.length,2);
+    assert.equal(history.holes[1].explosive,'PETN');
+    assert.ok(history.source.aleMaterials.some(m=>m.hole===2));
+    // Both cavities detonate; the rock wave between the holes needs ~30 μs, so each
+    // cavity pressure comes from its own charge.
+    const {pressures}=history.holePressureHistory;
+    for(const h of [0,1])assert.ok(Math.max(...pressures.map(p=>p[h]))>100e6,`hole ${h+1} pressure ${Math.max(...pressures.map(p=>p[h]))} Pa`);
+  }finally{await removeRun(history.id);}
+});
+
+test('distorted rock cells are deleted next to a JWL charge while the ALE gas cells are kept',{skip:!(solverReady&&B2.available().gmsh)},async()=>{
+  const model=blastRing({sectors:48,rings:12,blastConstitutive:jh2});
+  for(const n of model.nodes){n.x*=.05;n.y*=.05;}for(const e of model.elements)e.area*=.0025;
+  for(const m of [...model.materials,...model.elements]){m.elasticModulus=51.166e9;m.poissonRatio=.168;m.density=2660;}
+  // A strict 0.97 area ratio deletes the crushed ring next to the borehole.
+  const settings={...base,radius:.005,chargeRadius:.004,rockModel:3,boundary:2,duration:1e-5,frames:5,sourceMode:1,productEOS:1,productDensity:1620,
+    productEnergy:4.320987654320988e6,productGamma:1.35,detonationVelocity:6930,jwlA:373.77e9,jwlB:3.7471e9,jwlR1:4.15,jwlR2:.9,jwlOmega:.35,
+    airDensity:1.25,airPressure:1e5,airGamma:1.4,deleteDistorted:1,minVolumeRatio:.97};
+  const history=await runOpenCourantBlast(model,settings,{lazy:true});
+  try{
+    const deletion=history.elementDeletion;
+    assert.ok(deletion,'deletion metadata');
+    assert.ok(deletion.deletedCells>0&&deletion.deletedCells<history.quadElements,JSON.stringify(deletion));
+    assert.ok(deletion.reasons.minVolume+deletion.reasons.timeStep+deletion.reasons.negativeVolume>0,JSON.stringify(deletion.reasons));
+    assert.ok(deletion.automaticMinTimeStep&&deletion.minTimeStep>0);
+    // The gas keeps working on the wall: ALE cells were not removed.
+    const last=history.frames.at(-1);
+    assert.ok(last.gasWallRadius>.0051&&last.gasWallWork>0,`wall radius ${last.gasWallRadius}`);
+    const frame=await readBlastFrame(history.id,history.frames.length-1);
+    const removed=frame.elements.filter(e=>e[9]>0);
+    assert.ok(removed.length>0&&removed.every(e=>e[6]>=e[9]-1e-12),'deleted area counts as damage');
   }finally{await removeRun(history.id);}
 });

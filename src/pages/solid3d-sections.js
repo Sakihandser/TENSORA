@@ -9,7 +9,7 @@ export function unitSectionNormal(normal) {
   return length > 0 && Number.isFinite(length) ? normal.map(value=>value/length) : null;
 }
 
-export function cutTetrahedra(mesh, point, normal, tolerance, hiddenVolumes) {
+export function cutTetrahedra(mesh, point, normal, tolerance, hiddenVolumes, deletion) {
   const distances = Float64Array.from(mesh.nodes, node=>
     normal[0]*(node[0]-point[0])+normal[1]*(node[1]-point[1])+normal[2]*(node[2]-point[2]));
   for (let i=0; i<distances.length; i++) if (Math.abs(distances[i])<=tolerance) distances[i]=0;
@@ -19,6 +19,7 @@ export function cutTetrahedra(mesh, point, normal, tolerance, hiddenVolumes) {
   const positions=[], endpoints=[], fractions=[], elements=[];
   const coincidentFaces=new Map();
   for (let element=0; element<mesh.tets.length; element++) {
+    if(deletion?.isDeleted(element))continue;
     const ids=mesh.tets[element];
     const a=distances[ids[0]], b=distances[ids[1]], c=distances[ids[2]], d=distances[ids[3]];
     if ((a>0&&b>0&&c>0&&d>0)||(a<0&&b<0&&c<0&&d<0)) continue;

@@ -1,4 +1,5 @@
 'use strict';
+const RunControl=require('./run-control');
 
 const fs=require('node:fs/promises');
 const {existsSync,readdirSync}=require('node:fs');
@@ -108,8 +109,8 @@ function prepareMazars(model,raw){
 async function runMazars(model,raw,{signal,onProgress,timeoutMs=30*60*1000}={}){
   signal?.throwIfAborted();
   if(!existsSync(nativePython))throw Error('项目内缺少 Code_Aster 运行时，请恢复 third_party/code-aster/runtime-win-x64 目录。');
-  const started=Date.now();
-  const progress=(phase,fraction)=>onProgress?.({phase,fraction,elapsedMs:Date.now()-started});
+  const started=RunControl.now();
+  const progress=(phase,fraction)=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started});
   progress('preparing',0);
   const {meshText,settings,materialSettings,maxForce,outputFrequency}=prepareMazars(model,raw);
   const cpuThreads=meshCpuThreads(settings.threads,model.elements.length,4000);
@@ -143,21 +144,21 @@ async function runMazars(model,raw,{signal,onProgress,timeoutMs=30*60*1000}={}){
         killer.on('error',()=>child.kill());
       };
       const abort=()=>stop('cancelled','计算已取消。');
-      const timer=setTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
+      const timer=RunControl.setRunTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
       let lastSaved=0;
       const poll=onProgress&&setInterval(()=>{
         const files=existsSync(nativeFrames)?readdirSync(nativeFrames):[];
         const increment=Number(files.filter(name=>frameFile.test(name)).sort().at(-1)?.match(frameFile)?.[1])||0;
         if(increment>lastSaved){
           lastSaved=increment;
-          onProgress({phase:'solving',fraction:increment/settings.increments,completedIncrements:increment,elapsedMs:Date.now()-started});
+          onProgress({phase:'solving',fraction:increment/settings.increments,completedIncrements:increment,elapsedMs:RunControl.now()-started});
         }
       },200);
       signal?.addEventListener('abort',abort,{once:true});
       let failure;
       child.once('error',error=>{failure=error;});
       child.once('close',code=>{
-        clearTimeout(timer);clearInterval(poll);signal?.removeEventListener('abort',abort);
+        timer.clear();clearInterval(poll);signal?.removeEventListener('abort',abort);
         if(failure)reject(failure);else resolve(code);
       });
     });

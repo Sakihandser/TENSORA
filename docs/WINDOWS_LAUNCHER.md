@@ -59,7 +59,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-launcher\build
 | `--no-open` / `FEM_OPEN_BROWSER=0` | `start.bat`、`server.js` | 仅启动本地 HTTP 服务，不自动打开系统浏览器。 |
 | `--headless` / `--stop-headless` | `TENSORA.exe` | 启动或停止独立后台 HTTP 服务（可与 `--port`、`--strict-port`、`--instance` 组合使用）。 |
 
-**直接调用**。从安装目录以随包 Node.js 执行 `automation-api.js` 可读取当前实例的实际地址与完整接口目录（覆盖静力学、损伤变形、结构动力学、流固耦合、二维/三维爆破、材料/炸药/气体/流体库、健康检查 `/api/health`、运行状态 `/api/server-info` 与任务取消 `/api/specialty-runs/{runId}/cancel`）：
+**直接调用**。从安装目录以随包 Node.js 执行 `automation-api.js` 可读取当前实例的实际地址与完整接口目录（覆盖静力学、损伤变形、结构动力学、流固耦合、二维/三维爆破、材料/炸药/气体/流体库、健康检查 `/api/health`、运行状态 `/api/server-info` 与计算任务控制 `/api/specialty-runs`，见下文“长时间计算的控制”）：
 
 - `node automation-api.js`：发现默认后台实例（`Headless/port.txt`），输出完整 JSON；
 - `node automation-api.js --instance worker1` / `--desktop` / `--port 5200` / `--all`：按命名实例、桌面模式、指定端口或扫描本安装目录全部在线实例；
@@ -77,6 +77,43 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-launcher\build
 
 引擎启动期间会话接口可能返回 HTTP 503 和 `headless_not_ready`，客户端可按 `Retry-After` 重试。普通桌面模式或缺少浏览器运行时返回 `headless_engine_unavailable`。停止服务会终止其无头引擎与求解器，重新启动后需重新发现地址。
 
+### 长时间计算的控制（暂停 / 继续 / 后台运行）
+
+损伤变形 `/api/deformation-runs`、二维爆破 `/api/blast-runs`、三维爆破 `/api/blast3d-runs`、流固耦合 `/api/fsi-runs` 与结构动力学 `/api/dynamics-runs` 的每次计算都会登记为一个“计算任务”，无论调用方采用哪种方式，都可以列出、暂停、继续和取消。发现接口的 `features` 与 `runControl` 字段给出这些能力的机器可读说明。
+
+| 调用方式 | 请求 | 说明 |
+| --- | --- | --- |
+| 等待 | 普通 `POST` | 计算结束才返回 JSON；响应头 `X-Specialty-Run-Id` 为任务号，计算期间可在 `GET /api/specialty-runs` 中找到它。断开连接即取消计算。 |
+| 流式 | `Accept: application/x-ndjson` | 逐行返回 `progress`、`run-state`，最后一行为 `result` 或 `error`。断开连接即取消计算。 |
+| 后台 | 请求头 `X-Tensora-Detach: 1` 或 `?detach=1` | 立即返回 HTTP 202 与 `runId`、`statusUrl`、`eventsUrl`、`resultUrl`、`pauseUrl`、`resumeUrl`、`cancelUrl`；计算不依赖这条连接，脚本可以退出后再回来取结果。结束后的后台任务保留 2 小时（最多 16 个）。 |
+
+| 操作 | 接口 |
+| --- | --- |
+| 列出任务 | `GET /api/specialty-runs`：`runs` 为进行中的任务（状态、模块、名称、开始时间、不含暂停的计算用时 `elapsedMs`、最近进度 `progress`、检查点），`finished` 为已结束的后台任务 |
+| 全部暂停 / 全部继续 | `POST /api/specialty-runs/pause`、`POST /api/specialty-runs/resume`（例如带电脑离开前一次暂停所有计算） |
+| 单个任务 | `GET /api/specialty-runs/{runId}`；`POST …/pause`、`…/resume`、`…/cancel` |
+| 重新连接进度 | `GET /api/specialty-runs/{runId}/events`：先返回当前状态和最近进度，然后实时推送，直到 `result` / `error` 行 |
+| 取结果 | `GET /api/specialty-runs/{runId}/result`：计算中返回 202；结束后返回 200 与 `state`（`finished` / `failed` / `cancelled`）、`result` 或 `error` |
+| 暂停检查点 | `GET /api/checkpoints`、`DELETE /api/checkpoints/{key}` |
+
+暂停会冻结该任务的全部求解器进程，暂停期间不计入超时和计算用时。能写重启文件的求解器（OpenCourant）会先写检查点，暂停结果中 `written: true`、`durable: true` 表示关闭软件后仍可继续；`note` 说明没有写出检查点的原因。请求头 `X-Tensora-Resume` 控制是否使用已保存的检查点：`ask`（存在时返回 409 和检查点信息）、`continue`（存在则继续，否则从头计算）、`fresh`（丢弃后从头计算）；不带此头时忽略检查点。`X-Tensora-Run-Label` 为任务和检查点指定名称（URI 编码）。显式取消会同时丢弃该任务的检查点。
+
+命令行同样可以控制（可与 `--instance`、`--desktop`、`--port`、`--url` 组合）：
+
+```powershell
+node automation-api.js --runs
+```
+
+```powershell
+node automation-api.js --pause all
+```
+
+```powershell
+node automation-api.js --resume all
+```
+
+`--pause <任务号>`、`--resume <任务号>`、`--cancel <任务号>`、`--checkpoints` 用法相同；`--result <任务号>` 输出结果 JSON，退出码 0 表示完成、2 表示仍在计算、1 表示失败或已取消。
+
 ## 导出文件
 
 在启动器窗口中导出当前模型、计算结果、PNG 云图或爆破结果时，会先显示系统“另存为”对话框。选择保存文件夹和文件名后直接写入文件，无需使用浏览器下载列表；取消对话框会结束本次导出。此功能使用 Chrome/Edge 的文件系统访问接口，结果 ZIP 和爆破报告按块写入，写入失败时不会提交不完整内容。
@@ -88,3 +125,14 @@ Extract the complete Windows x64 ZIP and double-click **TENSORA.exe** inside it.
 The launcher starts the local service in the background and opens a dedicated browser application window. It remembers the port and profile for each installation directory. Double-clicking the launcher again activates the existing window. Save your model and results before closing the last window, which ends the local session and its calculations.
 
 Logs, port preference and browser profiles are stored under `%LOCALAPPDATA%\FemDesktop\<installation ID>\`. Use `start.bat` for console diagnostics or run `TENSORA.exe --diagnose <report path>` for a read-only runtime report. For a source build, run `windows-launcher/build.ps1`.
+
+### Controlling long calculations over the HTTP port
+
+Every deformation, 2D / 3D blast, FSI and dynamics request is registered as a run, whether the caller waits for the JSON response, streams progress (`Accept: application/x-ndjson`) or detaches (`X-Tensora-Detach: 1` or `?detach=1`, answered at once with HTTP 202, `runId` and links; the run then continues without the connection, and finished detached runs are kept for 2 hours, at most 16).
+
+- `GET /api/specialty-runs` lists open runs (state, module, label, start time, pause-free `elapsedMs`, latest `progress`, checkpoint) and finished detached runs.
+- `POST /api/specialty-runs/pause` and `/resume` pause or continue every open run, for example before carrying the computer away.
+- `GET /api/specialty-runs/{runId}`, `POST …/pause`, `…/resume`, `…/cancel` act on one run; `GET …/events` re-attaches to its NDJSON progress; `GET …/result` answers 202 while running and 200 with `state` (`finished`, `failed`, `cancelled`) and `result` or `error` afterwards.
+- `X-Tensora-Resume: ask | continue | fresh` decides whether a stored pause checkpoint is used (`continue` starts fresh when there is none); `X-Tensora-Run-Label` names the run. `GET /api/checkpoints` and `DELETE /api/checkpoints/{key}` manage stored checkpoints.
+
+The CLI offers the same: `node automation-api.js --runs`, `--pause <runId|all>`, `--resume <runId|all>`, `--cancel <runId>`, `--result <runId>` (exit code 0 finished, 2 still running, 1 failed or cancelled) and `--checkpoints`. The discovery response lists these operations together with `features` and a `runControl` description.

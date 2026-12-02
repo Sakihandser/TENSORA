@@ -11,13 +11,16 @@
 // (/DAMP) and initial stress (/INIBRI) are all computed by OpenCourant.
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const os=require('node:os');
 const {existsSync}=require('node:fs');
 const Settings=require('./blast-settings');
 const RockMaterials=require('./blast-materials');
 const Blast3dCards=require('./blast3d-cards');
 const {f20}=require('./blast3d-deck');
 const B3=require('./blast3d-runner');
+const RockDeletion=require('./element-deletion');
+const {meshCpuThreads}=require('./cpu-threads');
+const RunControl=require('./run-control');
+const Restart=require('./opencourant-restart');
 
 const MFEM=path.join(__dirname,'third_party','mfem','runtime-win-x64','mfem_prestress.exe');
 const GMSH=path.join(__dirname,'third_party','gmsh','gmsh-4.15.0-Windows64','gmsh.exe');
@@ -96,37 +99,48 @@ function classifyBoundary(mesh,model,s){
     const cross=(X[e.b]-X[e.a])*(Y[e.third]-Y[e.a])-(Y[e.b]-Y[e.a])*(X[e.third]-X[e.a]);
     const r=find(e.a);loopArea.set(r,(loopArea.get(r)||0)+(cross>0?1:-1)*(X[e.a]*Y[e.b]-Y[e.a]*X[e.b]));
   }
-  // The blast centre must lie in a hole, not inside a solid triangle.
+  // Every blast centre must lie in a hole, not inside a solid triangle.
+  const charges=Settings.charges(s);
   for(const t of tris){
     const [p,q,r]=t.v,det=(X[q]-X[p])*(Y[r]-Y[p])-(X[r]-X[p])*(Y[q]-Y[p]);
-    const s1=((X[q]-X[p])*(s.y-Y[p])-(Y[q]-Y[p])*(s.x-X[p]))/det,s2=((s.x-X[p])*(Y[r]-Y[p])-(s.y-Y[p])*(X[r]-X[p]))/det;
-    if(s1>=-1e-10&&s2>=-1e-10&&s1+s2<=1+1e-10)throw Error('爆源中心必须位于网格中显式建出的圆形炮孔内。');
+    charges.forEach((c,k)=>{
+      const s1=((X[q]-X[p])*(c.y-Y[p])-(Y[q]-Y[p])*(c.x-X[p]))/det,s2=((c.x-X[p])*(Y[r]-Y[p])-(c.y-Y[p])*(X[r]-X[p]))/det;
+      if(s1>=-1e-10&&s2>=-1e-10&&s1+s2<=1+1e-10)throw Error(charges.length>1?`炮孔 ${k+1} 的爆源中心必须位于网格中显式建出的圆形炮孔内。`:'爆源中心必须位于网格中显式建出的圆形炮孔内。');
+    });
   }
-  const tol=Math.max(s.radius*.03,1e-10),overrides=new Map();
+  const overrides=new Map();
   for(const edge of model.blastBoundaryEdges||[]){
     const a=mesh.index.get(edge.node1),b=mesh.index.get(edge.node2);
     if(a===undefined||b===undefined||![0,1,2,3].includes(edge.mode))throw Error('边界覆盖设置无效。');
     const e=edges.get(key(a,b));if(!e||e.count!==1)throw Error('边界覆盖必须引用真实的外边界网格边。');
     if(overrides.has(key(a,b)))throw Error('边界覆盖重复。');overrides.set(key(a,b),edge.mode);
   }
-  const wall=[],outer=[],other=[];
+  // Each borehole owns the hole-loop edges on its circle (3% radius tolerance).
+  const wall=[],outer=[],other=[],holes=charges.map(()=>[]);
   for(const e of boundary){
     const area=loopArea.get(find(e.a));
-    const onCircle=n=>Math.abs(Math.hypot(X[n]-s.x,Y[n]-s.y)-s.radius)<=tol;
-    if(area<0&&onCircle(e.a)&&onCircle(e.b)){
+    const hole=area<0?charges.findIndex(c=>{const tol=Math.max(c.radius*.03,1e-10),on=n=>Math.abs(Math.hypot(X[n]-c.x,Y[n]-c.y)-c.radius)<=tol;return on(e.a)&&on(e.b);}):-1;
+    if(hole>=0){
+      const c=charges[hole];
       // Inward (solid) side must face away from the centre.
       const mx=(X[e.a]+X[e.b])/2,my=(Y[e.a]+Y[e.b])/2,toSolid=[X[e.third]-mx,Y[e.third]-my];
-      if(toSolid[0]*(mx-s.x)+toSolid[1]*(my-s.y)<=0)throw Error('识别到的加载边界不是炮孔壁。');
-      wall.push(e);
+      if(toSolid[0]*(mx-c.x)+toSolid[1]*(my-c.y)<=0)throw Error('识别到的加载边界不是炮孔壁。');
+      wall.push(e);holes[hole].push(e);
     }else (area>0?outer:other).push(e);
   }
-  if(wall.length<6)throw Error('没有与爆源中心/半径匹配、且至少含 6 条网格边的闭合圆形炮孔。');
-  const degree=new Map();for(const e of wall)for(const n of [e.a,e.b])degree.set(n,(degree.get(n)||0)+1);
-  for(const d of degree.values())if(d!==2)throw Error('炮孔壁必须是完整闭合的边界环。');
+  holes.forEach((edges,k)=>{
+    const which=charges.length>1?`炮孔 ${k+1}：`:'';
+    if(edges.length<6)throw Error(`${which}没有与爆源中心/半径匹配、且至少含 6 条网格边的闭合圆形炮孔。`);
+    const degree=new Map();for(const e of edges)for(const n of [e.a,e.b])degree.set(n,(degree.get(n)||0)+1);
+    for(const d of degree.values())if(d!==2)throw Error(`${which}炮孔壁必须是完整闭合的边界环。`);
+    const loops=new Set(edges.map(e=>find(e.a)));
+    if(loops.size!==1)throw Error(`${which}匹配到多个内孔，请检查炮孔中心与半径。`);
+  });
+  const owner=new Map();holes.forEach((edges,k)=>{const loop=find(edges[0].a);if(owner.has(loop))throw Error(`炮孔 ${owner.get(loop)+1} 与炮孔 ${k+1} 指向同一个内孔。`);owner.set(loop,k);});
   const modeOf=new Map();
   for(const e of outer)modeOf.set(e,overrides.get(key(e.a,e.b))??s.boundary);
   for(const e of other)modeOf.set(e,overrides.get(key(e.a,e.b))??0);
-  return {wall,outer,other,modeOf};
+  return {wall,outer,other,modeOf,holes,charges};
 }
 
 // Ordered wall loop on the quad mesh (vertex, midpoint, vertex, ...), CCW about the centre.
@@ -193,7 +207,7 @@ function volumetricStrain(m,p){
 }
 
 // ----------------------------------------------------------- cavity (ALE)
-async function meshCavity(work,mesh,loop,s,options){
+async function meshCavity(work,mesh,loop,s,options,name='cavity'){
   const {PX,PY}=mesh,n=loop.length,lines=['General.Terminal = 1;','Mesh.MshFileVersion = 2.2;','Mesh.RecombineAll = 1;','Mesh.Algorithm = 8;',
     'Mesh.RecombinationAlgorithm = 1;','Mesh.Smoothing = 10;','Mesh.CharacteristicLengthExtendFromBoundary = 1;','Mesh.CharacteristicLengthFromPoints = 1;'];
   for(let i=0;i<n;i++){
@@ -203,10 +217,10 @@ async function meshCavity(work,mesh,loop,s,options){
   }
   for(let i=0;i<n;i++)lines.push(`Line(${i+1}) = {${i+1}, ${(i+1)%n+1}};`);
   lines.push(`Transfinite Curve{1:${n}} = 2;`,`Curve Loop(1) = {1:${n}};`,'Plane Surface(1) = {1};','Recombine Surface{1};');
-  await fs.writeFile(path.join(work,'cavity.geo'),lines.join('\n')+'\n');
-  const log={write(){}},code=await B3.execute(GMSH,['cavity.geo','-2','-format','msh2','-o','cavity.msh','-nt','1'],{cwd:work,env:process.env,signal:options.signal,timeoutMs:5*60*1000,log});
+  await fs.writeFile(path.join(work,name+'.geo'),lines.join('\n')+'\n');
+  const log={write(){}},code=await B3.execute(GMSH,[name+'.geo','-2','-format','msh2','-o',name+'.msh','-nt','1'],{cwd:work,env:process.env,signal:options.signal,timeoutMs:5*60*1000,log});
   if(code!==0)throw Error(`Gmsh 炮孔网格划分失败（退出码 ${code}）。`);
-  const text=await fs.readFile(path.join(work,'cavity.msh'),'latin1'),rows=text.split(/\r?\n/);
+  const text=await fs.readFile(path.join(work,name+'.msh'),'latin1'),rows=text.split(/\r?\n/);
   const ni=rows.indexOf('$Nodes'),ei=rows.indexOf('$Elements');
   if(ni<0||ei<0)throw Error('Gmsh 未输出 MSH2 节点和单元。');
   const nodeCount=Number(rows[ni+1]),gmshNode=new Map(),size=Math.max(s.radius,1e-12);
@@ -256,7 +270,10 @@ function chargeFraction(points,s){
 async function buildDecks(model,rawSettings,work,options={}){
   const s=normalizeSettings(rawSettings),warnings=[];
   const mesh=buildMesh(model,s),bnd=classifyBoundary(mesh,model,s);
-  const loop=wallLoop(mesh,bnd.wall,s);
+  const charges=bnd.charges;
+  // One closed wall loop per borehole (borehole 1 first).
+  const loops=bnd.holes.map((edges,k)=>wallLoop(mesh,edges,charges[k]));
+  const loop=loops[0];
   const {N,PX,PY,quads,quadParent,quadArea,tris,edges}=mesh;
   // Materials.
   const materials=new Map();let nextId=0;
@@ -288,9 +305,13 @@ async function buildDecks(model,rawSettings,work,options={}){
   const airPreload=new Float64Array(PX.length*2);
   if(s.sourceMode===1)for(const e of bnd.wall){const {n,L}=inward(e);for(const [node,w] of [[e.a,L/4],[e.mid,L/2],[e.b,L/4]]){airPreload[2*node]+=w*s.airPressure*n[0];airPreload[2*node+1]+=w*s.airPressure*n[1];}}
 
-  // Cavity: ALE products + air.
+  // Cavities: ALE products + air, one Gmsh quad mesh per borehole.
   let cavity=null;
-  if(s.sourceMode===1)cavity=await meshCavity(work,mesh,loop,s,options);
+  if(s.sourceMode===1){
+    const meshes=[];
+    for(let k=0;k<loops.length;k++)meshes.push(await meshCavity(work,mesh,loops[k],charges[k],options,`cavity${k+1}`));
+    cavity={cells:meshes.flatMap(m=>m.cells),hole:meshes.flatMap((m,k)=>m.cells.map(()=>k)),triangles:meshes.reduce((n,m)=>n+m.triangles,0),perHole:meshes};
+  }
   // ALE cavity nodes are appended after the rock nodes; they carry no restraint or load.
   const totalNodes=nodeCount();
   const fixedAll=new Uint8Array(totalNodes*2);fixedAll.set(fixed);
@@ -315,23 +336,38 @@ async function buildDecks(model,rawSettings,work,options={}){
   for(let i=0;i<M;i++)S.push(i10(i+1)+f20(PX[i])+f20(PY[i])+f20(0));
   for(let i=0;i<M;i++)S.push(i10(top(i)+1)+f20(PX[i])+f20(PY[i])+f20(H));
   for(const m of materials.values())for(const line of m.lines)S.push(line);
-  const prop=(id,name,ale)=>S.push(`/PROP/SOLID/${id}`,name,
+  // Distorted-element deletion acts on the rock only: its property carries the area-ratio
+  // criteria, while a tiny per-property deltaT_min keeps /DT/BRICK/DEL from removing ALE gas
+  // cells. The rock cells on the borehole wall carry the wall pressure or confine the ALE
+  // gas through shared nodes; deleting them leaves those nodes unsupported and collapses the
+  // gas cells, so they keep their own property without deletion criteria.
+  const deletion=s.deleteDistorted===1?{minVolumeRatio:s.minVolumeRatio,maxVolumeRatio:s.maxVolumeRatio,maxAspectRatio:0}:null;
+  const kept=[1e-30,0,0,0,0];
+  const prop=(id,name,ale,values)=>S.push(`/PROP/SOLID/${id}`,name,
     '#   Isolid    Ismstr      Iale     Icpre  Itetra10     Inpts   Itetra4    Iframe                  Dn',
     i10(ale?0:24)+i10(0)+i10(ale?1:0)+i10(0)+i10(0)+i10(0)+i10(0)+i10(0)+f20(0),
     '#                 qa                  qb                   h              Lambda                  Mu',f20(0)+f20(0)+f20(0)+f20(0)+f20(0),
-    '#         deltaT_min            vdef_min            vdef_max             ASP_max             COL_min',f20(0)+f20(0)+f20(0)+f20(0)+f20(0),
+    '#         deltaT_min            vdef_min            vdef_max             ASP_max             COL_min',
+    values.map(f20).join(''),
     '#     Ndir sphpartID  Icontrol',i10(0)+i10(0)+i10(0));
   // Rock: one-point HEPH brick (Isolid=24, physical stabilization) on each quad prism.
-  prop(1,'rock brick (plane-strain slab)',false);
+  prop(1,'rock brick (plane-strain slab)',false,RockDeletion.propValues(deletion));
+  const wallNodes=new Set();for(const e of bnd.wall)for(const n of [e.a,e.mid,e.b])wallNodes.add(n);
+  const wallCell=k=>deletion&&quads[k].some(n=>wallNodes.has(n));
+  if(deletion)prop(3,'rock brick at the borehole wall (not deleted)',false,kept);
   const brick=(id,q)=>i10(id)+q.map(n=>i10(n+1)).join('')+q.map(n=>i10(top(n)+1)).join('');
   const parts=[];
   const quadsByMaterial=new Map();
-  quads.forEach((q,k)=>{const no=tris[quadParent[k]].materialNo;(quadsByMaterial.get(no)||quadsByMaterial.set(no,[]).get(no)).push(k);});
-  for(const [no,list] of quadsByMaterial){
-    const m=materials.get(no),part=parts.length+1;parts.push({id:part,role:'rock',materialNo:no,materialId:m.id});
-    S.push(`/PART/${part}`,title(`rock material ${no}`),'#  prop_ID    mat_ID subset_ID',i10(1)+i10(m.id)+i10(0),`/BRICK/${part}`);
+  quads.forEach((q,k)=>{const no=tris[quadParent[k]].materialNo,wall=Boolean(wallCell(k)),key=`${no}:${wall}`;
+    (quadsByMaterial.get(key)||quadsByMaterial.set(key,{no,wall,list:[]}).get(key)).list.push(k);});
+  let keptCells=0;
+  for(const {no,wall,list} of quadsByMaterial.values()){
+    const m=materials.get(no),part=parts.length+1;parts.push({id:part,role:'rock',materialNo:no,materialId:m.id,...(wall?{keptAtWall:true}:{})});
+    S.push(`/PART/${part}`,title(`rock material ${no}${wall?' wall layer':''}`),'#  prop_ID    mat_ID subset_ID',i10(wall?3:1)+i10(m.id)+i10(0),`/BRICK/${part}`);
     for(const k of list)S.push(brick(k+1,quads[k]));
+    if(wall)keptCells+=list.length;
   }
+  if(deletion)deletion.keptWallCells=keptCells;
   let groupId=0,cardId=0;
   const group=(name,ids)=>{const g=++groupId;S.push(`/GRNOD/NODE/${g}`,title(name));for(let i=0;i<ids.length;i+=10)S.push(ids.slice(i,i+10).map(id=>i10(id+1)).join(''));return g;};
   const both=ids=>ids.flatMap(i=>[i,top(i)]);
@@ -368,74 +404,93 @@ async function buildDecks(model,rawSettings,work,options={}){
     }
   }
   // Blast source.
-  const source={mode:s.sourceMode===1?'gas':'pressure',wallEdges:bnd.wall.length,wallNodes:loop.length};
+  const source={mode:s.sourceMode===1?'gas':'pressure',wallEdges:bnd.wall.length,wallNodes:loop.length,holes:charges.length};
   const gasParts=[];let aleCells=[],aleMaterials=[];
+  const holeInfo=charges.map((c,k)=>({hole:k+1,x:c.x,y:c.y,radius:c.radius,chargeRadius:c.chargeRadius,delay:c.delay,wallEdges:bnd.holes[k].length}));
   if(s.sourceMode===0){
-    const surf=++cardId,funct=++cardId;
-    S.push(`/SURF/SEG/${surf}`,'blast hole wall');let k=0;
-    for(const e of bnd.wall){
-      const c=mesh.centroid[e.tri];
-      for(const [a,b] of [[e.a,e.mid],[e.mid,e.b]]){
-        // A positive /PLOAD acts along the segment normal (verified in the 3D blast
-        // regression); segment (p,q,q',p') has the normal (dy,-dx,0) of p->q, which
-        // must point into the rock (checked by the outward wall-motion regression).
-        const into=(PY[b]-PY[a])*(PX[c]-PX[a])-(PX[b]-PX[a])*(PY[c]-PY[a]);
-        const [p,q]=into>0?[a,b]:[b,a];S.push(i10(++k)+i10(p+1)+i10(q+1)+i10(top(q)+1)+i10(top(p)+1));
+    // One wall surface, delayed half-sine and /PLOAD per borehole.
+    charges.forEach((charge,h)=>{
+      const surf=++cardId,funct=++cardId;
+      S.push(`/SURF/SEG/${surf}`,title(`blast hole wall ${h+1}`));let k=0;
+      for(const e of bnd.holes[h]){
+        const c=mesh.centroid[e.tri];
+        for(const [a,b] of [[e.a,e.mid],[e.mid,e.b]]){
+          // A positive /PLOAD acts along the segment normal (verified in the 3D blast
+          // regression); segment (p,q,q',p') has the normal (dy,-dx,0) of p->q, which
+          // must point into the rock (checked by the outward wall-motion regression).
+          const into=(PY[b]-PY[a])*(PX[c]-PX[a])-(PX[b]-PX[a])*(PY[c]-PY[a]);
+          const [p,q]=into>0?[a,b]:[b,a];S.push(i10(++k)+i10(p+1)+i10(q+1)+i10(top(q)+1)+i10(top(p)+1));
+        }
       }
-    }
-    S.push(`/FUNCT/${funct}`,'half-sine wall pressure','#                  X                   Y');
-    const n=64;for(let i=0;i<=n;i++)S.push(f20(s.pulse*i/n)+f20(Math.sin(Math.PI*i/n)));
-    S.push(f20(s.pulse*1.000001)+f20(0),f20(Math.max(s.duration,s.pulse)*10)+f20(0));
-    S.push(`/PLOAD/${++cardId}`,'blast hole pressure','#  surf_ID  functIDT sensor_ID    Ipinch      Idel   Itypfun            Ascale_x            Fscale_y',
-      i10(surf)+i10(funct)+i10(0)+i10(0)+i10(0)+i10(0)+f20(1)+f20(s.pressure));
+      const t0=charge.delay||0,T=charge.pulse;
+      S.push(`/FUNCT/${funct}`,title(`half-sine wall pressure ${h+1}`),'#                  X                   Y');
+      if(t0>0)S.push(f20(0)+f20(0));
+      const n=64;for(let i=0;i<=n;i++)S.push(f20(t0+T*i/n)+f20(Math.sin(Math.PI*i/n)));
+      S.push(f20(t0+T*1.000001)+f20(0),f20(Math.max(s.duration,t0+T)*10)+f20(0));
+      S.push(`/PLOAD/${++cardId}`,title(`blast hole pressure ${h+1}`),'#  surf_ID  functIDT sensor_ID    Ipinch      Idel   Itypfun            Ascale_x            Fscale_y',
+        i10(surf)+i10(funct)+i10(0)+i10(0)+i10(0)+i10(0)+f20(1)+f20(charge.pressure));
+      Object.assign(holeInfo[h],{peakPressure:charge.pressure,pulse:T});
+    });
     Object.assign(source,{peakPressure:s.pressure,pulse:s.pulse});
   }else{
-    // Submaterials: air (ideal gas) and products (JWL or ideal gas).
-    const airId=++nextId,prodId=++nextId;
     const gamma=s.airGamma;
-    S.push(`/MAT/HYD_VISC/${airId}`,'borehole air','#              RHO_I',f20(s.airDensity),'#                 Nu                Pmin',f20(0)+f20(0));
-    S.push(`/EOS/POLYNOMIAL/${airId}`,'ideal gas p=(gamma-1)(1+mu)E','#                 C0                  C1                  C2                  C3',
-      f20(0)+f20(0)+f20(0)+f20(0),
-      '#                 C4                  C5                  E0                 Psh               RHO_0',f20(gamma-1)+f20(gamma-1)+f20(s.airPressure/(gamma-1))+f20(0)+f20(0));
-    let prodLabel;
-    if(s.productEOS===1){
-      const rho=s.productDensity,D=s.detonationVelocity,pcj=rho*D*D/((s.productGamma>1?s.productGamma:1+s.jwlOmega)+1);
-      // LAW51 needs the bulk modulus of the unreacted explosive ahead of the detonation
-      // front. Estimate rho0 c0^2 with the bulk sound speed c0 ~ D/3 (TNT: 2.3 km/s).
-      const unreactedBulk=rho*(D/3)**2;
-      S.push(`/MAT/JWL/${prodId}`,'explosive (JWL)','#              RHO_I',f20(rho),
-        '#                  A                   B                  R1                  R2               OMEGA',f20(s.jwlA)+f20(s.jwlB)+f20(s.jwlR1)+f20(s.jwlR2)+f20(s.jwlOmega),
-        '#                  D                P_CJ                  E0                Eadd   I_BFRAC      Qopt',f20(D)+f20(pcj)+f20(s.productEnergy*rho)+f20(0)+i10(0)+i10(0),
-        '#                 P0                 PSH          Bunreacted',f20(0)+f20(0)+f20(unreactedBulk),
-        '#             TSTART               TSTOP',f20(0)+f20(0));
-      prodLabel='JWL';Object.assign(source,{cjPressure:pcj,detonationVelocity:D,unreactedBulkModulus:unreactedBulk,unreactedBulkNote:'rho0 (D/3)^2'});
-    }else{
-      const g=s.productGamma;
-      S.push(`/MAT/HYD_VISC/${prodId}`,'reacted products (ideal gas)','#              RHO_I',f20(s.productDensity),'#                 Nu                Pmin',f20(0)+f20(0));
+    // Per borehole: air (ideal gas) and products (JWL or ideal gas) submaterials, so every
+    // charge may use its own explosive and is lit only by its own detonation point.
+    const products=charges.map((charge,h)=>{
+      const e=charge.explosive,airId=++nextId,prodId=++nextId;
+      S.push(`/MAT/HYD_VISC/${airId}`,title(`borehole ${h+1} air`),'#              RHO_I',f20(s.airDensity),'#                 Nu                Pmin',f20(0)+f20(0));
+      S.push(`/EOS/POLYNOMIAL/${airId}`,'ideal gas p=(gamma-1)(1+mu)E','#                 C0                  C1                  C2                  C3',
+        f20(0)+f20(0)+f20(0)+f20(0),
+        '#                 C4                  C5                  E0                 Psh               RHO_0',f20(gamma-1)+f20(gamma-1)+f20(s.airPressure/(gamma-1))+f20(0)+f20(0));
+      if(e.productEOS===1){
+        const rho=e.productDensity,D=e.detonationVelocity,pcj=rho*D*D/((e.productGamma>1?e.productGamma:1+e.jwlOmega)+1);
+        // LAW51 needs the bulk modulus of the unreacted explosive ahead of the detonation
+        // front. Estimate rho0 c0^2 with the bulk sound speed c0 ~ D/3 (TNT: 2.3 km/s).
+        const unreactedBulk=rho*(D/3)**2;
+        S.push(`/MAT/JWL/${prodId}`,title(`borehole ${h+1} explosive (JWL)`),'#              RHO_I',f20(rho),
+          '#                  A                   B                  R1                  R2               OMEGA',f20(e.jwlA)+f20(e.jwlB)+f20(e.jwlR1)+f20(e.jwlR2)+f20(e.jwlOmega),
+          '#                  D                P_CJ                  E0                Eadd   I_BFRAC      Qopt',f20(D)+f20(pcj)+f20(e.productEnergy*rho)+f20(0)+i10(0)+i10(0),
+          '#                 P0                 PSH          Bunreacted',f20(0)+f20(0)+f20(unreactedBulk),
+          '#             TSTART               TSTOP',f20(0)+f20(0));
+        Object.assign(holeInfo[h],{products:'JWL',cjPressure:pcj,detonationVelocity:D,unreactedBulkModulus:unreactedBulk,explosive:charge.explosiveName||''});
+        return {airId,prodId,jwl:true,label:'JWL',pcj,D,unreactedBulk};
+      }
+      const g=e.productGamma;
+      S.push(`/MAT/HYD_VISC/${prodId}`,title(`borehole ${h+1} reacted products (ideal gas)`),'#              RHO_I',f20(e.productDensity),'#                 Nu                Pmin',f20(0)+f20(0));
       S.push(`/EOS/POLYNOMIAL/${prodId}`,'ideal-gas products','#                 C0                  C1                  C2                  C3',f20(0)+f20(0)+f20(0)+f20(0),
-        '#                 C4                  C5                  E0                 Psh               RHO_0',f20(g-1)+f20(g-1)+f20(s.productDensity*s.productEnergy)+f20(0)+f20(0));
-      prodLabel='ideal products';
-    }
-    // Volume fractions from the charge circle, quantized to 1/50.
-    aleCells=cavity.cells;
-    const fractionGroups=new Map();let chargeArea=0,cavityArea=0;
-    aleCells.forEach((cell,k)=>{
-      const pts=cell.map(id=>[PX[id],PY[id]]),a=Math.abs(polygonArea(pts)),f=Math.round(chargeFraction(pts,s)*50)/50;
-      chargeArea+=f*a;cavityArea+=a;(fractionGroups.get(f)||fractionGroups.set(f,[]).get(f)).push(k);
+        '#                 C4                  C5                  E0                 Psh               RHO_0',f20(g-1)+f20(g-1)+f20(e.productDensity*e.productEnergy)+f20(0)+f20(0));
+      Object.assign(holeInfo[h],{products:'ideal products',explosive:charge.explosiveName||''});
+      return {airId,prodId,jwl:false,label:'ideal products'};
     });
-    const exact=Math.PI*s.chargeRadius**2,ratio=chargeArea/exact;
-    if(Math.abs(ratio-1)>.05)warnings.push(`炮孔网格对装药面积的离散误差为 ${((ratio-1)*100).toFixed(1)}%，建议加密孔壁网格。`);
-    prop(2,'borehole gas (ALE multi-material)',true);
-    const ids=[...fractionGroups.keys()].sort((a,b)=>a-b);
-    for(const f of ids){
-      const matId=++nextId,part=parts.length+1;
-      S.push(`/MAT/LAW51/${matId}`,title(`borehole gas, charge fraction ${f}`),'','#    Iform',i10(12),
+    const first=products[0];
+    if(first.jwl)Object.assign(source,{cjPressure:first.pcj,detonationVelocity:first.D,unreactedBulkModulus:first.unreactedBulk,unreactedBulkNote:'rho0 (D/3)^2'});
+    const prodLabel=first.label;
+    // Volume fractions from each charge circle, quantized to 1/50.
+    aleCells=cavity.cells;
+    const fractionGroups=new Map(),chargeAreas=charges.map(()=>0);let cavityArea=0;
+    aleCells.forEach((cell,k)=>{
+      const h=cavity.hole[k],pts=cell.map(id=>[PX[id],PY[id]]),a=Math.abs(polygonArea(pts)),f=Math.round(chargeFraction(pts,charges[h])*50)/50;
+      chargeAreas[h]+=f*a;cavityArea+=a;const key=`${h}:${f}`;
+      (fractionGroups.get(key)||fractionGroups.set(key,{hole:h,fraction:f,cells:[]}).get(key)).cells.push(k);
+    });
+    charges.forEach((c,h)=>{
+      const ratio=chargeAreas[h]/(Math.PI*c.chargeRadius**2);holeInfo[h].chargeAreaRatio=ratio;
+      if(Math.abs(ratio-1)>.05)warnings.push(`${charges.length>1?`炮孔 ${h+1}：`:''}炮孔网格对装药面积的离散误差为 ${((ratio-1)*100).toFixed(1)}%，建议加密孔壁网格。`);
+    });
+    const chargeArea=chargeAreas[0],exact=Math.PI*charges[0].chargeRadius**2,ratio=chargeArea/exact;
+    prop(2,'borehole gas (ALE multi-material)',true,deletion?kept:[0,0,0,0,0]);
+    const groupsSorted=[...fractionGroups.values()].sort((a,b)=>a.hole-b.hole||a.fraction-b.fraction);
+    const detonations=[];
+    for(const {hole:h,fraction:f,cells} of groupsSorted){
+      const matId=++nextId,part=parts.length+1,{airId,prodId}=products[h];
+      S.push(`/MAT/LAW51/${matId}`,title(`borehole ${h+1} gas, charge fraction ${f}`),'','#    Iform',i10(12),
         '#                                     NU              Nu_Vol',' '.repeat(20)+f20(0)+f20(0),
         '#    MatID           ALPHA_MAT',i10(airId)+f20(1-f),i10(prodId)+f20(f));
-      parts.push({id:part,role:'gas',fraction:f,materialId:matId});gasParts.push(part);
-      aleMaterials.push({id:matId,fraction:f,cells:fractionGroups.get(f).length});
-      S.push(`/PART/${part}`,title(`borehole gas ${f}`),'#  prop_ID    mat_ID subset_ID',i10(2)+i10(matId)+i10(0),`/BRICK/${part}`);
-      for(const k of fractionGroups.get(f))S.push(brick(quads.length+k+1,aleCells[k]));
+      parts.push({id:part,role:'gas',hole:h+1,fraction:f,materialId:matId});gasParts.push(part);
+      aleMaterials.push({id:matId,hole:h+1,fraction:f,cells:cells.length});
+      if(products[h].jwl&&f>0)detonations.push({hole:h,matId});
+      S.push(`/PART/${part}`,title(`borehole gas ${h+1} ${f}`),'#  prop_ID    mat_ID subset_ID',i10(2)+i10(matId)+i10(0),`/BRICK/${part}`);
+      for(const k of cells)S.push(brick(quads.length+k+1,aleCells[k]));
     }
     // Laplacian grid smoothing (OpenCourant NWALE=5, lambda=1, one iteration) keeps
     // the ALE cells regular while the Lagrangian wall nodes move with the rock.
@@ -445,18 +500,23 @@ async function buildDecks(model,rawSettings,work,options={}){
     const aleNodes=new Set();for(const cell of aleCells)for(const n of cell)if(n>=N+mesh.edges.size+tris.length)aleNodes.add(n);
     if(aleNodes.size){const g=group('ALE grid z fixed',both([...aleNodes].sort((a,b)=>a-b)));
       S.push(`/ALE/BCS/${++cardId}`,'ALE grid plane strain','#   trarot   Skew_id   Gnod_id',`   001 000${i10(0)}${i10(g)}`);}
-    // A detonation line along the borehole axis (z), i.e. a point in the section.
-    if(s.productEOS===1)S.push(`/DFS/DETPOINT/${++cardId}`,'#               XDET                YDET                ZDET                TDET mat_IDDET',f20(s.x)+f20(s.y)+f20(H/2)+f20(0)+i10(0));
+    // A detonation line along each borehole axis (z), i.e. a point in the section, at the
+    // borehole's delay. Each point lights only the gas materials of its own borehole.
+    for(const {hole:h,matId} of detonations){
+      const c=charges[h];
+      S.push(`/DFS/DETPOINT/${++cardId}`,'#               XDET                YDET                ZDET                TDET mat_IDDET',f20(c.x)+f20(c.y)+f20(H/2)+f20(c.delay||0)+i10(matId));
+    }
     Object.assign(source,{products:prodLabel,chargeArea,exactChargeArea:exact,chargeAreaRatio:ratio,cavityArea,aleElements:aleCells.length,
       aleTriangles:cavity.triangles,aleMaterials,airPressure:s.airPressure});
     S.push(`/TH/PART/${++cardId}`,'borehole gas','#     var1      var2      var3      var4      var5      var6      var7      var8      var9     var10','DEF',
       '#     Obj1      Obj2      Obj3      Obj4      Obj5      Obj6      Obj7      Obj8      Obj9     Obj10');
     for(let i=0;i<gasParts.length;i+=10)S.push(gasParts.slice(i,i+10).map(i10).join(''));
   }
+  source.charges=holeInfo;
   // Fastest signal speed: rock P waves, detonation or product sound speed.
   let waveSpeed=0;for(const m of materials.values())waveSpeed=Math.max(waveSpeed,Math.sqrt((m.K+4*m.G/3)/m.rho));
-  if(s.sourceMode===1)waveSpeed=Math.max(waveSpeed,s.productEOS===1?s.detonationVelocity:Math.sqrt(s.productGamma*(s.productGamma-1)*s.productEnergy));
-  return {S,s,mesh,bnd,loop,materials,parts,gasParts,aleCells,fixed:fixedAll,force:forceAll,airPreload:airAll,applyLoads,loadedNodes,absorbingEdges:absorbingEdges.length,fixedEdges,warnings,source,totalNodes,thickness:H,waveSpeed};
+  if(s.sourceMode===1)for(const {explosive:e} of charges)waveSpeed=Math.max(waveSpeed,e.productEOS===1?e.detonationVelocity:Math.sqrt(e.productGamma*(e.productGamma-1)*e.productEnergy));
+  return {S,s,mesh,bnd,loop,loops,charges,cavity,materials,parts,gasParts,aleCells,fixed:fixedAll,force:forceAll,airPreload:airAll,applyLoads,loadedNodes,absorbingEdges:absorbingEdges.length,fixedEdges,warnings,source,totalNodes,thickness:H,waveSpeed,deletion};
 }
 
 // ------------------------------------------------- MFEM initial equilibrium
@@ -556,10 +616,12 @@ function triangleStrain(mesh,ux,uy,t,ti){
 async function runBlast2d(model,rawSettings,options={}){
   const state=available();
   if(!state.opencourant)throw Error('项目内缺少 OpenCourant 运行时，请恢复 third_party/opencourant/runtime-win-x64。');
-  const started=Date.now();
-  const progress=(phase,fraction,extra={})=>options.onProgress?.({phase,fraction,elapsedSeconds:(Date.now()-started)/1000,...extra});
+  const started=RunControl.now();
+  const progress=(phase,fraction,extra={})=>options.onProgress?.({phase,fraction,elapsedSeconds:(RunControl.now()-started)/1000,...extra});
   progress('preparing',0);
-  const work=await B3.asciiWork('tensora-blast2d-'),runtime=path.join(work,'runtime');
+  // Continuing from a pause checkpoint reuses the paused run's work folder.
+  const resume=RunControl.current()?.restart||null;
+  const work=resume?resume.work:await B3.asciiWork('tensora-blast2d-'),runtime=path.join(work,'runtime');
   const logParts=[];const log={write:chunk=>{logParts.push(chunk);if(logParts.length>4000)logParts.splice(0,1000);}};
   try{
     if(rawSettings?.sourceMode===1&&!state.gmsh)throw Error('项目内缺少 Gmsh，无法划分炮孔气体网格。');
@@ -576,29 +638,41 @@ async function runBlast2d(model,rawSettings,options={}){
     const frames=s.frames,animDt=s.duration/(frames-1);
     const solidList=[...d.materials.values()];
     const damageCards=Blast3dCards.damageAnimations(solidList.map(m=>({damage:m.damage??(m.law==='jh2'?'damg':null),failure:m.failure})));
+    // Nominal stable step of the smallest cell (H is the smallest in-plane cell size).
+    const nominalStep=d.thickness/d.waveSpeed;
+    const deleteStep=d.deletion?(s.deleteMinTimeStep>0?s.deleteMinTimeStep:1e-2*nominalStep):0;
     const engine=['/RUN/tensora_blast2d/1',f20(s.duration+animDt*.5).trim(),'/ANIM/DT',`0 ${animDt}`,
       '/ANIM/VECT/DISP','/ANIM/VECT/VEL','/ANIM/BRICK/TENS/STRESS',
       '/ANIM/ELEM/VONM','/ANIM/ELEM/EPSP','/ANIM/ELEM/P',...damageCards,
-      // Stop (keeping the frames already written) instead of crawling when a
-      // distorted cell drives the element time step three decades below its start.
-      '/DT/BRICK/STOP',`0.9 ${(1e-3*d.thickness/d.waveSpeed).toExponential(6)}`,
+      ...(d.deletion?[
+        // Distorted-element deletion: rock cells whose step falls below the minimum, or
+        // that invert, are removed and the run continues.
+        '/NEGVOL/DEL','/DT/BRICK/DEL',`0.9 ${deleteStep.toExponential(6)}`]:[
+        // Stop (keeping the frames already written) instead of crawling when a
+        // distorted cell drives the element time step three decades below its start.
+        '/DT/BRICK/STOP',`0.9 ${(1e-3*nominalStep).toExponential(6)}`]),
       '/TFILE/0',String(Math.max(animDt/20,s.duration/4000)),'/PRINT/-500','/PARITH/ON','/END'];
-    await fs.writeFile(path.join(work,'blast2d_0000.rad'),S.join('\n')+'\n');
-    await fs.writeFile(path.join(work,'blast2d_0001.rad'),engine.join('\n')+'\n');
+    if(!resume)await fs.writeFile(path.join(work,'blast2d_0000.rad'),S.join('\n')+'\n');
+    await fs.unlink(runtime).catch(()=>{});
     await fs.symlink(B3.OPENCOURANT,runtime,'junction');
-    const threads=Math.max(1,Math.min(8,os.cpus().length));
+    // OpenMP start-up dominates on small slabs (8 threads measured several times slower
+    // than 1 on ~800 elements); scale with the solver element count like the dynamics runs.
+    const threads=meshCpuThreads(0,d.mesh.quads.length+d.aleCells.length,4000);
     const env=B3.environment(runtime,threads),exec=name=>path.join(runtime,'exec',name);
     const dylib=await B3.userLibraryArgs(work,solidList);
-    const deadline=started+s.timeLimitSeconds*1000,remaining=()=>Math.max(1000,deadline-Date.now());
-    progress('starter',0);
-    const starterCode=await B3.execute(exec('starter_win64.exe'),['-i','blast2d_0000.rad','-np','1','-nt',String(threads),...dylib],{cwd:work,env,signal:options.signal,timeoutMs:remaining(),log});
-    const restart=(await fs.readdir(work)).some(name=>/^blast2d_0000_\d+\.rst$/i.test(name));
-    if(starterCode!==0||!restart){
-      const out=await fs.readFile(path.join(work,'blast2d_0000.out'),'latin1').catch(()=>'');
-      const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
-      throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请检查材料参数与网格。'}`);
+    // Paused time does not count against the time limit.
+    const deadline=started+s.timeLimitSeconds*1000,remaining=()=>Math.max(1000,deadline-RunControl.now());
+    if(!resume){
+      progress('starter',0);
+      const starterCode=await B3.execute(exec('starter_win64.exe'),['-i','blast2d_0000.rad','-np','1','-nt',String(threads),...dylib],{cwd:work,env,signal:options.signal,timeoutMs:remaining(),log});
+      const restart=(await fs.readdir(work)).some(name=>/^blast2d_0000_\d+\.rst$/i.test(name));
+      if(starterCode!==0||!restart){
+        const out=await fs.readFile(path.join(work,'blast2d_0000.out'),'latin1').catch(()=>'');
+        const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
+        throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请检查材料参数与网格。'}`);
+      }
     }
-    progress('solving',0);
+    progress('solving',resume?.9*Math.min(1,resume.time/s.duration):0,resume?{time:resume.time}:{});
     const ENGINE_LINE=/NC=\s*(\d+)\s+T=\s*([-+0-9.Ee]+)\s+DT=\s*([-+0-9.Ee]+)/;
     let lastTime=0,cycles=0;
     // The Engine listing is block-buffered; written animation frames give a reliable
@@ -607,22 +681,27 @@ async function runBlast2d(model,rawSettings,options={}){
       const written=names.filter(name=>/^blast2dA\d{3,}$/.test(name)).length,t=Math.max(0,written-1)*animDt;
       if(t>lastTime){lastTime=t;progress('solving',.9*Math.min(1,t/s.duration),{time:t});}
     }).catch(()=>{});},2000);
-    const {code:engineCode,termination:interruption}=await B3.execute(exec('engine_win64.exe'),['-i','blast2d_0001.rad','-nt',String(threads),...dylib],{cwd:work,env,signal:options.signal,timeoutMs:remaining(),log:{write(){}},captureStop:true,onLine:line=>{
-      const m=line.match(ENGINE_LINE);
-      if(m){const t=Number(m[2]);cycles=Number(m[1]);if(Number.isFinite(t)&&t>=lastTime){lastTime=t;progress('solving',.9*Math.min(1,t/s.duration),{time:t,completedSteps:cycles});}}
-    }}).finally(()=>clearInterval(poll));
+    const {code:engineCode,termination:interruption}=await Restart.runEngine({work,root:'blast2d',deck:engine.join('\n')+'\n',resume,execute:B3.execute,
+      command:exec('engine_win64.exe'),args:['-nt',String(threads),...dylib],checkpoint:{endTime:s.duration,unit:'s'},
+      options:{cwd:work,env,signal:options.signal,timeoutMs:remaining(),log:{write(){}},captureStop:true,onLine:line=>{
+        const m=line.match(ENGINE_LINE);
+        if(m){const t=Number(m[2]);cycles=Number(m[1]);if(Number.isFinite(t)&&t>=lastTime){lastTime=t;progress('solving',.9*Math.min(1,t/s.duration),{time:t,completedSteps:cycles});}}
+      }}}).finally(()=>clearInterval(poll));
     if(interruption?.code==='timeout')interruption.message=`二维爆破计算超过 ${s.timeLimitSeconds} 秒。`;
-    const engineOut=await fs.readFile(path.join(work,'blast2d_0001.out'),'latin1').catch(()=>'');
+    const listing=await Restart.engineListing(work,'blast2d');
+    const engineOut=listing.text,lastOut=listing.last;
     const normal=/NORMAL TERMINATION/i.test(engineOut);
-    // Cycle count from the Engine listing (the last cycle/time/time-step row).
-    for(const m of engineOut.matchAll(/^\s+(\d+)\s+[-+0-9.E]+\s+[-+0-9.E]+\s+[A-Z]+\s+\d+/gm))cycles=Math.max(cycles,Number(m[1]));
+    // Cycle count from the Engine listing (the last cycle/time/time-step row); cycles of
+    // runs before a pause checkpoint are added for continued runs.
+    for(const m of lastOut.matchAll(/^\s+(\d+)\s+[-+0-9.E]+\s+[-+0-9.E]+\s+[A-Z]+\s+\d+/gm))cycles=Math.max(cycles,Number(m[1]));
     // Rows are printed only every 500 cycles; the final summary carries the exact count.
-    const total=engineOut.match(/TOTAL NUMBER OF CYCLES\s*:\s*(\d+)/);if(total)cycles=Math.max(cycles,Number(total[1]));
+    const total=lastOut.match(/TOTAL NUMBER OF CYCLES\s*:\s*(\d+)/);if(total)cycles=Math.max(cycles,Number(total[1]));
+    cycles+=listing.cyclesBefore;
     const animations=(await fs.readdir(work)).filter(name=>/^blast2dA\d{3,}$/.test(name)).sort();
     if(!animations.length)throw Error(interruption?.message||`OpenCourant Engine 没有输出动画帧（退出码 ${engineCode}）。${(engineOut.match(/ERROR[^\n]*/g)||[]).slice(0,2).join('；')}`);
     // Time histories: global energies and the borehole-gas part energies.
-    const thText=async name=>{await B3.execute(exec('th_to_csv_win64.exe'),[name],{cwd:work,env,timeoutMs:120000,log:{write(){}}});return fs.readFile(path.join(work,name+'.csv'),'latin1').catch(()=>null);};
-    const globalText=await thText('blast2dT01').catch(()=>null);
+    // Joined histories of the Engine run and its continuations after pauses.
+    const globalText=await Restart.timeHistoryCsv(work,'blast2d',name=>B3.execute(exec('th_to_csv_win64.exe'),[name],{cwd:work,env,timeoutMs:120000,log:{write(){}}})).catch(()=>null);
     const th=globalText?readThCsv(globalText):null;
     // Part histories (T01 also carries /TH/PART columns; th_to_csv names them by part).
     const result=await convertFrames(work,exec,env,d,pre,th,animations,options,progress);
@@ -641,7 +720,10 @@ async function runBlast2d(model,rawSettings,options={}){
       initialGasEnergy:result.initialGasEnergy,preloadEnergy:pre?pre.energy:0,preloadIterations:pre?.iterations??0,preloadGauges:pre?.gauges??0,
       loadedEdges:d.bnd.wall.length,absorbingEdges:d.absorbingEdges,fixedBoundaryEdges:d.fixedEdges,loadedNodes:d.loadedNodes,
       materials:[...d.materials.entries()].map(([no,m])=>({materialNo:no,law:m.law,card:m.lines[0],source:m.source||'material'})),source:d.source,warnings:d.warnings,
-      completed,termination,elapsedSeconds:(Date.now()-started)/1000,solverInputUnits:'m-kg-s-Pa-J'};
+      holes:d.source.charges,holePressureHistory:d.charges.length>1?{times:result.times.slice(0,result.holeHistory.length),pressures:result.holeHistory}:null,
+      elementDeletion:d.deletion?{...d.deletion,minTimeStep:deleteStep,automaticMinTimeStep:!(s.deleteMinTimeStep>0),deletedCells:result.deletedCells,
+        reasons:RockDeletion.deletionReasons(engineOut)}:null,
+      completed,termination,elapsedSeconds:(RunControl.now()-started)/1000,solverInputUnits:'m-kg-s-Pa-J',continuedFrom:resume?resume.time:undefined};
     progress(completed?'complete':'partial',1);
     return {metadata,frames:result.frames};
   }catch(error){
@@ -649,7 +731,7 @@ async function runBlast2d(model,rawSettings,options={}){
     throw error;
   }finally{
     await fs.unlink(runtime).catch(()=>{});
-    if(!process.env.TENSORA_KEEP_BLAST2D_WORK)await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+    if(!process.env.TENSORA_KEEP_BLAST2D_WORK&&!RunControl.keepWork(work))await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
   }
 }
 
@@ -659,7 +741,10 @@ const pick=(data,names)=>{const keys=Object.keys(data),norm=k=>k.toLowerCase().r
 async function convertFrames(work,exec,env,d,pre,th,animations,options,progress){
   const {mesh,s}=d,{N,tris,quads,quadParent,quadArea,PX,PY}=mesh,E=tris.length,nq=quads.length;
   const gas=s.sourceMode===1;
-  const frames=[],times=[];let diverged=false,baseline=null,initialGasEnergy=0,frameError=null;
+  const frames=[],times=[],holeHistory=[];let diverged=false,baseline=null,initialGasEnergy=0,frameError=null,lastDeleted=0;
+  // Wall node sets and initial ALE cell areas (the area weights of the wall pressure).
+  const wallSets=d.loops.map(loop=>new Set(loop));
+  const cellAreas=d.aleCells.map(cell=>Math.abs(polygonArea(cell.map(n=>[PX[n],PY[n]]))));
   const col=name=>th?th.col(name):-1;
   // Gas part energies: th_to_csv lists part blocks after the global block.
   const gasIe=th?th.head.map((h,i)=>/^borehole gas .*\sIE$/.test(h)?i:-1).filter(i=>i>=0):[];
@@ -691,6 +776,8 @@ async function convertFrames(work,exec,env,d,pre,th,animations,options,progress)
       const field=name=>pick(vtk.cellData,[name])?.values;
       // Bricks: symmetric 3x3 stress tensor, row-major (xx xy xz / yx yy yz / zx zy zz).
       const tensor=pick(vtk.cellData,['Stress']),dmgField=field('Damage'),usr3=field('User_Var_3'),epsp=field('Plastic_Strain'),pr=field('Pressure');
+      // EROSION_STATUS = 0 marks a deleted (eroded or distorted) cell.
+      const alive=field('EROSION_STATUS');
       if(!tensor||tensor.width!==9)throw Error('anim_to_vtk 输出缺少单元应力张量。');
       const T=tensor.values;
       const at=new Int32Array(nq+d.aleCells.length).fill(-1);for(let c=0;c<cellIds.length;c++){const q=cellIds[c]-1;if(q>=0&&q<at.length)at[q]=c;}
@@ -700,13 +787,19 @@ async function convertFrames(work,exec,env,d,pre,th,animations,options,progress)
       // Triangle averages of the three sub-quads.
       const cells=new Float64Array(E*10);let maxStress=0,maxDynamic=0;
       const triStress=new Float64Array(E*4);
+      let deletedCells=0;
       for(let t=0;t<E;t++){
-        let w=0,a=0,b=0,c=0,sh=0,dm=0,ep=0;
+        let w=0,a=0,b=0,c=0,sh=0,dm=0,ep=0,dead=0;
         const dmg=damageSource[t]==='usr3'?usr3:damageSource[t]==='damg'?dmgField:null;
-        for(let j=0;j<3;j++){const q=3*t+j,cc=at[q];if(cc<0)continue;const A=quadArea[q];w+=A;a+=A*T[9*cc];b+=A*T[9*cc+4];c+=A*T[9*cc+8];sh+=A*T[9*cc+1];if(dmg)dm+=A*dmg[cc];if(epsp)ep+=A*epsp[cc];}
+        for(let j=0;j<3;j++){const q=3*t+j,cc=at[q];if(cc<0)continue;const A=quadArea[q];
+          if(alive&&alive[cc]===0){dead+=A;deletedCells++;continue;}
+          w+=A;a+=A*T[9*cc];b+=A*T[9*cc+4];c+=A*T[9*cc+8];sh+=A*T[9*cc+1];if(dmg)dm+=A*dmg[cc];if(epsp)ep+=A*epsp[cc];}
         if(w>0){a/=w;b/=w;c/=w;sh/=w;dm/=w;ep/=w;}
+        // Deleted cells carry no stress and count as fully damaged; slot 9 is the deleted area fraction.
+        const deletedFraction=dead>0?dead/(w+dead):0;
+        if(dead>0)dm=(dm*w+dead)/(w+dead);
         const strain=triangleStrain(mesh,ux,uy,tris[t],t);
-        cells.set([strain[0],strain[1],strain[2],a,b,sh,Math.min(1,Math.max(0,dm)),c,ep,0],10*t);triStress.set([a,b,c,sh],4*t);
+        cells.set([strain[0],strain[1],strain[2],a,b,sh,Math.min(1,Math.max(0,dm)),c,ep,deletedFraction],10*t);triStress.set([a,b,c,sh],4*t);
         const eq=(x,y,z,q)=>Math.sqrt(Math.max(0,((x-y)**2+(y-z)**2+(z-x)**2)/2+3*q*q));
         maxStress=Math.max(maxStress,eq(a,b,c,sh));
         if(baseline)maxDynamic=Math.max(maxDynamic,eq(a-baseline[4*t],b-baseline[4*t+1],c-baseline[4*t+2],sh-baseline[4*t+3]));
@@ -715,8 +808,17 @@ async function convertFrames(work,exec,env,d,pre,th,animations,options,progress)
       let kinetic=0;for(let i=0;i<PX.length;i++)if(quadMass[i])kinetic+=.5*quadMass[i]*(vx[i]**2+vy[i]**2);
       // Wall pressure: area-weighted gas pressure of the ALE cells touching the wall (gas mode),
       // or the prescribed wall pressure history.
-      let wallPressure=s.sourceMode===0?(time<s.pulse?s.pressure*Math.sin(Math.PI*time/s.pulse):0):0;
-      if(gas&&pr){let w=0,p=0;const wall=new Set(d.loop);d.aleCells.forEach((cell,j)=>{if(!cell.some(n=>wall.has(n)))return;const cc=at[nq+j];if(cc<0)return;const A=Math.abs(polygonArea(cell.map(n=>[PX[n],PY[n]])));w+=A;p+=A*pr[cc];});if(w>0)wallPressure=p/w;}
+      // Several boreholes: the frame scalar is the largest wall pressure; each borehole's
+      // history is kept in the run metadata.
+      const holePressure=d.charges.map(c=>{const t=time-(c.delay||0);return s.sourceMode===0&&t>=0&&t<c.pulse?c.pressure*Math.sin(Math.PI*t/c.pulse):0;});
+      if(gas&&pr){
+        const w=holePressure.map(()=>0),p=holePressure.map(()=>0);
+        d.aleCells.forEach((cell,j)=>{const h=d.cavity.hole[j];if(!cell.some(n=>wallSets[h].has(n)))return;const cc=at[nq+j];if(cc<0)return;
+          const A=cellAreas[j];w[h]+=A;p[h]+=A*pr[cc];});
+        holePressure.forEach((_,h)=>{holePressure[h]=w[h]>0?p[h]/w[h]:0;});
+      }
+      const wallPressure=Math.max(0,...holePressure);
+      holeHistory.push(holePressure);
       const u=new Float64Array(2*N),v=new Float64Array(2*N);
       for(let i=0;i<N;i++){u[2*i]=ux[i];u[2*i+1]=uy[i];v[2*i]=vx[i];v[2*i+1]=vy[i];}
       const finite=Number.isFinite(maxStress)&&u.every(Number.isFinite)&&v.every(Number.isFinite)&&cells.every(Number.isFinite);
@@ -734,13 +836,13 @@ async function convertFrames(work,exec,env,d,pre,th,animations,options,progress)
       const raw=Buffer.alloc((scalars.length+4*N+10*E)*8);let o=0;
       for(const x of scalars){raw.writeDoubleLE(Number.isFinite(x)?x:0,o);o+=8;}
       Buffer.from(u.buffer).copy(raw,o);o+=u.byteLength;Buffer.from(v.buffer).copy(raw,o);o+=v.byteLength;Buffer.from(cells.buffer).copy(raw,o);
-      frames.push(raw);times.push(time);
+      frames.push(raw);times.push(time);lastDeleted=deletedCells;
       progress('saving',.9+.1*(k+1)/animations.length,{savedFrames:k+1,totalFrames:animations.length});
       await options.onFrame?.(raw,k);
     }catch(error){frameError=error;break;}
   }
   await Promise.allSettled(pendingVtk.values());
-  return {frames,times,diverged,initialGasEnergy,frameError};
+  return {frames,times,diverged,initialGasEnergy,frameError,deletedCells:lastDeleted,holeHistory:holeHistory.slice(0,frames.length)};
 }
 
 module.exports={runBlast2d,buildDecks,buildMesh,classifyBoundary,normalizeSettings,available,volumetricStrain,chargeFraction,triangleStrain,SOLVER};

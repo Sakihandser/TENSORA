@@ -3,6 +3,8 @@
 // OpenCourant anim_to_vtk -> nodal frames for the TENSORA 3D viewer.
 // All mechanics are computed by the external executables; this module only
 // stages files, launches processes, and reads their native outputs.
+// run-control wraps child_process.spawn (pause / continue), so it loads first.
+const RunControl=require('./run-control');
 const fs=require('node:fs/promises');
 const {existsSync,createReadStream}=require('node:fs');
 const os=require('node:os');
@@ -11,6 +13,8 @@ const readline=require('node:readline');
 const {spawn}=require('node:child_process');
 const {buildDecks}=require('./blast3d-deck');
 const {tetData,principalValues}=require('./solid3d');
+const Deletion=require('./element-deletion');
+const Restart=require('./opencourant-restart');
 
 const OPENCOURANT=path.join(__dirname,'third_party','opencourant','runtime-win-x64');
 const MFEM=path.join(__dirname,'third_party','mfem','runtime-win-x64','mfem_prestress.exe');
@@ -74,17 +78,20 @@ function execute(command,args,{cwd,env,signal,timeoutMs,log,onLine,captureStop=f
     };
     child.stdout.on('data',consume);child.stderr.on('data',consume);
     const kill=()=>{
-      if(!child.pid)return;
+      if(!child.pid||child.exitCode!==null)return;
       if(!process.env.SystemRoot){child.kill();return;}
+      // Immediate: starting taskkill.exe takes long enough for a short Engine run to finish anyway.
+      if(RunControl.terminateTrees([child.pid]))return;
       const taskkill=path.join(process.env.SystemRoot,'System32','taskkill.exe');
       const killer=spawn(taskkill,['/F','/T','/PID',String(child.pid)],{windowsHide:true,stdio:'ignore'});
       killer.on('error',()=>child.kill());
     };
-    const timer=setTimeout(()=>{timedOut=true;kill();},timeoutMs);
+    // Paused time does not count against the limit.
+    const timer=RunControl.setRunTimeout(()=>{timedOut=true;kill();},timeoutMs);
     signal?.addEventListener('abort',kill,{once:true});
     child.once('error',error=>{failure=error;});
     child.once('close',code=>{
-      clearTimeout(timer);signal?.removeEventListener('abort',kill);
+      timer.clear();signal?.removeEventListener('abort',kill);
       const termination=signal?.aborted?{code:'cancelled',message:'计算已取消。'}
         :timedOut?{code:'timeout',message:'计算超时。'}:null;
       if(termination&&!captureStop)return reject(Error(termination.message));
@@ -227,7 +234,10 @@ function frameFields(vtk,model){
     scalar.damage={width:1,values};
   }
   const averaged=['sxx','syy','szz','sxy','syz','sxz','exx','eyy','ezz','exy','eyz','exz','vm','pressure','damage','failureDamage','plasticStrain','alive'];
-  const weight=new Float64Array(n),sums=Object.fromEntries(averaged.map(k=>[k,new Float64Array(n)]));
+  // Deleted (eroded or distorted) tetrahedra only count toward the eroded fraction; the
+  // other averages use the surviving elements around each node.
+  const weight=new Float64Array(n),weightAll=new Float64Array(n),sums=Object.fromEntries(averaged.map(k=>[k,new Float64Array(n)]));
+  let deleted=0;
   const element=new Map();
   if(cellIds)for(let c=0;c<cellIds.values.length;c++)element.set(cellIds.values[c],c);
   const tensorKeys={s:['sxx','syy','szz','sxy','syz','sxz'],e:['exx','eyy','ezz','exy','eyz','exz']};
@@ -243,13 +253,18 @@ function frameFields(vtk,model){
     for(const key of averaged)values[key]=NaN;
     for(const [kind,data] of Object.entries(tensors))if(data&&data.width===9)tensorKeys[kind].forEach((key,k)=>{values[key]=data.values[c*9+order[k]];});
     for(const [key,data] of Object.entries(scalar))if(data)values[key]=data.values[c*data.width];
+    const dead=values.alive===0;
+    if(dead)deleted++;
     for(const id of tet){
+      weightAll[id]+=w;
+      if(Number.isFinite(values.alive))sums.alive[id]+=w*values.alive;
+      if(dead)continue;
       weight[id]+=w;
-      for(const key of averaged)if(Number.isFinite(values[key]))sums[key][id]+=w*values[key];
+      for(const key of averaged)if(key!=='alive'&&Number.isFinite(values[key]))sums[key][id]+=w*values[key];
     }
   }
   for(let i=0;i<n;i++)if(weight[i]>0)for(const key of averaged)if(key!=='alive')fields[key][i]=sums[key][i]/weight[i];
-  if(scalar.alive)for(let i=0;i<n;i++)if(weight[i]>0)fields.eroded[i]=1-sums.alive[i]/weight[i];
+  if(scalar.alive)for(let i=0;i<n;i++)if(weightAll[i]>0)fields.eroded[i]=1-sums.alive[i]/weightAll[i];
   for(let i=0;i<n;i++){
     if(tensors.s){
       const sx=fields.sxx[i],sy=fields.syy[i],sz=fields.szz[i],txy=fields.sxy[i],tyz=fields.syz[i],txz=fields.sxz[i];
@@ -274,7 +289,7 @@ function frameFields(vtk,model){
     if(key==='failureDamage')return !!scalar.failureDamage&&model.failure;
     return !!scalar[key];
   });
-  return {fields,present};
+  return {fields,present,deleted};
 }
 
 async function pruneRuns(){
@@ -295,8 +310,8 @@ async function runBlast3d(payload,{signal,onProgress,timeoutMs=60*60*1000}={}){
   const state=available();
   if(!state.opencourant)throw Error('项目内缺少 OpenCourant 运行时，请恢复 third_party/opencourant/runtime-win-x64。');
   const solid=payload?.solid;
-  const started=Date.now();
-  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:Date.now()-started,...extra});
+  const started=RunControl.now();
+  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started,...extra});
   progress('preparing',0);
   let decks=buildDecks(solid,payload?.settings);
   const s=decks.settings,mesh=solid.mesh;
@@ -305,10 +320,13 @@ async function runBlast3d(payload,{signal,onProgress,timeoutMs=60*60*1000}={}){
   const dir=await fs.mkdtemp(path.join(RUNS,'run-'));
   const runId=path.basename(dir);
   const log=(await fs.open(path.join(dir,'solver.log'),'w')).createWriteStream();
-  const work=await asciiWork('tensora-blast3d-');
+  // Continuing from a pause checkpoint reuses the paused run's work folder (Starter output and restart file).
+  const resume=RunControl.current()?.restart||null;
+  const work=resume?resume.work:await asciiWork('tensora-blast3d-');
   const runtime=path.join(work,'runtime');
   let prestress=null;
   try{
+    await fs.unlink(runtime).catch(()=>{});
     await fs.symlink(OPENCOURANT,runtime,'junction');
     if(s.initialState==='prestress'&&decks.meta.applyLoads){
       if(!state.mfem)throw Error('项目内缺少 MFEM 初始平衡程序 third_party/mfem/runtime-win-x64/mfem_prestress.exe。');
@@ -318,28 +336,33 @@ async function runBlast3d(payload,{signal,onProgress,timeoutMs=60*60*1000}={}){
       decks=buildDecks(solid,payload.settings,{prestress});
       progress('prestress',1,{iterations:prestress.iterations});
     }
-    await Promise.all([fs.writeFile(path.join(work,'model_0000.rad'),decks.starter),fs.writeFile(path.join(work,'model_0001.rad'),decks.engine)]);
     const env=environment(runtime,s.threads);
     const exec=name=>path.join(runtime,'exec',name);
     const dylib=await userLibraryArgs(work,decks.materials);
-    progress('starter',0);
-    log.write('\n=== OpenCourant Starter ===\n');
-    const starterCode=await execute(exec('starter_win64.exe'),['-i','model_0000.rad','-np','1','-nt',String(s.threads),...dylib],{cwd:work,env,signal,timeoutMs:20*60*1000,log});
-    const restart=(await fs.readdir(work)).some(name=>/^model_0000_\d+\.rst$/i.test(name));
-    if(starterCode!==0||!restart){
-      const out=await fs.readFile(path.join(work,'model_0000.out'),'latin1').catch(()=>'');
-      await fs.copyFile(path.join(work,'model_0000.out'),path.join(dir,'model_0000.out')).catch(()=>{});
-      const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
-      throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志 '+runId+'。'}`);
+    if(!resume){
+      await fs.writeFile(path.join(work,'model_0000.rad'),decks.starter);
+      progress('starter',0);
+      log.write('\n=== OpenCourant Starter ===\n');
+      const starterCode=await execute(exec('starter_win64.exe'),['-i','model_0000.rad','-np','1','-nt',String(s.threads),...dylib],{cwd:work,env,signal,timeoutMs:20*60*1000,log});
+      const restart=(await fs.readdir(work)).some(name=>/^model_0000_\d+\.rst$/i.test(name));
+      if(starterCode!==0||!restart){
+        const out=await fs.readFile(path.join(work,'model_0000.out'),'latin1').catch(()=>'');
+        await fs.copyFile(path.join(work,'model_0000.out'),path.join(dir,'model_0000.out')).catch(()=>{});
+        const errors=out.split(/\r?\n/).map((line,i,all)=>/ERROR ID/.test(line)?all.slice(i,i+4).join(' ').replace(/\s+/g,' ').trim():null).filter(Boolean).slice(0,4);
+        throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志 '+runId+'。'}`);
+      }
     }
-    progress('engine',0);
-    log.write('\n=== OpenCourant Engine ===\n');
+    progress('engine',resume?Math.min(1,resume.time/s.endTime):0,resume?{time:resume.time}:{});
+    log.write(resume?`\n=== OpenCourant Engine (continued from t = ${resume.time}) ===\n`:'\n=== OpenCourant Engine ===\n');
     let lastTime=0;
-    const {code:engineCode,termination:interruption}=await execute(exec('engine_win64.exe'),['-i','model_0001.rad','-nt',String(s.threads),...dylib],{cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
-      const m=line.match(ENGINE_LINE);
-      if(m){const t=Number(m[2]);if(Number.isFinite(t)&&t>=lastTime){lastTime=t;progress('engine',Math.min(1,t/s.endTime),{time:t,cycle:Number(m[1]),dt:Number(m[3])});}}
-    }});
-    const engineOut=await fs.readFile(path.join(work,'model_0001.out'),'latin1').catch(()=>'');
+    const {code:engineCode,termination:interruption}=await Restart.runEngine({work,root:'model',deck:decks.engine,resume,execute,
+      command:exec('engine_win64.exe'),args:['-nt',String(s.threads),...dylib],checkpoint:{endTime:s.endTime,unit:'s'},
+      options:{cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
+        const m=line.match(ENGINE_LINE);
+        if(m){const t=Number(m[2]);if(Number.isFinite(t)&&t>=lastTime){lastTime=t;progress('engine',Math.min(1,t/s.endTime),{time:t,cycle:Number(m[1]),dt:Number(m[3])});}}
+      }}});
+    const listing=await Restart.engineListing(work,'model');
+    const engineOut=listing.text;
     await fs.writeFile(path.join(dir,'model_0001.out'),engineOut);
     const normal=/NORMAL TERMINATION/i.test(engineOut);
     const animations=(await fs.readdir(work)).filter(name=>/^modelA\d{3,}$/.test(name)).sort();
@@ -348,22 +371,30 @@ async function runBlast3d(payload,{signal,onProgress,timeoutMs=60*60*1000}={}){
     const tets=mesh.tets.map((tet,i)=>decks.partOfVolume.has(String(mesh.tetVolumes[i]))?tet:null);
     const volumes=mesh.tets.map(tet=>Math.abs(tetData(tet.map(n=>mesh.nodes[n])).volume));
     const model={nodeCount:mesh.nodes.length,tets,volumes,failure:decks.meta.materials.some(m=>m.failure),
-      erosion:decks.meta.materials.some(m=>m.failure||m.erodes),materialDamage:decks.meta.materials.some(m=>m.damage),
+      erosion:Boolean(decks.meta.elementDeletion)||decks.meta.materials.some(m=>m.failure||m.erodes),materialDamage:decks.meta.materials.some(m=>m.damage),
       damageByPart:new Map(decks.meta.parts.map(p=>[p.id,decks.materials.find(m=>m.id===p.materialId)?.damage||null]))};
     const frames=[];
-    let present=null,frameError=null;
+    let present=null,frameError=null,deletedTets=0;
+    // anim_to_vtk converts one frame per process: several conversions run ahead in
+    // parallel while the frames are read and stored in order (as in the dynamics runner).
+    const convert=async name=>{
+      const vtkName=name+'.vtk',vtkStream=(await fs.open(path.join(work,vtkName),'w')).createWriteStream();
+      let code;
+      try{code=await execute(exec('anim_to_vtk_win64.exe'),[name],{cwd:work,env,timeoutMs:10*60*1000,log:vtkStream});}
+      finally{await new Promise(resolve=>vtkStream.end(resolve));}
+      if(code!==0)throw Error('anim_to_vtk 转换失败：'+name);
+      return path.join(work,vtkName);
+    };
+    const pool=Math.max(1,Math.min(6,os.availableParallelism()-1)),pending=new Map();let next=0;
+    const launch=()=>{while(next<animations.length&&pending.size<pool){const name=animations[next++],job=convert(name);job.catch(()=>{});pending.set(name,job);}};
     for(let k=0;k<animations.length;k++){
       try{
-        const vtkName=animations[k]+'.vtk';
-        const vtkStream=(await fs.open(path.join(work,vtkName),'w')).createWriteStream();
-        let code;
-        try{code=await execute(exec('anim_to_vtk_win64.exe'),[animations[k]],{cwd:work,env,timeoutMs:10*60*1000,log:vtkStream});}
-        finally{await new Promise(resolve=>vtkStream.end(resolve));}
-        if(code!==0)throw Error('anim_to_vtk 转换失败：'+animations[k]);
-        const vtk=await readVtk(path.join(work,vtkName));
-        await fs.rm(path.join(work,vtkName),{force:true});
-        const {fields,present:keys}=frameFields(vtk,model);
-        present??=keys;
+        launch();
+        const vtkPath=await pending.get(animations[k]);pending.delete(animations[k]);
+        const vtk=await readVtk(vtkPath);
+        await fs.rm(vtkPath,{force:true});
+        const {fields,present:keys,deleted}=frameFields(vtk,model);
+        present??=keys;deletedTets=deleted;
         const time=Number.isFinite(vtk.time)?vtk.time:k*decks.meta.animDt;
         const stats={};
         for(const key of present){let min=Infinity,max=-Infinity;for(const v of fields[key]){if(v<min)min=v;if(v>max)max=v;}stats[key]=[min,max];}
@@ -373,6 +404,7 @@ async function runBlast3d(payload,{signal,onProgress,timeoutMs=60*60*1000}={}){
         progress('processing',(k+1)/animations.length);
       }catch(error){frameError=error;break;}
     }
+    await Promise.allSettled(pending.values());
     if(!frames.length)throw Error(interruption?.message||frameError?.message||'没有有效结果帧。');
     // The Engine also reports NORMAL TERMINATION when it stops early (e.g. after
     // element inversion), so completion is judged on the simulated time and on
@@ -384,14 +416,16 @@ async function runBlast3d(payload,{signal,onProgress,timeoutMs=60*60*1000}={}){
     if(diverged===0)throw Error('OpenCourant 计算从第一帧起发散，请检查材料参数、网格质量和载荷。');
     if(diverged>0)frames.splice(diverged);
     const completed=normal&&reached&&diverged<0&&!interruption&&!frameError;
+    if(decks.meta.elementDeletion)Object.assign(decks.meta.elementDeletion,{deletedElements:deletedTets,reasons:Deletion.deletionReasons(engineOut)});
     const message=interruption?.message||(frameError?frameError.message:null)||(diverged>0?`第 ${diverged+1} 帧起数值发散（单元翻转或时间步过小），只保留此前 ${diverged} 帧。`
       :!normal?'OpenCourant Engine 未正常结束，只保留已经输出的帧。'
       :!reached?`OpenCourant Engine 在 ${(frames.at(-1).time*1e6).toFixed(1)} μs 提前停止（通常为单元严重畸变），未达到设定时长。`:null);
     const summary={ok:true,runId,solver:'OpenCourant 20261011 (OpenRadioss continuation)',prestressSolver:prestress?'MFEM 4.10':null,
       completed,termination:completed?null:interruption||{code:engineCode,message},
-      settings:{...s,explosive:s.explosive?{id:s.explosive.id,name:s.explosive.name}:undefined},meta:decks.meta,
+      settings:{...s,explosive:s.explosive?{id:s.explosive.id,name:s.explosive.name}:undefined,
+        charges:s.charges?Object.fromEntries(Object.entries(s.charges).map(([k,c])=>[k,{...c,explosive:c.explosive?{id:c.explosive.id,name:c.explosive.name}:undefined}])):undefined},meta:decks.meta,
       prestress:prestress?{iterations:prestress.iterations,finalNorm:prestress.finalNorm}:null,
-      fields:present,nodeCount:mesh.nodes.length,frames,elapsedMs:Date.now()-started};
+      fields:present,nodeCount:mesh.nodes.length,frames,elapsedMs:RunControl.now()-started,continuedFrom:resume?resume.time:undefined};
     await fs.writeFile(path.join(dir,'summary.json'),JSON.stringify(summary));
     await Promise.all(['model_0000.rad','model_0001.rad','model_0000.out'].map(name=>fs.copyFile(path.join(work,name),path.join(dir,name)).catch(()=>{})));
     progress(completed?'complete':'partial',1);
@@ -399,7 +433,7 @@ async function runBlast3d(payload,{signal,onProgress,timeoutMs=60*60*1000}={}){
   }finally{
     log.end();
     await fs.unlink(runtime).catch(()=>{});
-    if(!process.env.TENSORA_KEEP_BLAST3D_WORK)await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+    if(!process.env.TENSORA_KEEP_BLAST3D_WORK&&!RunControl.keepWork(work))await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
   }
 }
 

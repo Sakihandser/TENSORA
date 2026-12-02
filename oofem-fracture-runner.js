@@ -1,4 +1,5 @@
 'use strict';
+const RunControl=require('./run-control');
 
 const fs=require('node:fs/promises');
 const path=require('node:path');
@@ -109,8 +110,8 @@ function readFrame(xml,model,time){
 async function runCrackBand(model,raw,{signal,onProgress,timeoutMs=30*60*1000}={}){
   signal?.throwIfAborted();
   const {deck,settings,outputFrequency,materialSettings}=prepareCrackBand(model,raw);
-  const started=Date.now();
-  const progress=(phase,fraction)=>onProgress?.({phase,fraction,elapsedMs:Date.now()-started});
+  const started=RunControl.now();
+  const progress=(phase,fraction)=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started});
   progress('preparing',0);
   const base=path.join(__dirname,'calculation-data','deformation');
   await fs.mkdir(base,{recursive:true});
@@ -131,7 +132,7 @@ async function runCrackBand(model,raw,{signal,onProgress,timeoutMs=30*60*1000}={
       const stop=(code,message)=>{if(!interruption&&child.kill())interruption={code,message};};
       const abort=()=>stop('cancelled','计算已取消。');
       signal?.addEventListener('abort',abort,{once:true});
-      const timer=setTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
+      const timer=RunControl.setRunTimeout(()=>stop('timeout','计算超时。'),timeoutMs);
       let lastSaved=0;
       const poll=onProgress&&setInterval(()=>{
         // A following file means the writer finished exporting the previous frame.
@@ -139,12 +140,12 @@ async function runCrackBand(model,raw,{signal,onProgress,timeoutMs=30*60*1000}={
         const increment=increments.at(-2)||0;
         if(increment>lastSaved){
           lastSaved=increment;
-          onProgress({phase:'solving',fraction:increment/settings.increments,completedIncrements:increment,elapsedMs:Date.now()-started});
+          onProgress({phase:'solving',fraction:increment/settings.increments,completedIncrements:increment,elapsedMs:RunControl.now()-started});
         }
       },100);
       let failure;
       child.once('error',error=>{failure=error;});
-      child.once('close',status=>{clearTimeout(timer);clearInterval(poll);signal?.removeEventListener('abort',abort);if(failure)reject(failure);else resolve(status);});
+      child.once('close',status=>{timer.clear();clearInterval(poll);signal?.removeEventListener('abort',abort);if(failure)reject(failure);else resolve(status);});
     });
   }finally{await log.close();}
   const runId=path.basename(dir);

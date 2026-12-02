@@ -340,7 +340,26 @@
       if(c.parts>12&&s.contact)out.push(item('error','dynamics.explicit.parts',`模型有 ${c.parts} 个独立部件，超过自动接触上限 12。`,`The model has ${c.parts} separate parts, above the automatic contact limit of 12.`,{page}));
       if(c.parts<2&&!(s.walls||[]).length&&moving)out.push(item('tip','dynamics.explicit.target','只有一个部件且没有刚性墙，运动部件不会与任何物体碰撞。','There is a single part and no rigid wall, so the moving part hits nothing.',{page}));
       if(c.waveSpeed>0&&c.minEdge>0&&s.explicitEndTime>0){
-        const cycles=s.explicitEndTime/Math.max(0.67*c.minEdge/c.waveSpeed,s.minTimeStep||0);
+        const stableStep=(s.timeStepScale||0.67)*c.minEdge/c.waveSpeed;
+        const action=s.minTimeStep>0?(s.minStepAction||'mass'):null;
+        if(action==='mass'&&s.minTimeStep>10*stableStep){
+          const factor=fmt(s.minTimeStep/stableStep);
+          out.push(item('warning','dynamics.explicit.massScaling',
+            `质量缩放下限约为网格估算稳定步长的 ${factor} 倍，可能显著放大惯性。可将质量缩放设为 0，用积分时间步上限控制精度。`,
+            `The mass-scaling minimum is about ${factor} times the estimated stable mesh step and may substantially increase inertia. Set mass scaling to zero and use the integration step limit to control resolution.`,{page}));
+        }
+        if((action==='delete'||action==='stop')&&s.minTimeStep>0.5*stableStep){
+          const factor=fmt(s.minTimeStep/stableStep);
+          out.push(item('warning','dynamics.explicit.minStep',
+            action==='delete'?`最小时间步约为网格估算稳定步长的 ${factor} 倍，计算开始即会删除大量正常单元。建议取估算稳定步长的 1/10 至 1/100。`
+              :`最小时间步约为网格估算稳定步长的 ${factor} 倍，计算可能在开始时即终止。建议取估算稳定步长的 1/10 至 1/100。`,
+            action==='delete'?`The minimum time step is about ${factor} times the estimated stable mesh step, so many sound elements would be deleted at the start. Use 1/10 to 1/100 of the estimated stable step.`
+              :`The minimum time step is about ${factor} times the estimated stable mesh step, so the run may stop right at the start. Use 1/10 to 1/100 of the estimated stable step.`,{page}));
+        }
+        if(s.initialTimeStep>stableStep)out.push(item('tip','dynamics.explicit.initialStep',
+          `参考时间步大于网格估算稳定步长（约 ${fmt(stableStep)} s），起步时由稳定条件自动缩短，参考时间步不起作用。`,
+          `The reference time step exceeds the estimated stable mesh step (about ${fmt(stableStep)} s); the stability limit shortens the first step, so the reference step has no effect.`,{page}));
+        const cycles=s.explicitEndTime/Math.min(Math.max(stableStep,action==='mass'?s.minTimeStep:0),s.explicitTimeStep||Infinity);
         if(cycles>2e6)out.push(item('warning','dynamics.explicit.cycles',`预计约 ${Math.round(cycles).toLocaleString()} 个显式循环，计算时间很长；可加粗网格或缩短计算时长。`,`About ${Math.round(cycles).toLocaleString()} explicit cycles are expected, which takes very long; coarsen the mesh or shorten the duration.`,{page}));
       }
       if(c.dimension===2)out.push(item('tip','dynamics.explicit.plane','二维显式计算按平面应变单层薄片求解，对应垂直纸面无限长的柱体（如圆盘 = 圆柱）。','2D explicit runs use a plane-strain slab, i.e. bodies infinitely long out of plane (a disk is a cylinder).',{page}));

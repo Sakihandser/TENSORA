@@ -77,15 +77,15 @@ export function createSectionView({host, camera, controls, scene, getState, draw
     palette?.dispose();
     palette=null;
   }
-  function cut(mesh, plane, hiddenVolumes, hiddenKey) {
+  function cut(mesh, plane, hiddenVolumes, hiddenKey, deletion) {
     const normal=unitSectionNormal(plane.normal);
     if (!normal) return null;
     const {tolerance}=bounds(mesh);
-    const key=[...plane.point,...normal,hiddenKey].join('|');
+    const key=[...plane.point,...normal,hiddenKey,deletion?.count||0].join('|');
     const saved=cache.get(plane);
-    if (saved?.key===key) return saved.cut;
-    const geometry=cutTetrahedra(mesh,plane.point,normal,tolerance,hiddenVolumes);
-    cache.set(plane,{key,cut:geometry});
+    if (saved?.key===key&&saved.first===deletion?.first) return saved.cut;
+    const geometry=cutTetrahedra(mesh,plane.point,normal,tolerance,hiddenVolumes,deletion);
+    cache.set(plane,{key,first:deletion?.first,cut:geometry});
     return geometry;
   }
   function colorScale(min,max) {
@@ -101,7 +101,7 @@ export function createSectionView({host, camera, controls, scene, getState, draw
     return 'linear-gradient(to right,'+stops.join(',')+')';
   }
   function render() {
-    const {mesh,result,field,hiddenVolumes,flowSection}=getState();
+    const {mesh,result,field,hiddenVolumes,flowSection,cycleValue,cycleRange,fieldLabel}=getState();
     const metrics=$('FsiSectionMetrics');
     metrics.hidden=true;exportSections.hidden=true;sectionRows=null;
     $('SectionPanel').disabled=!result||!mesh;
@@ -116,13 +116,17 @@ export function createSectionView({host, camera, controls, scene, getState, draw
     let min=Infinity,max=-Infinity;
     const safety=field==='safety';
     for (const plane of displayed) {
-      const geometry=cut(mesh,plane,hiddenVolumes,hiddenKey);
+      const geometry=cut(mesh,plane,hiddenVolumes,hiddenKey,result.deletion);
       if (!geometry?.elements.length) continue;
-      const values=sectionValues(geometry,result,field);
+      const values=cycleValue?geometry.fractions.map((t,i)=>{
+        const a=cycleValue(geometry.endpoints[i*2]),b=cycleValue(geometry.endpoints[i*2+1]);
+        return a+t*(b-a);
+      }):sectionValues(geometry,result,field);
       // Fluid–structure results leave the other zone's nodes undefined (NaN).
       if (!safety) for (const value of values) {if(!Number.isFinite(value))continue;min=Math.min(min,value);max=Math.max(max,value);}
       slices.push({plane,geometry,values});
     }
+    if(cycleRange)[min,max]=cycleRange;
     onContours?.(slices.map(slice=>slice.geometry));
     $('SectionStatus').textContent=selected?.visible&&!unitSectionNormal(selected.normal)
       ?'剖面法向不能为零。':!displayed.length?'请新建或显示一个剖面。'
@@ -170,7 +174,7 @@ export function createSectionView({host, camera, controls, scene, getState, draw
       bar.className='solid3d-section-colorbar';
       bar.style.background=colorScale(min,max);
       const units=fieldUnit?.(field)||(field.startsWith('s')||field==='vm'?'Pa':field.startsWith('u')?'m':'1');
-      legend.append(`${fieldLabels[field]}：${min.toExponential(4)} 至 ${max.toExponential(4)} ${units}`,bar);
+      legend.append(`${fieldLabel||fieldLabels[field]}：${min.toExponential(4)} 至 ${max.toExponential(4)} ${units}`,bar);
     }
 
     for (const {geometry,values} of slices) {

@@ -1,4 +1,5 @@
 'use strict';
+const RunControl=require('./run-control');
 // Structural dynamics workspace: modal, harmonic and implicit transient analyses on
 // CalculiX 2.22, explicit impact on OpenCourant 20261011. This module only creates
 // the run folder, dispatches to the adapters and stores their nodal frames.
@@ -13,7 +14,7 @@ const B3=require('./blast3d-runner');
 
 const RUNS=process.env.TENSORA_DYNAMICS_RUNS_DIR||path.join(__dirname,'calculation-data','dynamics'),DEFAULT_RUNS=RUNS;
 const KEEP_RUNS=8;
-const FIELD_ORDER=['ux','uy','uz','umag','vx','vy','vz','vmag','sxx','syy','szz','sxy','syz','sxz','vm','pressure','peeq','damage','phx','phy','phz'];
+const FIELD_ORDER=['ux','uy','uz','umag','vx','vy','vz','vmag','sxx','syy','szz','sxy','syz','sxz','vm','pressure','peeq','damage','phx','phy','phz','phsxx','phsyy','phszz','phsxy','phsyz','phsxz'];
 const PLANAR_ONLY=new Set(['uz','vz','syz','sxz','phz']);
 
 function available(){
@@ -36,7 +37,8 @@ function frameWriter(dir,dimension,nodeCount){
   let present=null;
   const frames=[];
   async function write(fields,value,extra){
-    present??=FIELD_ORDER.filter(key=>fields[key]&&!(dimension===2&&PLANAR_ONLY.has(key)));
+    nodeCount??=fields.ux.length;
+    present??=FIELD_ORDER.filter(key=>fields[key]&&!(dimension===2&&!fields.phsxx&&PLANAR_ONLY.has(key)));
     const stats={},blocks=[];
     for(const key of present){
       const values=fields[key]||new Float32Array(nodeCount).fill(NaN);
@@ -55,8 +57,8 @@ function frameWriter(dir,dimension,nodeCount){
 
 async function runDynamics(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runsDirectory=DEFAULT_RUNS}={}){
   const RUNS=runsDirectory;
-  const started=Date.now();
-  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:Date.now()-started,...extra});
+  const started=RunControl.now();
+  const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started,...extra});
   progress('preparing',0);
   const s=DS.normalize(payload?.settings);
   const model=fromPayload(payload);
@@ -69,21 +71,22 @@ async function runDynamics(payload,{signal,onProgress,timeoutMs=2*60*60*1000,run
   await pruneRuns(RUNS);
   const dir=await fs.mkdtemp(path.join(RUNS,'run-'));
   const runId=path.basename(dir);
-  const nodeCount=model.coords.length;
-  const writer=frameWriter(dir,model.dimension,nodeCount);
+  // Explicit 2D frames also carry the slab's mid-edge and centroid nodes.
+  const writer=frameWriter(dir,model.dimension,model.dimension===2&&s.analysis==='explicit'?null:model.coords.length);
   await fs.writeFile(path.join(dir,'request.json'),JSON.stringify({settings:s,dimension:model.dimension})).catch(()=>{});
   const adapter=solver==='calculix'?Calculix:Explicit;
   const outcome=await adapter.run(model,s,{dir,signal,timeoutMs,progress,writeFrame:writer.write});
   const frames=writer.frames;
-  if(!frames.length)throw Error('没有有效结果帧。');
+  const nodeCount=outcome.geometry?.nodes.length??model.coords.length;
+  if(!frames.length&&!(outcome.termination&&outcome.modes?.length))throw Error('没有有效结果帧。');
   const stats=modelStats(model,1);
   const summary={ok:true,runId,analysis:s.analysis,dimension:model.dimension,solver:outcome.solver,cpuThreads:outcome.cpuThreads,
     settings:s,nodeCount,fields:writer.fields(),frames,modes:outcome.modes||null,history:outcome.history||{},meta:{...outcome.meta,
-      nodes:nodeCount,elements:model.elements.length,mass:stats.mass,modelSize:stats.diagonal,
+      nodes:model.coords.length,elements:model.elements.length,mass:stats.mass,modelSize:stats.diagonal,
       materials:outcome.meta?.materials||model.materials.map(m=>({name:m.name,E:m.E,nu:m.nu,rho:m.rho}))},
-    completed:!outcome.termination,termination:outcome.termination||null,elapsedMs:Date.now()-started};
+    completed:!outcome.termination,termination:outcome.termination||null,elapsedMs:RunControl.now()-started};
   // 2D results carry their own mesh so the result page does not depend on later edits.
-  if(model.dimension===2)summary.geometry={nodes:model.coords.map(p=>[p[0],p[1]]),triangles:model.elements,
+  if(model.dimension===2)summary.geometry=outcome.geometry??{nodes:model.coords.map(p=>[p[0],p[1]]),triangles:model.elements,
     nodeNo:model.nodeNo,materials:Array.from(model.elementMaterial),materialNames:model.materials.map(m=>m.name)};
   await fs.writeFile(path.join(dir,'summary.json'),JSON.stringify(summary));
   progress(summary.completed?'complete':'partial',1);
@@ -140,4 +143,51 @@ async function readProbe(runId,nodeList,options={}){
   return {ok:true,nodes,fields:summary.fields,axis:summary.frames.map(frame=>frame.value),values};
 }
 
-module.exports={runDynamics,readFrame,readSummary,readProbe,available,RUNS,FIELD_ORDER};
+// Older saved frame binaries retain amplitudes. Index their original FRD once
+// and decode only the selected frequency without modifying the saved run.
+const legacyIndices=new Map();
+async function indexFrequencies(file,size){
+  const handle=await fs.open(file,'r'),chunk=1024*1024,buf=Buffer.alloc(chunk+96),ranges=[];
+  try{
+    for(let offset=0;offset<size;offset+=chunk){
+      const {bytesRead}=await handle.read(buf,0,buf.length,offset);
+      const part=buf.subarray(0,bytesRead);
+      for(let at=part.indexOf('  100C');at>=0&&at<chunk;at=part.indexOf('  100C',at+6)){
+        const key=part.toString('latin1',at+6,at+12),value=Number(part.toString('latin1',at+12,at+24));
+        const last=ranges.at(-1);
+        if(last&&last.key===key&&last.value===value)continue;
+        if(last)last.end=offset+at-1;
+        ranges.push({key,value,start:offset+at,end:size-1});
+      }
+    }
+  }finally{await handle.close();}
+  return ranges;
+}
+async function readLegacyCycle(runId,index,options={}){
+  const run=await readSummary(runId,options),frame=run.frames[index];
+  if(run.analysis!=='harmonic'||!frame||run.fields.includes('phsxx'))return null;
+  const file=path.join(options.runsDirectory||DEFAULT_RUNS,runId,'job.frd');
+  const stat=await fs.stat(file).catch(()=>null);
+  if(!stat)return null;
+  const tag=file+'|'+stat.size+'|'+stat.mtimeMs;
+  if(!legacyIndices.has(tag)){
+    const task=indexFrequencies(file,stat.size).catch(error=>{legacyIndices.delete(tag);throw error;});
+    legacyIndices.set(tag,task);
+    if(legacyIndices.size>4)legacyIndices.delete(legacyIndices.keys().next().value);
+  }
+  const ranges=await legacyIndices.get(tag);
+  for(const {start,end} of ranges.filter(r=>r.value===frame.value)){
+    let recovered=null;
+    await Calculix.readFrdSets(file,run.nodeCount,set=>{
+      const {PDISP,STRESS,STRESSI}=set.blocks;
+      if(![PDISP,STRESS,STRESSI].every(b=>b?.complete&&b.width>=6&&b.seen===run.nodeCount))return;
+      const fields=Calculix.harmonicFields(run.nodeCount,PDISP,STRESS,STRESSI);
+      const keys=Object.keys(fields).filter(k=>!run.fields.includes(k));
+      recovered={keys,bytes:Buffer.concat(keys.map(k=>Buffer.from(fields[k].buffer)))};
+    },undefined,{start,end});
+    if(recovered)return recovered;
+  }
+  return null;
+}
+
+module.exports={readLegacyCycle,runDynamics,readFrame,readSummary,readProbe,available,RUNS,FIELD_ORDER};

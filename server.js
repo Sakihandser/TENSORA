@@ -11,6 +11,8 @@
   算法思路是“路由分发 + 白名单式静态文件路径校验”：先判断是否命中材料 API，
   其余请求再映射到项目目录下的安全文件路径，防止 ../ 这类路径穿越访问项目外文件。
 */
+// Must load before the runners: it wraps child_process.spawn to track solver processes per run.
+const RunControl = require("./run-control");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
@@ -22,15 +24,159 @@ const { resolveCpuThreads, threadedEnvironment } = require("./cpu-threads");
 const { encodeCalculationModelBinary, decodeCalculationResultBinary } = require("./calculation-ipc");
 const {runOpenCourantBlast,serveBlastHistory}=require("./blast-runner");
 const {runDeformation}=require('./deformation-runner');
+// ------------------------------------------------------- specialty calculations
+// Every calculation request (deformation, 2D / 3D blast, FSI, dynamics) is
+// registered as a run: it can be listed, paused, continued and cancelled through
+// /api/specialty-runs whether the caller
+//  - streams progress (Accept: application/x-ndjson),
+//  - waits for the plain JSON response, or
+//  - detaches (X-Tensora-Detach: 1 or ?detach=1): 202 with the run id at once; the
+//    run then continues without the connection, /events re-attaches to its progress
+//    and /result returns the outcome (kept for SETTLED_KEEP_MS).
 const activeSpecialtyRuns=new Map();
-function openSpecialtyStream(response,controller){
-  if(response.destroyed)controller.abort();
-  controller.signal.throwIfAborted();
+const settledSpecialtyRuns=new Map();
+const SETTLED_KEEP_MS=2*60*60*1000,SETTLED_KEEP_COUNT=16;
+const SINGLE_RUN_MODULES={
+  blast3d:'已有三维爆破任务正在计算，请等待其完成或取消。',
+  fsi:'已有流固耦合任务正在计算，请等待其完成或取消。',
+  dynamics:'已有动力学任务正在计算，请等待其完成或取消。'};
+const runningByModule={blast3d:0,fsi:0,dynamics:0};
+
+function wantsDetach(request,requestUrl){
+  return /^(1|true|yes)$/i.test(String(request.headers['x-tensora-detach']??requestUrl.searchParams.get('detach')??''));
+}
+function specialtyRunLinks(id){
+  const root=`/api/specialty-runs/${id}`;
+  return {runId:id,statusUrl:root,eventsUrl:root+'/events',resultUrl:root+'/result',
+    pauseUrl:root+'/pause',resumeUrl:root+'/resume',cancelUrl:root+'/cancel'};
+}
+// Scalar progress fields only (phase, fraction, time, elapsed / remaining time).
+function progressSnapshot(message){
+  const snapshot={};
+  for(const [key,value] of Object.entries(message))
+    if(key!=='type'&&(value===null||['number','string','boolean'].includes(typeof value)))snapshot[key]=value;
+  return snapshot;
+}
+function specialtyRunInfo(entry){
+  return {...(entry.final||entry.run.info()),mode:entry.mode,...(entry.finishedAt?{finishedAt:entry.finishedAt}:{})};
+}
+function findSpecialtyRun(id){
+  pruneSettledRuns();
+  return activeSpecialtyRuns.get(id)||settledSpecialtyRuns.get(id)||null;
+}
+function pruneSettledRuns(){
+  const limit=Date.now()-SETTLED_KEEP_MS;
+  for(const [id,entry] of settledSpecialtyRuns)
+    if(entry.settledAt<limit||settledSpecialtyRuns.size>SETTLED_KEEP_COUNT)settledSpecialtyRuns.delete(id);
+}
+function openSpecialtyRun({module,plan,controller,mode,response}){
   const id=randomUUID();
-  activeSpecialtyRuns.set(id,controller);
-  response.once('close',()=>activeSpecialtyRuns.delete(id));
-  response.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Specialty-Run-Id':id});
-  response.flushHeaders();
+  const entry={id,module,mode,controller,listeners:new Set(),outcome:null,result:undefined,error:null,final:null,finishedAt:null};
+  entry.emit=message=>{
+    if(message.type==='progress')entry.run.progress=progressSnapshot(message);
+    if(message.type==='result'||message.type==='error')entry.outcome=message;
+    if(mode==='stream'&&!response.destroyed)response.write(JSON.stringify(message)+'\n');
+    for(const listener of [...entry.listeners])listener(message);
+  };
+  entry.run=RunControl.begin({id,module,key:plan.key,resume:plan.resume,label:plan.label,signal:controller.signal,emit:entry.emit});
+  activeSpecialtyRuns.set(id,entry);
+  return entry;
+}
+// Idempotent; readers of a run whose outcome is known await it so they never see
+// a half-finished state.
+function settleSpecialtyRun(entry){
+  entry.settling??=(async()=>{
+    await RunControl.finish(entry.run);
+    activeSpecialtyRuns.delete(entry.id);
+    const state=entry.run.discarded?'cancelled':entry.outcome?.type==='result'?'finished':'failed';
+    // After the end only a checkpoint kept for a later continuation is reported.
+    const kept=RunControl.keepsCheckpoint(entry.run);
+    entry.final={...entry.run.info(),state,durable:kept,...(kept?{}:{checkpoint:null})};
+    entry.finishedAt=new Date().toISOString();
+    entry.settledAt=Date.now();
+    // A monitor attached through /events ends with the outcome line.
+    for(const listener of [...entry.listeners])listener(entry.outcome||{type:'error',error:'计算已结束。'});
+    if(entry.mode==='detached'){settledSpecialtyRuns.set(entry.id,entry);pruneSettledRuns();}
+  })();
+  return entry.settling;
+}
+// Runs one calculation request. `execute(payload,{signal,onProgress})` calls the runner.
+async function serveSpecialtyRun(request,response,requestUrl,module,execute,{resultField='result'}={}){
+  if(request.method!=='POST'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
+  const streaming=request.headers.accept==='application/x-ndjson';
+  const mode=streaming?'stream':wantsDetach(request,requestUrl)?'detached':'wait';
+  const controller=new AbortController();
+  // Closing the connection cancels a streaming or waiting run. A detached run has
+  // already been answered (writableEnded) and keeps going.
+  response.once('close',()=>{if(!response.writableEnded)controller.abort();});
+  let entry=null,counted=false;
+  try{
+    if(SINGLE_RUN_MODULES[module]){
+      if(runningByModule[module]>=1)throw Error(SINGLE_RUN_MODULES[module]);
+      runningByModule[module]++;counted=true;
+    }
+    // A conforming damage mesh can exceed the ordinary 50 MB model upload.
+    const payload=JSON.parse(await readRequestBody(request,256*1024*1024));
+    const plan=await specialtyRunPlan(request,response,module,payload);
+    if(!plan)return;
+    if(response.destroyed)controller.abort();
+    controller.signal.throwIfAborted();
+    entry=openSpecialtyRun({module,plan,controller,mode,response});
+    response.setHeader('X-Specialty-Run-Id',entry.id);
+    if(mode==='stream'){
+      response.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
+      response.flushHeaders();
+    }else if(mode==='detached')sendJson(response,202,{ok:true,...specialtyRunLinks(entry.id),...specialtyRunInfo(entry)});
+    if(plan.resume)entry.emit({type:'run-state',state:'running',continuedFrom:plan.resume.time});
+    const result=await RunControl.within(entry.run,()=>execute(payload,{signal:controller.signal,
+      onProgress:progress=>entry.emit({type:'progress',...progress})}));
+    entry.result=result;
+    entry.emit({type:'result',[resultField]:result});
+    if(mode==='stream')response.end();
+    else if(mode==='wait'&&!response.destroyed)sendJson(response,200,result);
+  }catch(error){
+    if(entry){entry.error=error.message;entry.emit({type:'error',error:error.message});}
+    if(mode==='detached'&&entry){/* reported by /result and /events */}
+    else if(!response.destroyed){
+      if(response.headersSent)response.end();
+      else sendJson(response,400,{ok:false,error:error.message});
+    }
+  }finally{
+    if(counted)runningByModule[module]--;
+    if(entry)await settleSpecialtyRun(entry);
+  }
+}
+// NDJSON monitor of a run: its state, the latest progress, then live messages up
+// to the result or error line.
+function streamSpecialtyEvents(response,entry){
+  response.writeHead(200,{...CORS_HEADERS,'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Specialty-Run-Id':entry.id});
+  const write=message=>{if(!response.destroyed)response.write(JSON.stringify(message)+'\n');};
+  write({type:'run-state',...specialtyRunInfo(entry)});
+  if(entry.final){write(entry.outcome||{type:'error',error:entry.error||'计算已结束。'});response.end();return;}
+  if(entry.run.progress)write({type:'progress',...entry.run.progress});
+  const listener=message=>{
+    write(message);
+    if(message.type==='result'||message.type==='error'){entry.listeners.delete(listener);response.end();}
+  };
+  entry.listeners.add(listener);
+  response.once('close',()=>entry.listeners.delete(listener));
+}
+function sendSpecialtyResult(response,entry){
+  const info=specialtyRunInfo(entry);
+  if(!entry.final){sendJson(response,202,{ok:true,...info});return;}
+  sendJson(response,200,{...info,ok:info.state==='finished',
+    ...(entry.result!==undefined?{result:entry.result}:{}),...(entry.error?{error:entry.error}:{})});
+}
+// Header X-Tensora-Resume (ask / continue / fresh) decides whether a stored pause
+// checkpoint of the same model and settings is used. On "ask" with a checkpoint the
+// request is answered with 409 so the caller can choose.
+async function specialtyRunPlan(request,response,module,payload){
+  const plan=await RunControl.resolveResume(module,payload,request.headers['x-tensora-resume']);
+  if(plan.conflict){sendJson(response,409,{ok:false,code:'checkpoint',checkpoint:plan.conflict});return null;}
+  // Model name shown in the list of stored checkpoints (URI-encoded by the page).
+  let label='';
+  try{label=decodeURIComponent(String(request.headers['x-tensora-run-label']||'')).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,120);}catch{/* malformed */}
+  return {...plan,label};
 }
 const {runMazars}=require('./aster-deformation-runner');
 const {runCrackBand}=require('./oofem-fracture-runner');
@@ -43,7 +189,6 @@ const { SOLID_MODEL_BYTES_LIMIT, solidMeshJson }=require('./src/core/solid3d-mes
 const Blast3dCards=require('./blast3d-cards');
 const blast3d=require('./blast3d-runner');
 const fsi=require('./fsi-runner');
-let blast3dRunning=0,fsiRunning=0,dynamicsRunning=0;
 const dynamics=require('./dynamics-runner');
 
 // 项目根目录、材料库文件位置，以及用户可选生成的计算 TXT 目录。
@@ -661,7 +806,10 @@ async function handleRequest(request, response) {
       instance: process.env.TENSORA_INSTANCE || (HEADLESS_SERVICE ? "default" : "desktop"),
       strictPort: STRICT_PORT, maxPortAttempts: MAX_PORT_ATTEMPTS,
       uptimeSec: Math.round((Date.now() - SERVER_STARTED_AT) / 1000),
-      activeRuns: { blast3d: blast3dRunning, fsi: fsiRunning, dynamics: dynamicsRunning, streaming: activeSpecialtyRuns.size },
+      activeRuns: { ...runningByModule, total: activeSpecialtyRuns.size,
+        streaming: [...activeSpecialtyRuns.values()].filter(entry=>entry.mode==='stream').length,
+        detached: [...activeSpecialtyRuns.values()].filter(entry=>entry.mode==='detached').length,
+        paused: RunControl.list().filter(run=>run.state==='paused').length },
       solvers: { dynamics: dynamics.available(), blast3d: blast3d.available(), fsi: fsi.available() },
     });
     return;
@@ -827,50 +975,78 @@ async function handleRequest(request, response) {
     sendJson(response, 405, { error: "Method not allowed" });
     return;
   }
-  const specialtyCancel=requestUrl.pathname.match(/^\/api\/specialty-runs\/([a-f0-9-]{36})\/cancel$/);
-  if(specialtyCancel){
+  // All open runs, or pause / continue of every open run at once (e.g. before
+  // taking the computer away).
+  const specialtyAll=requestUrl.pathname.match(/^\/api\/specialty-runs(?:\/(pause|resume))?\/?$/);
+  if(specialtyAll){
+    if(!specialtyAll[1]){
+      if(request.method!=='GET'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
+      pruneSettledRuns();
+      sendJson(response,200,{ok:true,runs:[...activeSpecialtyRuns.values()].map(entry=>({...specialtyRunLinks(entry.id),...specialtyRunInfo(entry)})),
+        finished:[...settledSpecialtyRuns.values()].map(entry=>({...specialtyRunLinks(entry.id),...specialtyRunInfo(entry)}))});
+      return;
+    }
     if(request.method!=='POST'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
-    activeSpecialtyRuns.get(specialtyCancel[1])?.abort(Error('计算已取消。'));
+    const entries=[...activeSpecialtyRuns.values()];
+    const results=await Promise.all(entries.map(async entry=>{
+      try{return {...(await (specialtyAll[1]==='pause'?entry.run.pause():entry.run.resume())),mode:entry.mode};}
+      catch(error){return {...specialtyRunInfo(entry),error:error.message};}
+    }));
+    sendJson(response,200,{ok:results.every(item=>!item.error),runs:results});
+    return;
+  }
+  const specialtyRoute=requestUrl.pathname.match(/^\/api\/specialty-runs\/([a-f0-9-]{36})(?:\/(pause|resume|cancel|events|result))?$/);
+  if(specialtyRoute){
+    const [,id,action]=specialtyRoute;
+    const method=['pause','resume','cancel'].includes(action)?'POST':'GET';
+    if(request.method!==method){response.setHeader('Allow',method);sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
+    const entry=findSpecialtyRun(id);
+    if(action==='cancel'){
+      // An explicit cancel also discards the run's pause checkpoint.
+      if(entry&&!entry.final){entry.run.discarded=true;entry.controller.abort(Error('计算已取消。'));}
+      response.writeHead(204).end();
+      return;
+    }
+    if(!entry){sendJson(response,404,{ok:false,error:'计算任务已结束或不存在。'});return;}
+    if(entry.outcome&&!entry.final)await settleSpecialtyRun(entry);
+    if(action==='events'){streamSpecialtyEvents(response,entry);return;}
+    if(action==='result'){sendSpecialtyResult(response,entry);return;}
+    if(!action){sendJson(response,200,{ok:true,...specialtyRunLinks(id),...specialtyRunInfo(entry)});return;}
+    // Pause / continue freezes or thaws all solver processes of the run.
+    if(entry.final){sendJson(response,409,{ok:false,error:'计算任务已结束。',...specialtyRunInfo(entry)});return;}
+    try{sendJson(response,200,{ok:true,...(await (action==='pause'?entry.run.pause():entry.run.resume())),mode:entry.mode});}
+    catch(error){sendJson(response,500,{ok:false,error:error.message});}
+    return;
+  }
+  // Pause checkpoints kept after TENSORA was closed while a calculation was paused.
+  if(requestUrl.pathname==='/api/checkpoints'){
+    if(request.method!=='GET'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
+    sendJson(response,200,{ok:true,checkpoints:await RunControl.listCheckpoints()});
+    return;
+  }
+  const checkpointEntry=requestUrl.pathname.match(/^\/api\/checkpoints\/([a-f0-9]{40})$/);
+  if(checkpointEntry){
+    if(request.method!=='DELETE'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
+    if(RunControl.inUse(checkpointEntry[1])){sendJson(response,409,{ok:false,error:'该检查点正被一个计算使用，请先结束该计算。'});return;}
+    await RunControl.dropCheckpoint(checkpointEntry[1],{removeWork:true});
     response.writeHead(204).end();
     return;
   }
   if (requestUrl.pathname === '/api/deformation-runs') {
-    if(request.method!=='POST'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
-    const controller=new AbortController();
-    response.once('close',()=>{if(!response.writableEnded)controller.abort();});
-    const streaming=request.headers.accept==='application/x-ndjson';
-    const emit=message=>{if(!response.destroyed)response.write(JSON.stringify(message)+'\n');};
-    try{
-      const payload=JSON.parse(await readRequestBody(request,256*1024*1024));
-      if(streaming)openSpecialtyStream(response,controller);
+    await serveSpecialtyRun(request,response,requestUrl,'deformation',(payload,options)=>{
       if(payload.solid&&payload.settings?.solver==='phast')throw Error('三维损伤变形使用 CalculiX。PhAST 相场断裂适用于二维平面应变。');
       if(payload.settings?.solver==='aster'&&!payload.solid)throw Error('Mazars 材料须在三维损伤变形中使用 Code_Aster。');
       if(payload.settings?.solver==='oofem'&&!payload.solid)throw Error('裂带材料须在三维损伤变形中使用 OOFEM。');
       const runs={aster:runMazars,phast:runFracture,oofem:runCrackBand,opencourant:runOpenCourantDeformation};
       const run=Object.hasOwn(runs,payload.settings?.solver)?runs[payload.settings.solver]:runDeformation;
       const model=payload.solid?solid3d.deformationModelFromSolid(payload.solid.mesh,payload.solid.settings):payload.model;
-      const result=await run(model,payload.settings,{signal:controller.signal,onProgress:streaming?progress=>emit({type:'progress',...progress}):undefined});
-      if(streaming){emit({type:'result',result});response.end();}else sendJson(response,200,result);
-    }catch(error){if(!response.destroyed){if(streaming&&response.headersSent){emit({type:'error',error:error.message});response.end();}else sendJson(response,400,{ok:false,error:error.message});}}
+      return run(model,payload.settings,options);
+    });
     return;
   }
   if (requestUrl.pathname === "/api/blast-runs") {
-    if (request.method !== "POST") { sendJson(response, 405, {ok:false,error:"Method not allowed"}); return; }
-    const streaming = request.headers.accept === "application/x-ndjson";
-    const emit = message => { if (!response.destroyed) response.write(JSON.stringify(message)+"\n"); };
-    const controller = new AbortController();
-    response.once("close",()=>{if(!response.writableEnded)controller.abort();});
-    try {
-      // A conforming damage mesh can exceed the ordinary 50 MB model upload.
-      const payload = JSON.parse(await readRequestBody(request, 256 * 1024 * 1024));
-      if(streaming)openSpecialtyStream(response,controller);
-      const history=await runBlastCore(payload.model, payload.settings, {lazy:true,signal:controller.signal,
-        onProgress:streaming ? progress=>emit({type:"progress",...progress}) : undefined});
-      if(streaming) {emit({type:"result",history});response.end();} else sendJson(response,200,history);
-    } catch (error) {
-      if(streaming && response.headersSent) {emit({type:"error",error:error.message});response.end();}
-      else sendJson(response, 400, {ok:false,error:error.message});
-    }
+    await serveSpecialtyRun(request,response,requestUrl,'blast2d',
+      (payload,options)=>runBlastCore(payload.model,payload.settings,{lazy:true,...options}),{resultField:'history'});
     return;
   }
   if (requestUrl.pathname === "/api/blast3d-status" && request.method === "GET") {
@@ -878,21 +1054,7 @@ async function handleRequest(request, response) {
     return;
   }
   if (requestUrl.pathname === "/api/blast3d-runs") {
-    if(request.method!=='POST'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
-    const controller=new AbortController();
-    response.once('close',()=>{if(!response.writableEnded)controller.abort();});
-    const streaming=request.headers.accept==='application/x-ndjson';
-    const emit=message=>{if(!response.destroyed)response.write(JSON.stringify(message)+'\n');};
-    try{
-      if(blast3dRunning>=1)throw Error('已有三维爆破任务正在计算，请等待其完成或取消。');
-      blast3dRunning++;
-      try{
-        const payload=JSON.parse(await readRequestBody(request,256*1024*1024));
-        if(streaming)openSpecialtyStream(response,controller);
-        const result=await blast3d.runBlast3d(payload,{signal:controller.signal,onProgress:streaming?progress=>emit({type:'progress',...progress}):undefined});
-        if(streaming){emit({type:'result',result});response.end();}else sendJson(response,200,result);
-      }finally{blast3dRunning--;}
-    }catch(error){if(!response.destroyed){if(streaming&&response.headersSent){emit({type:'error',error:error.message});response.end();}else sendJson(response,400,{ok:false,error:error.message});}}
+    await serveSpecialtyRun(request,response,requestUrl,'blast3d',(payload,options)=>blast3d.runBlast3d(payload,options));
     return;
   }
   const blast3dProbe=requestUrl.pathname.match(/^\/api\/blast3d-runs\/(run-[A-Za-z0-9_-]+)\/probe$/);
@@ -917,21 +1079,7 @@ async function handleRequest(request, response) {
     return;
   }
   if (requestUrl.pathname === "/api/fsi-runs") {
-    if(request.method!=='POST'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
-    const controller=new AbortController();
-    response.once('close',()=>{if(!response.writableEnded)controller.abort();});
-    const streaming=request.headers.accept==='application/x-ndjson';
-    const emit=message=>{if(!response.destroyed)response.write(JSON.stringify(message)+'\n');};
-    try{
-      if(fsiRunning>=1)throw Error('已有流固耦合任务正在计算，请等待其完成或取消。');
-      fsiRunning++;
-      try{
-        const payload=JSON.parse(await readRequestBody(request,256*1024*1024));
-        if(streaming)openSpecialtyStream(response,controller);
-        const result=await fsi.runFsi(payload,{signal:controller.signal,onProgress:streaming?progress=>emit({type:'progress',...progress}):undefined});
-        if(streaming){emit({type:'result',result});response.end();}else sendJson(response,200,result);
-      }finally{fsiRunning--;}
-    }catch(error){if(!response.destroyed){if(streaming&&response.headersSent){emit({type:'error',error:error.message});response.end();}else sendJson(response,400,{ok:false,error:error.message});}}
+    await serveSpecialtyRun(request,response,requestUrl,'fsi',(payload,options)=>fsi.runFsi(payload,options));
     return;
   }
   const fsiFrame=requestUrl.pathname.match(/^\/api\/fsi-runs\/(run-[A-Za-z0-9_-]+)(?:\/frames\/(\d+))?$/);
@@ -950,21 +1098,7 @@ async function handleRequest(request, response) {
     return;
   }
   if (requestUrl.pathname === "/api/dynamics-runs") {
-    if(request.method!=='POST'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
-    const controller=new AbortController();
-    response.once('close',()=>{if(!response.writableEnded)controller.abort();});
-    const streaming=request.headers.accept==='application/x-ndjson';
-    const emit=message=>{if(!response.destroyed)response.write(JSON.stringify(message)+'\n');};
-    try{
-      if(dynamicsRunning>=1)throw Error('已有动力学任务正在计算，请等待其完成或取消。');
-      dynamicsRunning++;
-      try{
-        const payload=JSON.parse(await readRequestBody(request,256*1024*1024));
-        if(streaming)openSpecialtyStream(response,controller);
-        const result=await dynamics.runDynamics(payload,{signal:controller.signal,onProgress:streaming?progress=>emit({type:'progress',...progress}):undefined});
-        if(streaming){emit({type:'result',result});response.end();}else sendJson(response,200,result);
-      }finally{dynamicsRunning--;}
-    }catch(error){if(!response.destroyed){if(streaming&&response.headersSent){emit({type:'error',error:error.message});response.end();}else sendJson(response,400,{ok:false,error:error.message});}}
+    await serveSpecialtyRun(request,response,requestUrl,'dynamics',(payload,options)=>dynamics.runDynamics(payload,options));
     return;
   }
   const dynamicsProbe=requestUrl.pathname.match(/^\/api\/dynamics-runs\/(run-[A-Za-z0-9_-]+)\/probe$/);
@@ -977,8 +1111,11 @@ async function handleRequest(request, response) {
   if (dynamicsFrame && request.method === "GET") {
     try{
       if(dynamicsFrame[2]===undefined){sendJson(response,200,await dynamics.readSummary(dynamicsFrame[1]));return;}
-      const data=await dynamics.readFrame(dynamicsFrame[1],Number(dynamicsFrame[2]));
-      response.writeHead(200,{...CORS_HEADERS,'Content-Type':'application/octet-stream','Cache-Control':'no-store','Content-Length':data.length});
+      const index=Number(dynamicsFrame[2]);
+      let data=await dynamics.readFrame(dynamicsFrame[1],index);
+      const extra=requestUrl.searchParams.has('cycle')?await dynamics.readLegacyCycle(dynamicsFrame[1],index):null;
+      if(extra)data=Buffer.concat([data,extra.bytes]);
+      response.writeHead(200,{...CORS_HEADERS,...(extra?{'X-Dynamics-Cycle-Fields':extra.keys.join(',')}:{}),'Content-Type':'application/octet-stream','Cache-Control':'no-store','Content-Length':data.length});
       response.end(data);
     }catch(error){sendJson(response,404,{ok:false,error:'动力学结果已清理或不存在，请重新计算。'});}
     return;
@@ -1120,4 +1257,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { runCalculationCore, executeCalculationCoreBinary, runBlastCore, applyMaterialBinding, normalizeMaterialPayload, parseServerCliArgs };
+module.exports = { runCalculationCore, executeCalculationCoreBinary, runBlastCore, applyMaterialBinding, normalizeMaterialPayload, parseServerCliArgs, handleRequest };

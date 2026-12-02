@@ -373,7 +373,7 @@ function initializeDeformation(){
       settings.materials=Object.fromEntries(model.materials.map(m=>[m.id,deformationCardForModel(saved,m.id).card]));
       if(settings.solver==='phast'&&(settings.finiteStrain||settings.planeMode!==1))throw Error('PhAST 断裂路径目前要求小变形平面应变。');
       if(settings.solver==='opencourant'&&settings.planeMode!==1)throw Error('OpenCourant 二维损伤变形按平面应变单层薄片计算，请选择平面应变。');      status.textContent=settings.solver==='phast'?'PhAST 正在进行相场断裂求解…':settings.solver==='opencourant'?'OpenCourant 正在进行显式准静态求解…':'CalculiX 正在进行增量非线性求解…';
-      const response=await window.fetchSpecialtyRun(controller,'./api/deformation-runs',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},body:JSON.stringify({model,settings})});
+      const response=await window.fetchSpecialtyRun(controller,'./api/deformation-runs',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},body:JSON.stringify({model,settings}),tensoraRunKey:'deformation2d'});
       const result=await readDeformationRunResponse(response,p=>{if(ticket===deformationTicket)updateDeformationProgress({...p,phase:p.phase==='complete'?'processing':p.phase,running:true});});if(!response.ok||!result.ok)throw Error(result.error||'求解失败');
       if(ticket!==deformationTicket||!deformationEnabled)return;stopDeformationPlayback();deformationResult=result;
       syncFractureControls();

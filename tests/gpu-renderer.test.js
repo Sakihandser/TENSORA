@@ -123,3 +123,17 @@ test("wavefront segments retain local-coordinate precision and CSS line width at
   const empty=context.buildGpuSegments([],nodes,[0,1,1,1],built.vertices);
   assert.equal(empty.vertices,built.vertices);assert.equal(empty.count,0);
 });
+
+test("modal and harmonic playback share mesh storage with the reference overlay",()=>{
+  const {api,context,ctx,view,calls}=harness(),owner={};
+  const phases=[[90,0,0],[0,-90,0]];
+  const build=reuse=>context.buildGpuContour([[1e8,0],[1e8+.125,0],[1e8,1]],[[0,1,2]],[1,2,3],
+    ()=>({ux:[1,2,3],uy:[-1,0,1]}),()=>[.2,.3,.4,1],phases,reuse);
+  const options={dynamic:true,phases:true,factor:2,reference:[0,0,0,.5]};
+  api.draw(ctx,view,2,owner,"contour",1,build,{...options,cycle:0});
+  api.draw(ctx,view,2,owner,"contour",1,build,{...options,cycle:.7});
+  assert.equal(calls.count,3);assert.equal(calls.draws,4);
+  assert.equal(calls.uploads,1);assert.equal(calls.updates,0);
+  assert.equal(calls.vertices[13],.125);assert.ok(Math.abs(calls.vertices[11]-Math.PI/2)<1e-6);
+  assert.equal(calls.uniforms.uCycle,.7);
+});

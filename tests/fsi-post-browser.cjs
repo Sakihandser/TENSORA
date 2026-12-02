@@ -49,6 +49,10 @@ const data=(run,nodes,speed)=>Buffer.from(Float32Array.from(run.fields.flatMap(k
     await page.locator('#professionalMenu summary').click();
     await page.evaluate(async({run,model})=>{await setFsiResult(run,{model});setPage('fsi-results');},{run:run2,model:model2});
     assert.equal(await page.locator('#fsiScale').inputValue(),'1');
+    await page.locator('#fsiLoop').uncheck();
+    await page.click('#fsiPlay');
+    await page.waitForFunction(()=>fsiFrameIndex===0);
+    await page.waitForFunction(()=>fsiFrameIndex===1&&fsiPlayback===null);
     await page.locator('#fsiStreamlines').check();
     await page.waitForFunction(()=>document.getElementById('fsiStreamStatus').textContent.includes('32 条当前帧流线 · 结构附近'));
     await page.click('#fsiFocusSolid');
@@ -120,6 +124,27 @@ const data=(run,nodes,speed)=>Buffer.from(Float32Array.from(run.fields.flatMap(k
     await page.locator('#solid3dFsiStreamlines').waitFor({state:'visible',timeout:4000}).catch(async error=>{
       console.log(await page.locator('#solid3dStatus').textContent(),await page.locator('#solid3dFsiPreflight').innerText(),errors);throw error;
     });
+    // A time step updates the same Three.js surface attributes in place.
+    await page.evaluate(async()=>{
+      const {Mesh}=await import('./src/vendor/three/three.module.js');
+      const draw=Mesh.prototype.onBeforeRender;
+      Mesh.prototype.onBeforeRender=function(...args){
+        draw.apply(this,args);
+        if(!this.userData.frameDrawable||!this.userData.surface)return;
+        const position=this.geometry.attributes.position;
+        if(!window.fsiFirstSurface)window.fsiFirstSurface={mesh:this,position,version:position.version};
+        const first=window.fsiFirstSurface;
+        if(this===first.mesh&&position===first.position&&position.version>first.version){
+          window.fsiReusedSurface=true;Mesh.prototype.onBeforeRender=draw;
+        }
+      };
+    });
+    await page.waitForFunction(()=>Boolean(window.fsiFirstSurface));
+    await page.locator('#solid3dFsiLoop').uncheck();
+    await page.click('#solid3dPlayFsi');
+    await page.waitForFunction(()=>window.fsiReusedSurface);
+    await page.waitForFunction(()=>document.querySelector('#solid3dFsiFrame').value==='1'
+      &&document.querySelector('#solid3dPlayFsi').textContent==='播放 / 暂停');
     await page.locator('#solid3dFsiStreamlines').check();
     assert.equal(await page.locator('#solid3dFsiScale').inputValue(),'1');
     await page.waitForFunction(()=>document.getElementById('solid3dFsiStreamStatus').textContent.includes('64 条当前帧流线 · 结构附近'));
