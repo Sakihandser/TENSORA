@@ -166,6 +166,7 @@ const data=(run,nodes,speed)=>Buffer.from(Float32Array.from(run.fields.flatMap(k
     await page.click('#solid3dFsiApplyLine');
     await page.waitForFunction(()=>document.getElementById('solid3dFsiLineStatus').textContent.includes('长度 0.6 m'));
     await page.locator('#solid3dAddSection').click();
+    await page.locator('#solid3dSectionList button').first().click();
     await page.selectOption('#solid3dSectionPlane','YZ');
     await page.fill('#solid3dSectionX','0.5');
     await page.locator('#solid3dSectionX').press('Tab');

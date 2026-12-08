@@ -11,6 +11,7 @@ const DYN_FORM={planeMode:['dynPlane','number'],elementOrder:['dynOrder','text']
   rayleighAlpha:['dynAlpha','number'],rayleighBeta:['dynBeta','number'],explicitEndTime:['dynExplicitEnd','number'],explicitFrames:['dynExplicitFrames','number'],
   timeStepScale:['dynDtScale','number'],minTimeStep:['dynMinDt','number'],friction:['dynFriction','number'],contact:['dynContact','check'],selfContact:['dynSelfContact','check'],
   explicitTimeStep:['dynStepCap','number'],deleteDistorted:['dynDeleteDistorted','check'],minVolumeRatio:['dynMinVolumeRatio','number'],
+  postImpactRigid:['dynPostImpactRigid','check'],
   initialTimeStep:['dynInitDt','number'],minStepAction:['dynMinStepAction','text'],maxVolumeRatio:['dynMaxVolumeRatio','number'],
   explicitLoads:['dynExplicitLoads','check']};
 const DYN_LOAD={shape:['dynLoadShape','text'],factor:['dynLoadFactor','number'],frequency:['dynLoadFrequency','number'],duration:['dynLoadDuration','number'],rise:['dynLoadRise','number']};

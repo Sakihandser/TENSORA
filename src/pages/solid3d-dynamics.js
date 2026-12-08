@@ -17,7 +17,7 @@ const FORM={analysis:'solid3dDynAnalysis',elementOrder:'solid3dDynOrder',threads
   explicitEndTime:'solid3dDynExplicitEnd',explicitFrames:'solid3dDynExplicitFrames',timeStepScale:'solid3dDynDtScale',minTimeStep:'solid3dDynMinDt',friction:'solid3dDynFriction',
   explicitTimeStep:'solid3dDynStepCap',minVolumeRatio:'solid3dDynMinVolumeRatio',initialTimeStep:'solid3dDynInitDt',minStepAction:'solid3dDynMinStepAction',
   maxVolumeRatio:'solid3dDynMaxVolumeRatio',maxAspectRatio:'solid3dDynMaxAspect'};
-const CHECKS={contact:'solid3dDynContact',selfContact:'solid3dDynSelfContact',explicitLoads:'solid3dDynExplicitLoads',deleteDistorted:'solid3dDynDeleteDistorted'};
+const CHECKS={contact:'solid3dDynContact',selfContact:'solid3dDynSelfContact',postImpactRigid:'solid3dDynPostImpactRigid',explicitLoads:'solid3dDynExplicitLoads',deleteDistorted:'solid3dDynDeleteDistorted'};
 const LOAD={shape:'solid3dDynLoadShape',factor:'solid3dDynLoadFactor',frequency:'solid3dDynLoadFrequency',duration:'solid3dDynLoadDuration',rise:'solid3dDynLoadRise'};
 const GRAVITY=['solid3dDynGx','solid3dDynGy','solid3dDynGz'];
 const TEXT=new Set(['analysis','elementOrder','shape','transientMethod','minStepAction']);
@@ -104,6 +104,7 @@ export function createDynamicsPanel(ctx){
     $('solid3dDynStepCap').value=DS.DEFAULTS.explicitTimeStep;
     $('solid3dDynMinVolumeRatio').value=DS.DEFAULTS.minVolumeRatio;
     $('solid3dDynDeleteDistorted').checked=DS.DEFAULTS.deleteDistorted;
+    $('solid3dDynPostImpactRigid').checked=DS.DEFAULTS.postImpactRigid;
     $('solid3dDynInitDt').value=DS.DEFAULTS.initialTimeStep;
     $('solid3dDynMinStepAction').value=DS.DEFAULTS.minStepAction;
     $('solid3dDynMaxVolumeRatio').value=DS.DEFAULTS.maxVolumeRatio;

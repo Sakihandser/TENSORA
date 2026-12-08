@@ -18,6 +18,8 @@ const {meshCpuThreads}=require('./cpu-threads');
 const {tetData}=require('./solid3d');
 const RunControl=require('./run-control');
 const Restart=require('./opencourant-restart');
+const FreeFlight=require('./dynamics-free-flight');
+const PostImpact=require('./dynamics-post-impact');
 const {f20,i10,title}=Cards;
 const ENGINE_LINE=/NC=\s*(\d+)\s+T=\s*([-+0-9.Ee]+)\s+DT=\s*([-+0-9.Ee]+)/;
 const MAX_CONTACT_PARTS=12;
@@ -88,7 +90,7 @@ function geometry(m){
   return {coordinates,elements,fixed,loads,segments,weights:quadArea.map(Math.abs),partCount:parts.count,thickness:H,M,mesh,modelCount:N,kind:'slab'};
 }
 
-function buildDecks(m,s){
+function buildDecks(m,s,allowFreeFlight=true){
   const g=geometry(m);
   // Aspect-ratio deletion is defined for tetrahedra only (the slab thickness sets the brick aspect).
   const aspect=g.kind==='tetra'&&s.deleteDistorted?s.maxAspectRatio||0:0;
@@ -112,8 +114,41 @@ function buildDecks(m,s){
     materials.set(index,{id,index,label,name:base.name,...Cards.materialLines(card,{id,name:base.name,rho:base.rho,E:base.E,nu:base.nu},base.name)});
   }
   const list=[...materials.values()];
+  // Characteristic element size (contact gap) and wave speed (time step estimate).
+  let minEdge=Infinity;
+  for(const e of g.elements){
+    const p=e.nodes.map(n=>g.coordinates[n]),pairs=g.kind==='tetra'?[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]]:[[0,1],[1,2],[2,3],[3,0]];
+    for(const [a,b] of pairs)minEdge=Math.min(minEdge,Math.hypot(...sub(p[a],p[b])));
+  }
+  const wave=Math.max(...list.map(mat=>Math.sqrt((mat.K+4*mat.G/3)/mat.rho)));
+  // Planar rigid walls, normal oriented toward the model.
+  const center=[0,1,2].map(d=>g.coordinates.reduce((a,p)=>a+p[d],0)/g.coordinates.length);
+  const walls=s.walls.map((wall,k)=>{
+    let normal=m.dimension===2?[wall.normal[0],wall.normal[1],0]:wall.normal;
+    const length=Math.hypot(...normal);
+    if(!(length>0))throw Error(`刚性墙 ${k+1} 的法向在平面内为零。`);
+    normal=normal.map(v=>v/length);
+    const point=m.dimension===2?[wall.point[0],wall.point[1],0]:wall.point;
+    if(dot(sub(center,point),normal)<0)normal=normal.map(v=>-v||0);
+    const behind=g.coordinates.filter(p=>dot(sub(p,point),normal)<-1e-9*Math.max(1,Math.hypot(...p))).length;
+    if(behind)throw Error(`刚性墙 ${k+1} 穿过模型（${behind} 个节点在墙后），请调整墙的位置。`);
+    return {point,normal,friction:wall.friction};
+  });
+  const gap=0.1*minEdge;
+  const stableStep=s.timeStepScale*minEdge/wave;
+  const gravity=m.dimension===2?[s.gravity[0],s.gravity[1],0]:s.gravity;
+  const velocities=Array.from({length:g.partCount},(_,k)=>(s.bodies[String(k+1)]?.velocity||[0,0,0])
+    .map((v,d)=>m.dimension===2&&d===2?0:v));
+  const flight=allowFreeFlight?FreeFlight.plan(g,s,velocities,gravity,walls,gap,stableStep):null;
+  const postImpact=flight?.freeThroughEnd?null:PostImpact.setup(g,s,materials);
+  if(flight)for(const e of g.elements)flight.parts[e.part].mass+=g.weights[e.id-1]*m.materials[e.material].rho;
   S.push('/NODE','#  node_ID                 Xc                  Yc                  Zc');
-  g.coordinates.forEach(([x,y,z],i)=>S.push(i10(i+1)+f20(x)+f20(y)+f20(z)));
+  g.coordinates.forEach((p,i)=>{
+    const u=flight?.handoff[flight.nodePart[i]].u;
+    S.push(i10(i+1)+p.map((v,d)=>f20(u?v+u[d]:v)).join(''));
+  });
+  // The solver computes each auxiliary node's centre of mass from its own part.
+  if(postImpact)for(const id of postImpact.ids)S.push(i10(id)+[0,0,0].map(f20).join(''));
   for(const mat of list)for(const line of mat.lines)S.push(line);
   S.push('/PROP/SOLID/1',g.kind==='tetra'?'tet4 explicit':'plane-strain slab brick',
     '#   Isolid    Ismstr      Iale     Icpre  Itetra10     Inpts   Itetra4    Iframe                  Dn',
@@ -140,21 +175,25 @@ function buildDecks(m,s){
   const partNodes=Array.from({length:g.partCount},()=>new Set());
   for(const e of g.elements)for(const n of e.nodes)partNodes[e.part].add(n+1);
   const partGroups=partNodes.map((set,k)=>set.size?group(`part ${k+1} nodes`,[...set].sort((a,b)=>a-b)):0);
+  if(postImpact)postImpact.ids.forEach((id,k)=>S.push(...PostImpact.bodyCard(id,partGroups[k],k)));
   // Initial velocities per part (2D: in-plane components only).
   const bodies=[];
   for(let k=0;k<g.partCount;k++){
-    const v=(s.bodies[String(k+1)]?.velocity||[0,0,0]).map((x,d)=>m.dimension===2&&d===2?0:x);
-    bodies.push({part:k+1,nodes:partNodes[k].size,velocity:v});
-    if(v.some(x=>x!==0))S.push(`/INIVEL/TRA/${++cardId}`,`part ${k+1} initial velocity`,'#                 Vx                  Vy                  Vz   Gnod_id   Skew_id',
-      f20(v[0])+f20(v[1])+f20(v[2])+i10(partGroups[k])+i10(0),'#             tstart   sens_ID',f20(0)+i10(0));
+    const v=flight?flight.handoff[k].v:velocities[k];
+    bodies.push({part:k+1,nodes:partNodes[k].size,velocity:velocities[k]});
+    if(v.some(x=>x!==0)){
+      const nodes=postImpact?group('initial velocity nodes',[...partNodes[k],postImpact.ids[k]]):partGroups[k];
+      S.push(`/INIVEL/TRA/${++cardId}`,`part ${k+1} initial velocity`,'#                 Vx                  Vy                  Vz   Gnod_id   Skew_id',
+        f20(v[0])+f20(v[1])+f20(v[2])+i10(nodes)+i10(0),'#             tstart   sens_ID',f20(0)+i10(0));
+    }
   }
   const allNodes=group('all nodes',g.coordinates.map((_,i)=>i+1));
+  const gravityNodes=postImpact&&gravity.some(a=>a!==0)?group('gravity nodes',Array.from({length:g.coordinates.length+g.partCount},(_,i)=>i+1)):allNodes;
   const constant=++cardId;
   S.push(`/FUNCT/${constant}`,'constant','#                  X                   Y',f20(0)+f20(1),f20(s.explicitEndTime*10)+f20(1));
-  const gravity=m.dimension===2?[s.gravity[0],s.gravity[1],0]:s.gravity;
   gravity.forEach((value,d)=>{if(value!==0)S.push(`/GRAV/${++cardId}`,`gravity ${'XYZ'[d]}`,
     '#funct_IDT       DIR   skew_ID sensor_ID  grnod_ID                      Ascale_x            Fscale_Y',
-    i10(constant)+'XYZ'[d].padStart(10)+i10(0)+i10(0)+i10(allNodes)+' '.repeat(10)+f20(1)+f20(value));});
+    i10(constant)+'XYZ'[d].padStart(10)+i10(0)+i10(0)+i10(gravityNodes)+' '.repeat(10)+f20(1)+f20(value));});
   // External loads of the model with the chosen time history.
   let loadedNodes=0,loadSamples=null;
   if(s.explicitLoads){
@@ -173,19 +212,11 @@ function buildDecks(m,s){
     for(const {d,value,ids} of byValue.values())S.push(`/CLOAD/${++cardId}`,'external load','#funct_IDT       Dir   skew_ID sensor_ID  grnod_ID   Itypfun             Ascalex             Fscaley',
       i10(funct)+'XYZ'[d].padStart(10)+i10(0)+i10(0)+i10(group('load',ids))+i10(0)+f20(1)+f20(value));
   }
-  // Characteristic element size (contact gap) and wave speed (time step estimate).
-  let minEdge=Infinity;
-  for(const e of g.elements){
-    const p=e.nodes.map(n=>g.coordinates[n]),pairs=g.kind==='tetra'?[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]]:[[0,1],[1,2],[2,3],[3,0]];
-    for(const [a,b] of pairs)minEdge=Math.min(minEdge,Math.hypot(...sub(p[a],p[b])));
-  }
-  const wave=Math.max(...list.map(mat=>Math.sqrt((mat.K+4*mat.G/3)/mat.rho)));
   const erosion=s.deleteDistorted||action==='delete'||list.some(mat=>mat.erodes);
   // Contact between parts: each ordered pair (secondary nodes of i, main surface of j).
   const segmentsByPart=Array.from({length:g.partCount},()=>[]);
   for(const seg of g.segments)segmentsByPart[seg.part].push(seg.nodes);
   const surfaceNodes=segmentsByPart.map(list=>[...new Set(list.flat())].map(n=>n+1).sort((a,b)=>a-b));
-  const gap=0.1*minEdge;
   const contacts=[];
   const surface=(name,segs)=>{const id=++cardId;S.push(`/SURF/SEG/${id}`,title(name));segs.forEach((seg,k)=>S.push(i10(k+1)+seg.map(n=>i10(n+1)).join('')));return id;};
   const contact=(name,nodeGroup,surfaceId,igap)=>S.push(`/INTER/TYPE7/${++cardId}`,title(name),
@@ -209,25 +240,15 @@ function buildDecks(m,s){
     if(!segs.length)return;
     contact(`part ${k+1} self contact`,group(`part ${k+1} self contact nodes`,surfaceNodes[k]),surface(`part ${k+1} self surface`,segs),3);contacts.push([k+1,k+1]);
   });
-  // Planar rigid walls, normal oriented toward the model.
-  const center=[0,1,2].map(d=>g.coordinates.reduce((a,p)=>a+p[d],0)/g.coordinates.length);
-  const walls=[];
-  s.walls.forEach((wall,k)=>{
-    let normal=m.dimension===2?[wall.normal[0],wall.normal[1],0]:wall.normal;
-    const length=Math.hypot(...normal);
-    if(!(length>0))throw Error(`刚性墙 ${k+1} 的法向在平面内为零。`);
-    normal=normal.map(v=>v/length);
-    const point=m.dimension===2?[wall.point[0],wall.point[1],0]:wall.point;
-    if(dot(sub(center,point),normal)<0)normal=normal.map(v=>-v||0);
-    const behind=g.coordinates.filter(p=>dot(sub(p,point),normal)<-1e-9*Math.max(1,Math.hypot(...p))).length;
-    if(behind)throw Error(`刚性墙 ${k+1} 穿过模型（${behind} 个节点在墙后），请调整墙的位置。`);
+  walls.forEach((wall,k)=>{
+    const {point,normal}=wall;
     const slide=wall.friction>0?2:0,id=++cardId;
     S.push(`/RWALL/PLANE/${id}`,title(`rigid wall ${k+1}`),'#  node_ID     Slide  grnd_ID1  grnd_ID2     Iform',i10(0)+i10(slide)+i10(allNodes)+i10(0)+i10(0));
     if(slide===2)S.push('#                  d                fric            Diameter                           ifq',f20(0)+f20(wall.friction)+f20(0)+' '.repeat(20)+i10(0));
     else S.push('#                  d                fric                 ifq',f20(0)+' '.repeat(20)+f20(0));
     S.push('#                 XM                  YM                  ZM',f20(point[0])+f20(point[1])+f20(point[2]),
       '#                XM1                 YM1                 ZM1',f20(point[0]+normal[0])+f20(point[1]+normal[1])+f20(point[2]+normal[2]));
-    walls.push({id,point,normal,friction:wall.friction});
+    wall.id=id;
   });
   if(walls.length)S.push('/TH/RWALL/1','rigid wall forces','#      var       var       var       var       var       var       var       var       var       var','DEF',
     '#      Obj       Obj       Obj       Obj       Obj       Obj       Obj       Obj       Obj       Obj',walls.map(w=>i10(w.id)).join(''));
@@ -236,8 +257,10 @@ function buildDecks(m,s){
   const partIds=[...opParts.values()].map(p=>p.id);
   for(let i=0;i<partIds.length;i+=10)S.push(partIds.slice(i,i+10).map(i10).join(''));
   S.push('/END');
-  const animDt=s.explicitEndTime/(s.explicitFrames-1);
-  const E=['/RUN/tensora_dynamics/1',f20(s.explicitEndTime+animDt*0.5).trim(),
+  const flightTime=flight?.time||0,engineDuration=s.explicitEndTime-flightTime;
+  const animDt=engineDuration/Math.max(1,s.explicitFrames-1-(flight?.prefixTimes.length||0));
+  const outputMargin=postImpact?Math.min(animDt*.5,Math.max(animDt/16,8*stableStep)):Math.min(animDt*.5,flight?8*stableStep:Infinity);
+  const E=['/RUN/tensora_dynamics/1',f20(engineDuration+outputMargin).trim(),
     '/ANIM/DT',`0 ${animDt}`,
     '/ANIM/VECT/DISP','/ANIM/VECT/VEL','/ANIM/BRICK/TENS/STRESS','/ANIM/BRICK/TENS/STRAIN','/ANIM/ELEM/VONM','/ANIM/ELEM/EPSP','/ANIM/ELEM/P',
     ...Cards.damageAnimations(list),
@@ -250,13 +273,12 @@ function buildDecks(m,s){
     '/DT/NODA/CST/0',`${s.timeStepScale} ${action==='mass'?minStep:0}`,
     // Element step below the minimum: delete that solid, or stop the run.
     ...(action==='delete'?['/DT/BRICK/DEL',`${s.timeStepScale} ${minStep}`]:action==='stop'?['/DT/BRICK/STOP',`${s.timeStepScale} ${minStep}`]:[]),
-    '/TFILE/0',String(Math.max(animDt/10,s.explicitEndTime/4000)),'/PRINT/-500','/PARITH/ON','/END'];
-  const stableStep=s.timeStepScale*minEdge/wave;
+    '/TFILE/0',String(Math.max(animDt/10,engineDuration/4000)),'/PRINT/-500','/PARITH/ON','/END'];
   const timeStep=Math.min(Math.max(stableStep,action==='mass'?minStep:0),s.explicitTimeStep||Infinity);
-  return {starter:S.join('\n')+'\n',engine:E.join('\n')+'\n',g,list,materials,animDt,
+  return {starter:S.join('\n')+'\n',engine:E.join('\n')+'\n',g,list,materials,animDt,flight,postImpact,
     meta:{parts:g.partCount,minTimeStep:action==='mass'?minStep:0,minStepAction:action,minStepLimit:minStep,initialTimeStep:s.initialTimeStep||0,stableStepEstimate:stableStep,
       bodies,contacts:contacts.length,contactGap:gap,walls,gravity,loadedNodes,loadSamples,minEdge,waveSpeed:wave,timeStepEstimate:timeStep,
-      cycleEstimate:Math.ceil(s.explicitEndTime/timeStep),slabThickness:g.kind==='slab'?g.thickness:null,erosion,
+      freeFlightTime:flightTime,cycleEstimate:Math.ceil(engineDuration/timeStep),slabThickness:g.kind==='slab'?g.thickness:null,erosion,
       explicitTimeStep:s.explicitTimeStep,deleteDistorted:s.deleteDistorted,minVolumeRatio:s.deleteDistorted?s.minVolumeRatio:0,
       maxVolumeRatio:deletion?.maxVolumeRatio||0,maxAspectRatio:aspect,initialAspectRatio:initialAspect,
       materials:list.map(mat=>({name:mat.name,label:mat.label,law:mat.law,E:mat.E,nu:mat.nu,rho:mat.rho}))}};
@@ -299,18 +321,26 @@ function slabResultGeometry(g,m){
     nodeNo:PX.map((_,i)=>m.nodeNo[i]??`S${i+1}`),materialNames:m.materials.map(mat=>mat.name)};
 }
 
-function frameFields(vtk,d,deleted){
+function emptyFields(n){
+  const keys=['ux','uy','uz','umag','vx','vy','vz','vmag','sxx','syy','szz','sxy','syz','sxz','vm','pressure','peeq','damage'];
+  return Object.fromEntries(keys.map(key=>[key,new Float32Array(n)]));
+}
+
+function materialFields(fields,materials){
+  if(!materials.some(mat=>mat.damage))delete fields.damage;
+  if(!materials.some(mat=>['jc','jh2','hjc','rht','cdpm2','dp','dpcap'].includes(mat.law)))delete fields.peeq;
+  return fields;
+}
+
+function frameFields(vtk,d,deleted,rigid=false){
   const N=d.g.kind==='slab'?d.g.M:d.g.modelCount;
   const pick=names=>{const keys=Object.keys(vtk.cellData),norm=k=>k.toLowerCase().replace(/^3delem_/,'');for(const name of names){const hit=keys.find(k=>norm(k)===name.toLowerCase());if(hit)return vtk.cellData[hit];}return null;};
   const ids=vtk.pointData.NODE_ID?.values;
   const disp=Object.entries(vtk.pointData).find(([k])=>/displacement/i.test(k))?.[1];
   const vel=Object.entries(vtk.pointData).find(([k])=>/velocity/i.test(k))?.[1];
   if(!ids||!disp)throw Error('anim_to_vtk 输出缺少节点位移。');
-  const ux=new Float32Array(N),uy=new Float32Array(N),uz=new Float32Array(N),umag=new Float32Array(N);
-  const vx=new Float32Array(N),vy=new Float32Array(N),vz=new Float32Array(N),vmag=new Float32Array(N);
-  const sxx=new Float32Array(N),syy=new Float32Array(N),szz=new Float32Array(N),sxy=new Float32Array(N),syz=new Float32Array(N),sxz=new Float32Array(N),vm=new Float32Array(N);
-  const pressure=new Float32Array(N),peeq=new Float32Array(N),damage=new Float32Array(N);
-  const f={ux,uy,uz,umag,vx,vy,vz,vmag,sxx,syy,szz,sxy,syz,sxz,vm,pressure,peeq,damage};
+  const f=emptyFields(N);
+  const {ux,uy,uz,umag,vx,vy,vz,vmag,sxx,syy,szz,sxy,syz,sxz,vm,pressure,peeq,damage}=f;
   const dv=disp.values,vv=vel?.values;
   ux.fill(NaN);
   for(let p=0;p<ids.length;p++){
@@ -343,7 +373,7 @@ function frameFields(vtk,d,deleted){
     const k=e.id-1,c=at[k];
     if(deleted[k])continue;
     if(c<0)throw Error(`anim_to_vtk 输出缺少单元 ${e.id} 的状态。`);
-    if(alive&&alive[c]===0){newlyDeleted.push(k);continue;}
+    if(!rigid&&alive&&alive[c]===0){newlyDeleted.push(k);continue;}
     read(e,c);
     const w=d.g.weights[k];
     // Four vertices of the TET4, or the four bottom vertices of the slab brick.
@@ -367,16 +397,15 @@ function frameFields(vtk,d,deleted){
     pressure[i]=sums[b+6]*inv;peeq[i]=sums[b+7]*inv;damage[i]=sums[b+8]*inv;
     vm[i]=Math.sqrt(((a-c)*(a-c)+(c-e)*(c-e)+(e-a)*(e-a))*0.5+3*(xy*xy+yz*yz+xz*xz));
   }
-  if(!d.list.some(mat=>mat.damage))delete f.damage;
-  if(!d.list.some(mat=>['jc','jh2','hjc','rht','cdpm2','dp','dpcap'].includes(mat.law)))delete f.peeq;
-  return {fields:f,newlyDeleted,peakDisplacement};
+  return {fields:materialFields(f,d.list),newlyDeleted,peakDisplacement};
 }
 
 async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
   if(!B3.available().opencourant)throw Error('项目内缺少 OpenCourant 运行时，请恢复 third_party/opencourant/runtime-win-x64。');
-  const d=buildDecks(m,s);
   // Continuing from a pause checkpoint reuses the paused run's work folder.
   const resume=RunControl.current()?.restart||null;
+  const d=buildDecks(m,s,!resume||resume.timeOffset>0);
+  const offset=d.meta.freeFlightTime;
   const work=resume?resume.work:await B3.asciiWork('tensora-dyn-'),runtime=path.join(work,'runtime');
   const log=(await fs.open(path.join(dir,'solver.log'),'w')).createWriteStream();
   try{
@@ -399,29 +428,10 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
         throw Error(`OpenCourant Starter 未通过模型检查（退出码 ${starterCode}）。${errors.join('；')||'请查看任务日志。'}`);
       }
     }
-    progress('engine',resume?Math.min(1,resume.time/s.explicitEndTime):0,resume?{time:resume.time}:{});
+    const startTime=resume?.time??offset;
+    progress('engine',startTime/s.explicitEndTime,{time:startTime});
     log.write(resume?`\n=== OpenCourant Engine (continued from t = ${resume.time}) ===\n`:'\n=== OpenCourant Engine ===\n');
     let lastTime=0;
-    const {code:engineCode,termination:interruption}=await Restart.runEngine({work,root:'dyn',deck:d.engine,resume,execute:B3.execute,
-      command:exec('engine_win64.exe'),args:['-nt',String(threads),...dylib],checkpoint:{endTime:s.explicitEndTime,unit:'s'},
-      options:{cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
-        const hit=line.match(ENGINE_LINE);if(!hit)return;
-        const t=Number(hit[2]);if(!(Number.isFinite(t)&&t>=lastTime))return;lastTime=t;
-        progress('engine',Math.min(1,t/s.explicitEndTime),{time:t,cycle:Number(hit[1]),dt:Number(hit[3])});
-      }}});
-
-    const listing=await Restart.engineListing(work,'dyn');
-    const engineOut=listing.text;
-    await fs.writeFile(path.join(dir,'dyn_0001.out'),engineOut);
-    const normal=/NORMAL TERMINATION/i.test(engineOut);
-    const animations=(await fs.readdir(work)).filter(name=>/^dynA\d{3,}$/.test(name)).sort((a,b)=>Number(a.slice(4))-Number(b.slice(4)));
-    if(!animations.length)throw Error(signal?.aborted?'已停止计算，尚无完整结果帧。':interruption?.message||`OpenCourant Engine 没有输出结果帧（退出码 ${engineCode}）。`);
-    const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-    for(const p of m.coords)for(let k=0;k<3;k++){if(p[k]<lo[k])lo[k]=p[k];if(p[k]>hi[k])hi[k]=p[k];}
-    const dispLimit=Math.max(1e3,100*Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]));
-    progress('processing',0);
-    // anim_to_vtk converts one frame per process: several conversions run in parallel
-    // while the frames are read and stored in order.
     const convert=async name=>{
       const vtkName=name+'.vtk',stream=(await fs.open(path.join(work,vtkName),'w')).createWriteStream();
       let code;try{code=await B3.execute(exec('anim_to_vtk_win64.exe'),[name],{cwd:work,env,timeoutMs:10*60*1000,log:stream});}
@@ -429,27 +439,74 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
       if(code!==0)throw Error('anim_to_vtk 转换失败：'+name);
       return path.join(work,vtkName);
     };
+    const engineConfig={work,root:'dyn',deck:d.engine,resume,execute:B3.execute,
+      command:exec('engine_win64.exe'),args:['-nt',String(threads),...dylib],checkpoint:{endTime:s.explicitEndTime,unit:'s',timeOffset:offset},
+      options:{cwd:work,env,signal,timeoutMs,log,captureStop:true,onLine:line=>{
+        const hit=line.match(ENGINE_LINE);if(!hit)return;
+        const t=offset+Number(hit[2]);if(!(Number.isFinite(t)&&t>=lastTime))return;lastTime=t;
+        progress('engine',Math.min(1,t/s.explicitEndTime),{time:t,cycle:Number(hit[1]),dt:Number(hit[3])});
+      }}};
+    const animationFiles=async()=>(await fs.readdir(work)).filter(name=>/^dynA\d{3,}$/.test(name)).sort((a,b)=>Number(a.slice(4))-Number(b.slice(4)));
+    const readLastFrame=async()=>{
+      const name=(await animationFiles()).at(-1);
+      if(!name)return null;
+      const file=await convert(name);
+      try{return await B3.readVtk(file);}finally{await fs.rm(file,{force:true});}
+    };
+    const phases=d.postImpact?await PostImpact.runPhases(d,s,engineConfig,readLastFrame):null;
+    const {code:engineCode,termination:interruption}=phases?.result||await Restart.runEngine(engineConfig);
+
+    const listing=await Restart.engineListing(work,'dyn');
+    const engineOut=listing.text;
+    await fs.writeFile(path.join(dir,'dyn_0001.out'),engineOut);
+    const normal=/NORMAL TERMINATION/i.test(engineOut);
+    const animations=await animationFiles();
+    if(!animations.length&&!d.flight)throw Error(signal?.aborted?'已停止计算，尚无完整结果帧。':interruption?.message||`OpenCourant Engine 没有输出结果帧（退出码 ${engineCode}）。`);
+    const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+    for(const p of m.coords)for(let k=0;k<3;k++){if(p[k]<lo[k])lo[k]=p[k];if(p[k]>hi[k])hi[k]=p[k];}
+    const dispLimit=Math.max(1e3,100*Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]));
+    progress('processing',0);
+    // anim_to_vtk converts one frame per process: several conversions run in parallel
+    // while the frames are read and stored in order.
     const pool=Math.max(1,Math.min(6,availableParallelism()-1)),pending=new Map();let next=0;
     const launch=()=>{while(next<animations.length&&pending.size<pool){const name=animations[next++],job=convert(name);job.catch(()=>{});pending.set(name,job);}};
     const frames=[],deleted=new Uint8Array(d.g.elements.length);
     let frameError=null,deletedCount=0;
-    for(const name of animations){
+    const prefixTimes=[];
+    const plannedFrames=(d.flight?.prefixTimes.length||0)+animations.length;
+    if(d.flight){
+      const n=d.g.kind==='slab'?d.g.M:d.g.modelCount;
+      const fields=materialFields(emptyFields(n),d.list);
+      for(const t of d.flight.prefixTimes){
+        if(!interruption&&signal?.aborted&&frames.length)break;
+        FreeFlight.writeMotion(fields,d.flight,d.flight.state(t),false);
+        await writeFrame(fields,t,{deletedCount:0});
+        frames.push(t);
+        prefixTimes.push(t);
+        progress('processing',frames.length/plannedFrames);
+      }
+    }
+    for(const [animationIndex,name] of animations.entries()){
       if(!interruption&&signal?.aborted&&frames.length)break;
       try{
         launch();
         const file=await pending.get(name);pending.delete(name);
         const vtk=await B3.readVtk(file);await fs.rm(file,{force:true});
-        const t=Number.isFinite(vtk.time)?vtk.time:frames.length*d.animDt;
+        const t=offset+(Number.isFinite(vtk.time)?vtk.time:animationIndex*d.animDt);
+        if(d.flight&&prefixTimes.length===s.explicitFrames-1&&animationIndex===0&&animations.length>1)continue;
         if(frames.length&&t<=frames.at(-1)+1e-15)continue;
-        const {fields,newlyDeleted,peakDisplacement}=frameFields(vtk,d,deleted);
+        const rigid=phases?.records.some(r=>r.rigid&&t>offset+r.start&&t<=offset+r.end);
+        const {fields,newlyDeleted,peakDisplacement}=frameFields(vtk,d,deleted,rigid);
         if(!Number.isFinite(peakDisplacement)||peakDisplacement>dispLimit)throw Error(`t = ${t.toPrecision(4)} s 起结果发散（单元翻转或时间步过小）。`);
+        if(d.flight)FreeFlight.writeMotion(fields,d.flight,d.flight.handoff,true);
         const extra={deletedCount:deletedCount+newlyDeleted.length};
+        if(rigid)extra.rigidMotion=true;
         if(newlyDeleted.length)extra.newlyDeleted=newlyDeleted;
         await writeFrame(fields,t,extra);
         for(const k of newlyDeleted)deleted[k]=1;
         deletedCount=extra.deletedCount;
         frames.push(t);
-        progress('processing',frames.length/animations.length);
+        progress('processing',(prefixTimes.length+animationIndex+1)/plannedFrames);
       }catch(error){frameError=error;break;}
     }
     await Promise.allSettled(pending.values());
@@ -463,8 +520,8 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
       const th=csv?thTable(csv):null;
       if(th){
         const column=pattern=>th.head.findIndex(h=>pattern.test(h));
-        if(signal?.aborted)th.rows=th.rows.filter(row=>row[0]<=frames.at(-1)*(1+1e-6));
-        const time=th.rows.map(r=>r[0]);
+        if(signal?.aborted)th.rows=th.rows.filter(row=>offset+row[0]<=frames.at(-1)*(1+1e-6));
+        const time=th.rows.map(r=>offset+r[0]);
         const series=(key,label,unit,index,scale=1)=>{if(index>=0)history[key]={label,unit,x:time,y:th.rows.map(r=>r[index]*scale)};};
         // 2D slab: energies and forces per unit thickness (divide by the slab thickness).
         const unit=m.dimension===2?1/d.g.thickness:1;
@@ -498,9 +555,16 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
           if(columns.length>=6&&wall.friction>0)history[`wallFriction${k+1}`]={label:`刚性墙 ${k+1} 摩擦力`,unit:'N',x:time,
             y:derivative(th.rows.map(r=>Math.hypot(r[columns[3]],r[columns[4]],r[columns[5]])*unit))};
         });
+        if(d.flight)FreeFlight.prependHistory(history,d.flight,prefixTimes);
         d.meta.historyColumns=th.head.slice(0,80);
       }
     }catch{/* Time histories are optional; the frames remain valid. */}
+    if(s.postImpactRigid){
+      const end=frames.at(-1);
+      d.meta.postImpactEligible=Boolean(d.postImpact||d.flight?.freeThroughEnd);
+      d.meta.rigidIntervals=(phases?.records||[]).filter(r=>r.rigid&&offset+r.start<end)
+        .map(r=>[offset+r.start,Math.min(end,offset+r.end)]);
+    }
     const reached=frames.at(-1)>=s.explicitEndTime-0.5*d.animDt;
     const killReason=engineOut.match(/\*\*\s*RUN KILLED:\s*([^\r\n]+)/i)?.[1].trim();
     const massLimit=killReason?.includes('TOTAL MASS ERROR LIMIT');
@@ -523,7 +587,8 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
     if(resume)d.meta.continuedFrom=resume.time;
     const error=engineOut.match(/ENERGY ERROR\s*:?\s*([-+0-9.Ee]+)\s*%/i)?.[1];
     d.meta.energyError=error!=null?Number(error):null;
-    await Promise.all(['dyn_0000.rad','dyn_0001.rad','dyn_0000.out'].map(name=>fs.copyFile(path.join(work,name),path.join(dir,name)).catch(()=>{})));
+    const decks=phases?(await fs.readdir(work)).filter(name=>/^dyn_\d{4}\.rad$/.test(name)):['dyn_0000.rad','dyn_0001.rad'];
+    await Promise.all([...decks,'dyn_0000.out'].map(name=>fs.copyFile(path.join(work,name),path.join(dir,name)).catch(()=>{})));
     d.meta.solverElementCount=deleted.length;
     d.meta.deletedCount=deletedCount;
     d.meta.deletionReasons=Deletion.deletionReasons(engineOut);

@@ -66,6 +66,7 @@
       return mode?.rigid?`模态 ${f.mode} · 刚体模态`:`模态 ${f.mode} · ${fmt(f.value,5)} Hz`;
     }
     if(summary.analysis==='harmonic')return `f = ${fmt(f.value,5)} Hz`;
+    if(summary.analysis==='explicit'&&f.rigidMotion)return `t = ${fmt(f.value,4)} s · 碰撞间刚体近似`;
     if(summary.analysis==='explicit'&&f.deletedCount>0)return `t = ${fmt(f.value,4)} s · 已删除 ${f.deletedCount} 个求解单元`;
     return `t = ${fmt(f.value,4)} s`;
   }
@@ -276,6 +277,12 @@
     if(summary.analysis==='explicit'){
       lines.push(`时长 ${s.explicitEndTime} s · 部件 ${m.parts} 个 · 接触对 ${m.contacts} · 刚性墙 ${(m.walls||[]).length} 个${m.cycles?` · ${m.cycles.toLocaleString()} 个循环`:''}`);
       lines.push(`时间步估计 ${fmt(m.timeStepEstimate,3)} s · 最小单元边长 ${fmt(m.minEdge,3)} m · 纵波速 ${fmt(m.waveSpeed,4)} m/s${m.slabThickness?` · 平面应变薄片厚 ${fmt(m.slabThickness,3)} m`:''}`);
+      if(m.freeFlightTime>0)lines.push(`接触前自由运动解析推进至 ${fmt(m.freeFlightTime,6)} s，随后采用显式积分`);
+      if(m.postImpactEligible===false)lines.push('当前模型或时间步设置需要全程保留碰撞后的变形计算');
+      else if(m.rigidIntervals){
+        const total=m.rigidIntervals.reduce((sum,[a,b])=>sum+b-a,0);
+        lines.push(`碰撞间刚体近似：${m.rigidIntervals.length} 段，累计 ${fmt(total,6)} s`);
+      }
       if(m.initialTimeStep>0)lines.push(`参考（起步）时间步 ${fmt(m.initialTimeStep,5)} s`);
       if(m.explicitTimeStep>0)lines.push(`积分时间步上限 ${fmt(m.explicitTimeStep,5)} s`);
       if(m.minStepLimit>0&&m.minStepAction==='delete')lines.push(`最小时间步 ${fmt(m.minStepLimit,3)} s：单元时间步低于此值时删除该单元`);

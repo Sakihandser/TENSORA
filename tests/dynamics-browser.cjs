@@ -44,6 +44,12 @@ test('2D and 3D cantilevers through import, preflight, result tables, probes and
     await page.click('#calculationAutoMesh');
     await page.waitForFunction(()=>scene.mesh?.elements?.length>0);
     await page.click('[data-page-tab="dynamics"]');
+    await page.locator('label:has(input[name="dynAnalysis"][value="explicit"])').click();
+    assert.equal(await page.isChecked('#dynPostImpactRigid'),false);
+    await page.check('#dynPostImpactRigid');
+    assert.equal(await page.evaluate(()=>buildDynamicsRequest().settings.postImpactRigid),true);
+    await page.uncheck('#dynPostImpactRigid');
+    await page.locator('label:has(input[name="dynAnalysis"][value="modal"])').click();
     await page.fill('#dynModes','3');
     await page.click('#startDynamics');
     const preflight=page.locator('#preflightDialog[open]');
@@ -96,11 +102,21 @@ test('2D and 3D cantilevers through import, preflight, result tables, probes and
       await page.waitForFunction(expected=>window.tensoraSolid3d?.snapshot({compact:true}).dynamics3d.form.solid3dDynAnalysis===expected&&
         document.querySelector('#solid3dStatus').textContent.includes('已导入'),analysis);
       await page.click('[data-page-tab="dynamics"]');
+      await page.selectOption('#solid3dDynAnalysis','explicit');
+      assert.equal(await page.isChecked('#solid3dDynPostImpactRigid'),false);
+      await page.check('#solid3dDynPostImpactRigid');
+      assert.equal(await page.evaluate(()=>tensoraSolid3d.snapshot({compact:true}).dynamics3d.form.solid3dDynPostImpactRigid),true);
+      await page.uncheck('#solid3dDynPostImpactRigid');
+      await page.selectOption('#solid3dDynAnalysis',analysis);
       if(analysis==='modal')await page.fill('#solid3dDynModes','3');
       await page.click('#solid3dRunDynamics');
       const dialog=page.locator('#preflightDialog[open]');
+      const results=page.locator('[data-solid3d-stage="dynamics-results"]:visible').first();
+      await dialog.or(results).first().waitFor({timeout:45000}).catch(async err=>{
+        throw Error(err.message+' '+await page.locator('#solid3dStatus').textContent());
+      });
       if(await dialog.isVisible())await dialog.locator('.preflight-proceed').click();
-      await page.locator('[data-solid3d-stage="dynamics-results"]:visible').first().waitFor({timeout:45000});
+      await results.waitFor({timeout:45000});
       const rows=page.locator('#solid3dDynModeTable tbody tr');
       assert.ok(await rows.count()>0);
       if(analysis==='modal'){

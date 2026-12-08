@@ -888,6 +888,7 @@
 </div>
 <label class="check-field"><input id="dynContact" type="checkbox" checked /> 部件之间自动接触（节点–面罚函数接触）</label>
 <label class="check-field"><input id="dynSelfContact" type="checkbox" /> 部件自接触（大变形折叠、压溃）</label>
+<label class="check-field"><input id="dynPostImpactRigid" type="checkbox" /> 碰撞间采用刚体近似（忽略小幅残余振动）</label>
 <p class="blast-note">二维按平面应变薄片计算，能量与力按单位厚度给出。保存帧数控制回放间隔。未连接的部件之间需留出接触间隙。</p></section>
 <section class="blast-card" data-dyn-analysis="explicit"><h2>时间步控制</h2><div class="blast-form-grid">
 <label class="number-field"><span>时间步安全系数</span><input id="dynDtScale" type="number" min="0.05" max="0.9" step="any" value="0.67" /></label>
@@ -1424,6 +1425,7 @@
             <p>启用后，四面体的体积比低于最小值、高于最大值、长宽比超过上限或单元翻转时被删除，计算继续进行；删除的单元在结果中不再显示。长宽比按 OpenCourant 的定义计算（正四面体约为 1），阈值须明显大于网格初始最大值。</p>
             <label class="solid3d-axis-row"><span>部件之间自动接触</span><input id="solid3dDynContact" type="checkbox" checked /></label>
             <label class="solid3d-axis-row"><span>部件自接触（压溃折叠）</span><input id="solid3dDynSelfContact" type="checkbox" /></label>
+            <label class="solid3d-axis-row"><span>碰撞间采用刚体近似（忽略小幅残余振动）</span><input id="solid3dDynPostImpactRigid" type="checkbox" /></label>
             <label>接触摩擦系数<input id="solid3dDynFriction" type="number" min="0" step="any" value="0.1" /></label>
             <p>重力加速度 (m/s²)</p>
             <div class="solid3d-section-coordinates"><label>gx<input id="solid3dDynGx" type="number" step="any" value="0" /></label><label>gy<input id="solid3dDynGy" type="number" step="any" value="0" /></label><label>gz<input id="solid3dDynGz" type="number" step="any" value="0" /></label></div>

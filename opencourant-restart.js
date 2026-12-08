@@ -50,7 +50,15 @@ function restartDeck(deck,run,firstAnimation){
 
 // Writes the Engine input and returns {run,input}. With `resume` (a checkpoint
 // record of this work folder) it prepares the continuation run instead of run 1.
-async function prepareEngine(work,root,deck,resume){
+async function prepareEngine(work,root,deck,resume,next){
+  if(next){
+    const state=await readState(work),{run,start,cyclesBefore,firstAnimation}=next;
+    const input=`${root}_${pad(run)}.rad`;
+    await fs.writeFile(path.join(work,input),restartDeck(deck,run,firstAnimation));
+    state.runs.push({run,start,cyclesBefore});
+    await writeState(work,state);
+    return {run,input,start,cyclesBefore};
+  }
   if(!resume){
     await fs.writeFile(path.join(work,`${root}_0001.rad`),deck);
     await writeState(work,{root,runs:[{run:1,start:0,cyclesBefore:0}]});
@@ -130,14 +138,16 @@ function writeCheckpoint(work,root,run,{isRunning=()=>true,timeoutMs=180000}={})
 
 // Runs the Engine (fresh or continued) with pause checkpoints enabled.
 // `execute` is blast3d-runner's execute(); `args` are the arguments after "-i <deck>".
-async function runEngine({work,root,deck,resume,execute,command,args=[],options,checkpoint={}}){
-  const prepared=await prepareEngine(work,root,deck,resume);
+async function runEngine({work,root,deck,resume,next,execute,command,args=[],options,checkpoint={}}){
+  const prepared=await prepareEngine(work,root,deck,resume,next);
   let running=true;
   const write=writeCheckpoint(work,root,prepared.run,{isRunning:()=>running});
   const release=RunControl.onCheckpoint(async()=>{
     const reached=await write();
-    const fraction=checkpoint.endTime>0?Math.min(1,reached.time/checkpoint.endTime):null;
-    return {work,...checkpoint,...reached,fraction,root};
+    // Keep solver-local time in the restart state and report model time to the UI.
+    const time=reached.time+(checkpoint.timeOffset||0);
+    const fraction=checkpoint.endTime>0?Math.min(1,time/checkpoint.endTime):null;
+    return {work,...checkpoint,...reached,time,fraction,root};
   });
   try{
     const outcome=await execute(command,['-i',prepared.input,...args],options);

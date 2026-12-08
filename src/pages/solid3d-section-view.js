@@ -18,6 +18,7 @@ export function createSectionView({host, camera, controls, scene, getState, draw
   let planes=[], selected=null, nextNumber=1, drag=null, dragFrame=0;
   let cachedMesh=null, cachedBounds=null, cache=new WeakMap(), palette=null;
   let sectionRows=null;
+  let sectionStatus='';
   const exportSections=$('FsiExportSections');
   exportSections.addEventListener('click',async()=>{
     const rows=sectionRows;
@@ -43,7 +44,7 @@ export function createSectionView({host, camera, controls, scene, getState, draw
     }
     return cachedBounds;
   }
-  function refreshEditor() {
+  function refreshList() {
     list.replaceChildren();
     for (const plane of planes) {
       const row=document.createElement('div');
@@ -56,17 +57,31 @@ export function createSectionView({host, camera, controls, scene, getState, draw
       const choose=document.createElement('button');
       choose.type='button';
       choose.textContent='剖面 '+plane.number;
-      choose.setAttribute('aria-pressed',String(plane===selected));
-      choose.addEventListener('click',()=>{selected=plane;refreshEditor();render();});
+      choose.addEventListener('click',()=>selectPlane(plane));
       row.append(visibility,choose);
       list.append(row);
     }
+    refreshEditor();
+  }
+  function refreshEditor() {
+    list.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-pressed',String(planes[i]===selected)));
     $('SectionEditor').hidden=!selected;
     if (!selected) return;
     planePicker.value=selected.orientation;
     $('SectionNormal').hidden=selected.orientation!=='custom';
     xyz.forEach((input,i)=>input.value=selected.point[i]);
     normals.forEach((input,i)=>input.value=selected.normal[i]);
+  }
+  function selectPlane(plane) {
+    if (plane===selected) return;
+    selected=plane;
+    refreshEditor();
+    updateStatus();
+    handlePosition();
+  }
+  function updateStatus() {
+    $('SectionStatus').textContent=selected?.visible&&!unitSectionNormal(selected.normal)
+      ?'剖面法向不能为零。':sectionStatus;
   }
   function clearGeometry() {
     for (const child of [...group.children]) {
@@ -107,7 +122,7 @@ export function createSectionView({host, camera, controls, scene, getState, draw
     $('SectionPanel').disabled=!result||!mesh;
     clearGeometry();
     if (cachedMesh&&cachedMesh!==mesh) {cachedMesh=null;cachedBounds=null;cache=new WeakMap();}
-    if (!active()) {$('SectionStatus').textContent='';return;}
+    if (!active()) {sectionStatus='';$('SectionStatus').textContent='';return;}
     const legend=$('Legend');
     legend.replaceChildren();
     const displayed=planes.filter(plane=>plane.visible);
@@ -128,10 +143,10 @@ export function createSectionView({host, camera, controls, scene, getState, draw
     }
     if(cycleRange)[min,max]=cycleRange;
     onContours?.(slices.map(slice=>slice.geometry));
-    $('SectionStatus').textContent=selected?.visible&&!unitSectionNormal(selected.normal)
-      ?'剖面法向不能为零。':!displayed.length?'请新建或显示一个剖面。'
+    sectionStatus=!displayed.length?'请新建或显示一个剖面。'
       :!slices.length?'剖面与可见体域无交集。'
       :slices.length<displayed.length?'部分剖面与可见体域无交集。':'';
+    updateStatus();
     if (!slices.length) return;
     if(flowSection){
       const format=ResultProbe.formatValue,unit=fieldUnit(field);
@@ -177,7 +192,7 @@ export function createSectionView({host, camera, controls, scene, getState, draw
       legend.append(`${fieldLabel||fieldLabels[field]}：${min.toExponential(4)} 至 ${max.toExponential(4)} ${units}`,bar);
     }
 
-    for (const {geometry,values} of slices) {
+    for (const {plane,geometry,values} of slices) {
       const buffer=new THREE.BufferGeometry();
       buffer.setAttribute('position',new THREE.BufferAttribute(geometry.positions,3));
       let material;
@@ -215,7 +230,9 @@ export function createSectionView({host, camera, controls, scene, getState, draw
             }`
         });
       }
-      group.add(new THREE.Mesh(buffer,material));
+      const slice=new THREE.Mesh(buffer,material);
+      slice.userData.plane=plane;
+      group.add(slice);
     }
   }
   function anchor(plane, mesh, normal) {
@@ -270,6 +287,41 @@ export function createSectionView({host, camera, controls, scene, getState, draw
   });
   for (const event of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(event,finishDrag);
 
+  const canvas=controls.domElement, raycaster=new THREE.Raycaster();
+  let press=null;
+  canvas.addEventListener('pointerdown',event=>{
+    press=event.isPrimary&&(event.button===0||event.button===2)&&active()
+      ?{id:event.pointerId,x:event.clientX,y:event.clientY,button:event.button}:null;
+  });
+  function moved(event) {
+    return Math.hypot(event.clientX-press.x,event.clientY-press.y)>4;
+  }
+  canvas.addEventListener('pointermove',event=>{
+    if (press?.id===event.pointerId&&moved(event)) press=null;
+  });
+  canvas.addEventListener('pointercancel',()=>{press=null;});
+  canvas.addEventListener('pointerup',event=>{
+    if (press?.id!==event.pointerId) return;
+    const click=event.button===press.button&&!moved(event);
+    press=null;
+    if (!click||!active()||(event.button===2&&!selected)) return;
+    const rect=canvas.getBoundingClientRect();
+    const pointer=new THREE.Vector2(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height);
+    raycaster.setFromCamera(pointer,camera);
+    const plane=raycaster.intersectObjects(group.children,false)[0]?.object.userData.plane||null;
+    if (event.button===0) selectPlane(plane);
+    else if (plane!==selected) selectPlane(null);
+  });
+  function clearOutside(event) {
+    const target=event.target;
+    if (!selected||target===canvas||handle.contains(target)||$('SectionEditor').contains(target)) return;
+    const choice=list.contains(target)&&target.closest('button');
+    if (choice&&(event.type==='click'||choice.getAttribute('aria-pressed')==='true')) return;
+    selectPlane(null);
+  }
+  document.addEventListener('click',clearOutside,true);
+  document.addEventListener('contextmenu',clearOutside,true);
+
   function ensureContourField(field) {
     if (!fieldLabels[field]&&field!=='safety') $('Display').value='umag';
   }
@@ -282,18 +334,18 @@ export function createSectionView({host, camera, controls, scene, getState, draw
     const {mesh,result,field}=getState();
     if (!mesh||!result) return;
     const orientation=['XY','XZ','YZ'][(nextNumber-1)%3];
-    selected={number:nextNumber++,orientation,point:bounds(mesh).center.toArray(),normal:[...sectionNormals[orientation]],visible:true};
-    planes.push(selected);
+    planes.push({number:nextNumber++,orientation,point:bounds(mesh).center.toArray(),normal:[...sectionNormals[orientation]],visible:true});
+    selected=null;
     ensureContourField(field);
     if (mode.value==='surface') mode.value='sections';
-    refreshEditor();draw();
+    refreshList();draw();
   });
   $('RemoveSection').addEventListener('click',()=>{
     if (!selected) return;
     const index=planes.indexOf(selected);
     planes.splice(index,1);
-    selected=planes[Math.min(index,planes.length-1)]||null;
-    refreshEditor();render();
+    selected=null;
+    refreshList();render();
   });
   planePicker.addEventListener('change',()=>{
     selected.orientation=planePicker.value;
@@ -323,10 +375,10 @@ export function createSectionView({host, camera, controls, scene, getState, draw
       planes=(Array.isArray(saved?.planes)?saved.planes:[]).filter(p=>vector(p?.point)&&vector(p.normal))
         .map((p,i)=>({number:i+1,orientation:Object.hasOwn(sectionNormals,p.orientation)?p.orientation:'custom',
           point:p.point,normal:Object.hasOwn(sectionNormals,p.orientation)?[...sectionNormals[p.orientation]]:p.normal,visible:p.visible!==false}));
-      selected=planes[0]||null;
+      selected=null;
       nextNumber=planes.length+1;
       mode.value=['sections','context'].includes(saved?.mode)?saved.mode:'surface';
-      refreshEditor();
+      refreshList();
     }
   };
 }

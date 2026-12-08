@@ -32,7 +32,7 @@
     // minimum step with its action (mass scaling, delete the element, or stop the run).
     explicitEndTime:0.005,explicitFrames:51,timeStepScale:0.67,initialTimeStep:0,minTimeStep:0,minStepAction:'mass',explicitTimeStep:0,gravity:[0,0,0],
     deleteDistorted:true,minVolumeRatio:0.1,maxVolumeRatio:0,maxAspectRatio:0,
-    explicitLoads:false,contact:true,selfContact:false,friction:0.1,
+    explicitLoads:false,contact:true,selfContact:false,postImpactRigid:false,friction:0.1,
     bodies:{},cards:{},walls:[]
   };
   const LIMITS={nodes:200000,elements:400000,modes:200,freqPoints:200,frames:401,explicitFrames:201,steps:200000};
@@ -195,6 +195,7 @@
       s.explicitLoads=s.explicitLoads===true;
       s.contact=s.contact!==false;
       s.selfContact=s.selfContact===true;
+      s.postImpactRigid=s.postImpactRigid===true;
       s.friction=finite(s.friction,'接触摩擦系数');
       if(s.friction<0)throw new Error('接触摩擦系数不能为负');
       s.load=normalizeLoad(s.load);
