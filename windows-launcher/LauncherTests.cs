@@ -59,6 +59,13 @@ public static class LauncherTests {
             Check(Launcher.InstallationId(@"C:\app1") != Launcher.InstallationId(@"C:\app2"), "Separate installation identity");
             string arguments = Launcher.BrowserArguments("http://127.0.0.1:5174/", @"C:\测试 space\profile");
             Check(arguments.Contains("--app=http://127.0.0.1:5174/"), "Application window");
+            Check(!arguments.Contains("--use-angle="), "Preserve hardware rendering by default");
+            string offline = Launcher.BrowserArguments("http://127.0.0.1:5174/", "profile", true);
+            Check(offline.Contains("--app=data:text/html;charset=utf-8,") &&
+                Uri.UnescapeDataString(offline).Contains("location.replace('http://127.0.0.1:5174/')"),
+                "Bootstrap the bundled offline window with its bound loopback port");
+            Check(Launcher.BrowserArguments("http://127.0.0.1:5174/", "profile", true, true)
+                .Contains("--use-gl=angle --use-angle=d3d11-warp "), "Select WARP for the basic display driver");
             Check(arguments.Contains(@"--user-data-dir=C:\测试 space\profile"), "Isolated browser profile");
             Check(arguments.Contains("--disable-background-mode"), "No browser background persistence");
             Check(!arguments.Contains("--disable-infobars"), "Keep system browser startup infobars");

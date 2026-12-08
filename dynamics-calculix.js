@@ -355,10 +355,9 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
     finally{reading=false;}
   }:()=>progress('solving',0);
   let {code,log,stopped}=await runProcess(dir,env,{signal,timeoutMs,onPoll});
-  // The bundled multithreaded PaStiX occasionally aborts with a Windows exception
-  // (e.g. 0xC0000374 heap corruption); the same deck is then solved again on one thread.
+  // Retry a native exception once on one thread. Windows heap corruption can also occur in a single-thread job.
   const ucode=code==null?0:(code>>>0);
-  if(!stopped&&code!==0&&ucode>=0xC0000000&&threads>1){
+  if(!stopped && ucode>=0xC0000000 && (threads>1 || ucode===0xC0000374)){
     meta.singleThreadRetry=`0x${ucode.toString(16).toUpperCase()}`;
     await fs.writeFile(path.join(dir,'solver-crash.log'),log);
     await Promise.all(['job.sta','job.frd','job.dat','job.eig','job.cvg'].map(name=>fs.rm(path.join(dir,name),{force:true}).catch(()=>{})));

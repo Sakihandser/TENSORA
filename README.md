@@ -8,19 +8,23 @@ Build or import geometry, generate a mesh, solve locally, and inspect or export 
 
 TENSORA 是一款开源 Windows 仿真软件。在同一应用中完成几何建模、网格划分、本地求解、结果查看与导出。支持二维与三维静力学、非线性变形与断裂、结构动力学，以及调用 SU2、MFEM 和 OpenCourant 的流固耦合。桌面提供中英文界面，本机程序也可通过后台服务提交计算。
 
-[Windows download / Windows 下载](https://github.com/Sakihandser/TENSORA/releases/tag/v1.2.8) · [What's new / 版本更新](#whats-new-in-v128) · [Workspaces / 功能](#workspaces) · [Documentation / 文档](#documentation) · [Full ASTM application study / ASTM 应用论文全文](#application-study-astm-e1820-01-seb)
+[Windows x64 download / Windows x64 下载](https://github.com/Sakihandser/TENSORA/releases/tag/windows-x64-20261208) · [v1.2.8](https://github.com/Sakihandser/TENSORA/releases/tag/v1.2.8) · [Workspaces / 功能](#workspaces) · [Documentation / 文档](#documentation) · [Full ASTM application study / ASTM 应用论文全文](#application-study-astm-e1820-01-seb)
 
 ## Quick start
 
 To run from a Git checkout, fetch the solver and browser files managed by Git LFS, then open `TENSORA.exe` in the project folder. / 若通过 Git 检出，请先取得 Git LFS 管理的求解器和浏览器文件，再双击项目目录中的 `TENSORA.exe`。
 
-1. Download **TENSORA-v1.2.8-windows-x64.zip** from the [release page](https://github.com/Sakihandser/TENSORA/releases/tag/v1.2.8) and extract the entire archive. The release also provides a SHA-256 checksum. / 从发布页下载并完整解压。发布页同时提供 SHA-256 校验文件。
+1. Download **TENSORA-windows-x64-20261208.zip** from the [Windows x64 release](https://github.com/Sakihandser/TENSORA/releases/tag/windows-x64-20261208) and extract the entire ZIP to a writable folder. The release includes a SHA-256 checksum. / 从发布页下载完整 ZIP，并解压到当前用户可写的目录。发布页提供 SHA-256 校验文件。
 2. Run **TENSORA.exe** from the extracted folder. The launcher starts the local solver service and opens the application. / 在解压目录运行启动器，它会启动本地求解服务并打开应用。
 3. For 2D statics, follow **Structure → Analysis → Results**. Enable **3D Analysis**, **Dynamics**, **Deformation**, **Blast**, or **Fluid–structure interaction** in **Specialties** to switch workspaces. / 二维静力学按**结构绘制 → 计算 → 计算结果**操作，其他工作区从**专业计算**启用。
 
 **Headless access / 后台调用。** Run `TENSORA.exe --headless` to start the local HTTP service. Use `GET /api/automation` to discover operations for meshing, solving and reading results. / 运行 `TENSORA.exe --headless` 启动本机 HTTP 服务，通过 `GET /api/automation` 查询划网、求解和读取结果的接口。[Headless API / 后台接口](docs/WINDOWS_LAUNCHER.md#后台自动化接口)
 
 The Windows x64 package includes Node.js, Chromium, Gmsh, and the runtimes for the native solvers, CalculiX, PhAST, Code_Aster, OOFEM, OpenCourant, MFEM and SU2. GPU solving requires an OpenCL driver with FP64 support. / Windows x64 便携包包含 Node.js、Chromium、Gmsh，以及原生求解器、CalculiX、PhAST、Code_Aster、OOFEM、OpenCourant、MFEM 和 SU2 的运行环境。GPU 求解需要支持 FP64 的 OpenCL 驱动。
+
+On systems using only Microsoft Basic Display Adapter, the launcher selects Windows WARP for the 3D view in both desktop and headless mode. Systems with a vendor graphics driver use Chromium’s default renderer. / 只有 Microsoft 基本显示适配器时，启动器自动选用 Windows 自带的 WARP 绘制三维视图，同时支持桌面和后台模式。有厂商显卡驱动时沿用 Chromium 默认渲染器。
+
+To keep using v1.2.8, close TENSORA and extract the compatibility patch into the folder containing `TENSORA.exe`, preserving the directory structure. Replace `TENSORA.exe`, `automation-api.js`, `dynamics-calculix.js`, `fsi-sph.js` and `solid3d.js`, and add `third_party/phast/runtime-win-x64/vcruntime140_threads.dll`. / 如需继续使用 v1.2.8，先退出程序，将补丁解压到含有 `TENSORA.exe` 的目录，保留子目录结构并覆盖同名文件。该补丁可自动重新划分含退化四面体的网格，并修复离线启动、基础显示驱动下的三维视图、PhAST 运行库缺失、CalculiX 单线程堆异常的重试及含空格路径下的 SPH 求解问题。[v1.2.8 compatibility patch / 兼容补丁](https://github.com/Sakihandser/TENSORA/releases/download/windows-x64-20261208/TENSORA-v1.2.8-windows-x64-compatibility-fix.zip)
 
 ## What's new in v1.2.8
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Management;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -141,13 +142,43 @@ namespace FemDesktop {
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice"))
                 return key == null ? "" : Convert.ToString(key.GetValue("ProgId"));
         }
-        public static string BrowserArguments(string url, string profile, bool bundled = false) {
+        static bool NeedsWarp() {
+            // The Microsoft inbox display driver can advertise Direct3D support
+            // while Chromium fails to create WebGL 2 on its default ANGLE device.
+            try {
+                using (var query = new ManagementObjectSearcher(
+                    "SELECT InfFilename FROM Win32_VideoController WHERE ConfigManagerErrorCode = 0")) {
+                    query.Options.Timeout = TimeSpan.FromSeconds(2);
+                    using (var controllers = query.Get()) {
+                        foreach (ManagementObject controller in controllers) {
+                            using (controller) {
+                                if (!String.Equals(controller["InfFilename"] as string, "display.inf",
+                                    StringComparison.OrdinalIgnoreCase)) return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            } catch (ManagementException) { return false; }
+            catch (System.Runtime.InteropServices.COMException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        public static string BrowserArguments(string url, string profile, bool bundled = false, bool useWarp = false) {
             Uri uri;
             if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != "http" || uri.Host != "127.0.0.1" || uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != "" || uri.UserInfo != "")
                 throw new ArgumentException("启动器只允许打开本机计算服务。");
+            string target = uri.AbsoluteUri;
+            if (bundled) {
+                // With no network adapter, Chromium can drop its first HTTP navigation.
+                // An inline document starts immediately and navigates to the validated loopback URL.
+                string html = "<meta charset=utf-8><script>location.replace('" + target + "')</script>";
+                target = "data:text/html;charset=utf-8," + Uri.EscapeDataString(html);
+            }
             return "--no-first-run --no-default-browser-check --disable-background-mode " +
                 (bundled ? "--disable-infobars " : "") +
-                Quote("--user-data-dir=" + profile) + " " + Quote("--app=" + uri.AbsoluteUri);
+                (useWarp ? "--use-gl=angle --use-angle=d3d11-warp " : "") +
+                Quote("--user-data-dir=" + profile) + " " + Quote("--app=" + target);
         }
         public static bool TryReady(string line, int pid, out string url, out int port) {
             url = null; port = 0;
@@ -203,6 +234,7 @@ namespace FemDesktop {
                     var selected = SelectBrowser(FindBrowsers(), DefaultBrowserId());
                     File.WriteAllText(opt.DiagnosePath, new JavaScriptSerializer().Serialize(new {
                         root, state, browser = selected == null ? null : selected.Name,
+                        graphicsBackend = NeedsWarp() ? "d3d11-warp" : "default",
                         browserPath = selected == null ? null : selected.Path,
                         node = System.IO.Path.Combine(root, @"node-v24.21.0-win-x64\node.exe") }), Encoding.UTF8);
                     return 0;
@@ -253,6 +285,7 @@ namespace FemDesktop {
             if (!File.Exists(node) || !File.Exists(script)) throw new FileNotFoundException("未找到 Node.js 或 server.js。请将 EXE 放在完整程序目录内，不能单独移动 EXE。");
             var browser = SelectBrowser(FindBrowsers(), DefaultBrowserId());
             if (!headless && browser == null) throw new FileNotFoundException("未找到随包浏览器或系统 Chrome/Edge，请保留完整程序文件夹。");
+            bool useWarp = browser != null && NeedsWarp();
             string portFile = System.IO.Path.Combine(state, "port.txt");
             int port = ResolveStartPort(opt, Environment.GetEnvironmentVariable("PORT"), portFile);
             string logPath = System.IO.Path.Combine(state, "launcher.log");
@@ -275,6 +308,7 @@ namespace FemDesktop {
                 if (opt.StrictPort) server.StartInfo.EnvironmentVariables["TENSORA_STRICT_PORT"] = "1";
                 if (opt.PortRange.HasValue) server.StartInfo.EnvironmentVariables["TENSORA_PORT_ATTEMPTS"] = opt.PortRange.Value.ToString();
                 if (headless) {
+                    server.StartInfo.EnvironmentVariables["TENSORA_HEADLESS_WARP"] = useWarp ? "1" : "0";
                     server.StartInfo.EnvironmentVariables["TENSORA_HEADLESS_PROFILE"] = System.IO.Path.Combine(state, "Browser");
                     server.StartInfo.EnvironmentVariables["TENSORA_HEADLESS_BROWSER"] = browser == null ? "" : browser.Path;
                 }
@@ -302,7 +336,7 @@ namespace FemDesktop {
                     string profile = System.IO.Path.Combine(state, "Browser", browser.Name);
                     Directory.CreateDirectory(profile);
                     write("server=" + server.Id + " url=" + readyUrl + " browser=" + browser.Name);
-                    using (var windowProcess = job.StartBrowser(browser.Path, BrowserArguments(readyUrl, profile, browser.Name == "Bundled"), root)) {
+                    using (var windowProcess = job.StartBrowser(browser.Path, BrowserArguments(readyUrl, profile, browser.Name == "Bundled", useWarp), root)) {
                         write("browserPid=" + windowProcess.Id);
                         bool seenWindow = false, activationPending = true;
                         var sinceWindow = Stopwatch.StartNew();

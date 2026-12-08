@@ -120,6 +120,7 @@ async function openSession(profile,binary,serviceUrl) {
     await fs.mkdir(profile,{recursive:true});
     await fs.rm(portFile,{force:true});
     const child=spawn(binary,['--headless=new','--no-first-run','--no-default-browser-check',
+      ...(process.env.TENSORA_HEADLESS_WARP==='1'?['--use-gl=angle','--use-angle=d3d11-warp']:[]),
       '--disable-background-networking','--window-size=1600,1000','--remote-debugging-address=127.0.0.1',
       '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],
       {windowsHide:true,stdio:'ignore'});

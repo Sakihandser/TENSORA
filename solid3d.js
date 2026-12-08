@@ -315,6 +315,19 @@ function localSizeFields(refinements, meshSize){
     Background Field = ${combined};\n`;
 }
 
+// HXT can return success with four nearly coplanar nodes in a tetrahedron.
+function hasFlatTetrahedron({nodes,tets}){
+  return tets.some(([i,j,k,l])=>{
+    const a=nodes[i],b=nodes[j],c=nodes[k],d=nodes[l];
+    const bx=b[0]-a[0],by=b[1]-a[1],bz=b[2]-a[2];
+    const cx=c[0]-a[0],cy=c[1]-a[1],cz=c[2]-a[2];
+    const dx=d[0]-a[0],dy=d[1]-a[1],dz=d[2]-a[2];
+    const scale=Math.max(Math.abs(bx),Math.abs(by),Math.abs(bz),Math.abs(cx),Math.abs(cy),Math.abs(cz),Math.abs(dx),Math.abs(dy),Math.abs(dz));
+    const determinant=bx*(cy*dz-cz*dy)+by*(cz*dx-cx*dz)+bz*(cx*dy-cy*dx);
+    return Math.abs(determinant)<=64*Number.EPSILON*scale**3;
+  });
+}
+
 async function buildSolid({shapes,stepBase64,meshSize,restraintGuides=[],meshRefinements},preview,{signal}={}){
   signal?.throwIfAborted();
   const size=preview?null:positive(meshSize,'网格尺寸');
@@ -376,7 +389,7 @@ async function buildSolid({shapes,stepBase64,meshSize,restraintGuides=[],meshRef
         }
       }
     }
-    const meshed=performance.now();
+    let meshed=performance.now();
     const owners=preview?new Map():null;
     if(owners){
       const lines=(await fs.readFile(path.join(dir,'cad-faces.txt'),'utf8')).trim().split(/\r?\n/).slice(1);
@@ -388,8 +401,17 @@ async function buildSolid({shapes,stepBase64,meshSize,restraintGuides=[],meshRef
       }
       if(!owners.size)throw Error('CAD 运算后没有可显示的实体');
     }
-    const bytes=await fs.readFile(output,{signal});
-    const mesh=parseBinaryMsh(bytes,owners);
+    const readMesh=async()=>parseBinaryMsh(await fs.readFile(output,{signal}),owners);
+    let mesh=await readMesh();
+    if(!preview && hasFlatTetrahedron(mesh)){
+      await fs.rm(output,{force:true});
+      const min=Math.min(size,...localFields.map(zone=>zone.size));
+      await run(GMSH,[...args,'-clmin',String(min),'-clmax',String(size),'-algo','del3d','-optimize_netgen'],dir,{timeout:240000,signal});
+      algorithm='Delaunay';
+      meshed=performance.now();
+      mesh=await readMesh();
+      if(hasFlatTetrahedron(mesh))throw Error('四面体节点近乎共面，重新划分后仍存在退化单元。请调整网格尺寸。');
+    }
     if(!preview){
       const expected=(await fs.readFile(path.join(dir,'mesh-volumes.txt'),{encoding:'utf8',signal})).trim().split(/\r?\n/).slice(1);
       const generated=new Set(mesh.volumes.map(volume=>volume.id));

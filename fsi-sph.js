@@ -26,7 +26,7 @@ function openCourantAvailable(){
     .every(file=>existsSync(path.join(OPENCOURANT,file)));
 }
 
-async function mapProjectDrive(log){
+async function mapDirectoryDrive(directory,log){
   if(!process.env.SystemRoot)return null;
   const subst=path.join(process.env.SystemRoot,'System32','subst.exe');
   if(!existsSync(subst))return null;
@@ -34,8 +34,8 @@ async function mapProjectDrive(log){
     const drive=letter+':';
     const root=drive+'\\';
     if(existsSync(root))continue;
-    const options={cwd:__dirname,timeoutMs:5000,log};
-    if(await execute(subst,[drive,__dirname],options)===0){
+    const options={cwd:directory,timeoutMs:5000,log};
+    if(await execute(subst,[drive,directory],options)===0){
       return {root,release:()=>execute(subst,[drive,'/D'],options)};
     }
   }
@@ -345,7 +345,7 @@ async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
   // Continuing from a pause checkpoint reuses the paused run's work folder.
   const resume=RunControl.current()?.restart||null;
   const work=resume?resume.work:path.join(dir,'work');
-  let driveAlias;
+  let driveAlias,workAlias;
   try{
     if(!resume){
       await fs.mkdir(work);
@@ -356,9 +356,15 @@ async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
     let env=solverEnv();
     const exec=name=>path.join(runtime,'exec',name);
     const useDriveAlias=async()=>{
-      driveAlias=await mapProjectDrive(log);
+      driveAlias=await mapDirectoryDrive(__dirname,log);
       if(!driveAlias)return false;
-      cwd=path.join(driveAlias.root,path.relative(__dirname,work));
+      const relativeWork=path.relative(__dirname,work);
+      if(!path.isAbsolute(relativeWork) && relativeWork!=='..' && !relativeWork.startsWith('..'+path.sep)){
+        cwd=path.join(driveAlias.root,relativeWork);
+      }else if(/[^!-~]/.test(work)){
+        workAlias=await mapDirectoryDrive(work,log);
+        if(workAlias)cwd=workAlias.root;
+      }
       runtime=path.join(driveAlias.root,path.relative(__dirname,OPENCOURANT));
       env=solverEnv();
       return true;
@@ -367,9 +373,11 @@ async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
       progress('starter',0);
       log.write('=== OpenCourant Starter ===\n');
       const start=()=>execute(exec('starter_win64.exe'),['-i','model_0000.rad','-np','1','-nt',String(s.threads)],{cwd,env,signal,timeoutMs:20*60*1000,log});
+      // The CFG reader splits paths at whitespace when the result directory is outside the installation.
+      if(/\s/.test(env.RAD_CFG_PATH))await useDriveAlias();
       let starterCode=await start();
       // Older Intel Fortran scratch I/O requires paths representable in the system code page.
-      if(starterCode===43&&await useDriveAlias()){
+      if(starterCode===43 && !driveAlias && await useDriveAlias()){
         log.write('Retrying OpenCourant Starter with a local Windows project drive alias.\n');
         starterCode=await start();
       }
@@ -442,6 +450,7 @@ async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
         :!normal?'OpenCourant Engine 未正常结束，只保留已经输出的帧。':`OpenCourant Engine 在 t = ${frames.at(-1).time.toPrecision(4)} s 提前停止，未达到设定时长。`)},
       meta:{...decks.meta,engine:engineStats},settings:s,meshFields:MESH_FIELDS,particleFields:PARTICLE_FIELDS,particleCount:decks.particles.length};
   }finally{
+    if(workAlias)await workAlias.release().catch(()=>{});
     if(driveAlias)await driveAlias.release().catch(()=>{});
     if(!process.env.TENSORA_KEEP_FSI_WORK&&!RunControl.keepWork(work))await fs.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
   }

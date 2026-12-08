@@ -11,6 +11,7 @@ $crtSource = Join-Path $root 'third_party/oofem/oofem_3.0_AMD64/bin'
 function Copy-LocalCrt([string]$Directory) {
     # Keep the CPython archive's own VCRUNTIME files and add the C++ runtime used by its wheels.
     Get-ChildItem -LiteralPath $crtSource -Filter 'msvcp140*.dll' | Copy-Item -Destination $Directory
+    Copy-Item -LiteralPath (Join-Path $crtSource 'vcruntime140_threads.dll') -Destination $Directory
 }
 
 function Test-EmbeddedPython([string]$Directory) {
