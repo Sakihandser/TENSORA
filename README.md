@@ -24,7 +24,7 @@ The Windows x64 package includes Node.js, Chromium, Gmsh, and the runtimes for t
 
 On systems using only Microsoft Basic Display Adapter, the launcher selects Windows WARP for the 3D view in both desktop and headless mode. Systems with a vendor graphics driver use Chromium’s default renderer. / 只有 Microsoft 基本显示适配器时，启动器自动选用 Windows 自带的 WARP 绘制三维视图，同时支持桌面和后台模式。有厂商显卡驱动时沿用 Chromium 默认渲染器。
 
-To keep using v1.2.8, close TENSORA and extract the compatibility patch into the folder containing `TENSORA.exe`, preserving the directory structure. Replace `TENSORA.exe`, `automation-api.js`, `dynamics-calculix.js`, `fsi-sph.js` and `solid3d.js`, and add `third_party/phast/runtime-win-x64/vcruntime140_threads.dll`. / 如需继续使用 v1.2.8，先退出程序，将补丁解压到含有 `TENSORA.exe` 的目录，保留子目录结构并覆盖同名文件。该补丁可自动重新划分含退化四面体的网格，并修复离线启动、基础显示驱动下的三维视图、PhAST 运行库缺失、CalculiX 单线程堆异常的重试及含空格路径下的 SPH 求解问题。[v1.2.8 compatibility patch / 兼容补丁](https://github.com/Sakihandser/TENSORA/releases/download/windows-x64-20261208/TENSORA-v1.2.8-windows-x64-compatibility-fix.zip)
+For v1.2.8, download the full Windows x64 ZIP from the v1.2.8 release, extract it into a writable folder and run `TENSORA.exe`. / 使用 v1.2.8 时，请从该版本发布页下载已包含兼容性修复的完整 ZIP，解压至可写目录后运行 `TENSORA.exe`。[v1.2.8 full ZIP / v1.2.8 完整包](https://github.com/Sakihandser/TENSORA/releases/download/v1.2.8/TENSORA-v1.2.8-windows-x64.zip)
 
 ## What's new in v1.2.8
 
