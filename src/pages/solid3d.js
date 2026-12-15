@@ -10,6 +10,7 @@ import { createBlastPanel, BLAST_FIELD_LABELS, BLAST_UNIT_FIELDS, blastFieldUnit
 import { createFsiPanel, FSI_FIELD_LABELS, fsiFieldUnit } from './solid3d-fsi.js';
 import { liveTetSurfaces, prepareCycleColors, prepareModeSurface, setModeInfluences, updateFrameSurface } from './solid3d-result-surfaces.js';
 import { createDynamicsPanel, DYNAMICS_FIELD_LABELS } from './solid3d-dynamics.js';
+import { createThermoPanel, THERMO_FIELD_LABELS } from './solid3d-thermo.js';
 import { addTriangleVelocity, createVelocityVectors, hasVelocity, particleVelocitySamples, sectionVelocitySamples } from './solid3d-velocity-vectors.js';
 import { createFsiStreamlines } from './solid3d-fsi-streamlines.js';
 import { createFsiVolumes } from './solid3d-fsi-volumes.js';
@@ -42,7 +43,7 @@ let desiredMaterialId='';
 let volumeMaterials={},hiddenVolumes=new Set(),stage='home';
 let cad=null, revision=0, cadRevision=-1, previewTimer, previewRequest=null, meshRequest=null;
 let deformationRun=null,deformationFrame=null,deformationThresholds=null,deformationRequest=null,deformationPlayback=null;
-let blastPanel=null,solidProbes=null,fsiPanel=null,dynamicsPanel=null;
+let blastPanel=null,solidProbes=null,fsiPanel=null,dynamicsPanel=null,thermoPanel=null;
 let fsiFlowMeshCache=null;
 const status=msg=>{$('solid3dStatus').textContent=msg;$('solid3dInspectorStatus').textContent=msg;};
 const meshRefinementsMatch=()=>JSON.stringify(mesh?.meshRefinements||[])===JSON.stringify(meshRefinements);
@@ -119,7 +120,7 @@ function invalidateCadRequests(){
   previewRequest=null;
   meshRequest?.abort();
   clearSolidDeformation();
-  blastPanel?.meshChanged();fsiPanel?.meshChanged();dynamicsPanel?.meshChanged();
+  blastPanel?.meshChanged();fsiPanel?.meshChanged();dynamicsPanel?.meshChanged();thermoPanel?.meshChanged();
   solidProbes?.meshChanged();
 }
 function geometryChanged({resetVisibility=false}={}){
@@ -241,10 +242,11 @@ function insideShape(shape,p){
 }
 const FIELD_LABELS={ux:'X 位移 Ux',uy:'Y 位移 Uy',uz:'Z 位移 Uz',umag:'位移量 |u|',sxx:'正应力 σxx',syy:'正应力 σyy',szz:'正应力 σzz',sxy:'剪应力 τxy',syz:'剪应力 τyz',sxz:'剪应力 τxz',vm:'von Mises 应力',exx:'正应变 εxx',eyy:'正应变 εyy',ezz:'正应变 εzz',exy:'剪应变 εxy',eyz:'剪应变 εyz',exz:'剪应变 εxz',equivalentStrain:'等效应变',peeq:'等效塑性应变 PEEQ',damageInitiation:'损伤起始指标 PEEQ / 阈值'};
 const displayedResult=()=>stage==='deformation-results'?deformationFrame:stage==='blast-results'?blastPanel?.frame()||null
-  :stage==='fsi-results'?fsiPanel?.frame()||null:stage==='dynamics-results'?dynamicsPanel?.frame()||null:stage==='deformation'||stage==='blast'||stage==='fsi'||stage==='dynamics'?null:result;
+  :stage==='fsi-results'?fsiPanel?.frame()||null:stage==='dynamics-results'?dynamicsPanel?.frame()||null
+  :stage==='thermo-results'?thermoPanel?.frame()||null:stage==='deformation'||stage==='blast'||stage==='fsi'||stage==='dynamics'||stage==='thermo'?null:result;
 FIELD_LABELS.damageEvolution='损伤 D';
-Object.assign(FIELD_LABELS,BLAST_FIELD_LABELS,FSI_FIELD_LABELS,DYNAMICS_FIELD_LABELS);
-const fieldUnit=key=>stage==='dynamics-results'&&DynamicsUI.UNITS[key]?DynamicsUI.UNITS[key]:stage==='fsi-results'&&fsiFieldUnit(key)?fsiFieldUnit(key):/^ph[xyz]$/.test(key)?'°':key==='peeq'?'1':blastFieldUnit(key);
+Object.assign(FIELD_LABELS,BLAST_FIELD_LABELS,FSI_FIELD_LABELS,DYNAMICS_FIELD_LABELS,THERMO_FIELD_LABELS);
+const fieldUnit=key=>stage==='thermo-results'&&ThermoUI.UNITS[key]?ThermoUI.UNITS[key]:stage==='dynamics-results'&&DynamicsUI.UNITS[key]?DynamicsUI.UNITS[key]:stage==='fsi-results'&&fsiFieldUnit(key)?fsiFieldUnit(key):/^ph[xyz]$/.test(key)?'°':key==='peeq'?'1':blastFieldUnit(key);
 const SAFETY_COLORS=['#2f8f46','#f2c94c','#e76f51','#b42318','#64748b'];
 const SAFETY_LABELS=['安全','抗压超限','抗拉超限','屈服超限','未完成校核'];
 const neutralColor=new THREE.Color('#c5ccd1'),zeroColor=new THREE.Color('#f4f6f4');
@@ -363,7 +365,7 @@ function draw(){
   $('solid3dShowDeformed').disabled=!showSurface;
   axes.visible=$('solid3dShowAxes').checked;
   const view=displayedSolid();
-  const mode=$('solid3dDisplay').value,scale=stage==='dynamics-results'&&dynamicsPanel?dynamicsPanel.displayScale():numeric(stage==='fsi-results'?'solid3dFsiScale':'solid3dScale');
+  const mode=$('solid3dDisplay').value,scale=stage==='dynamics-results'&&dynamicsPanel?dynamicsPanel.displayScale():stage==='thermo-results'&&thermoPanel?thermoPanel.displayScale():numeric(stage==='fsi-results'?'solid3dFsiScale':'solid3dScale');
   const displayFsiDeformed=showSurface&&Boolean(fsiFrame?.nodeFields?.[mode])&&$('solid3dShowDeformed').checked;
   const fsiRun=fsiFrame?fsiPanel.run():null;
   $('solid3dFsiFocusSolid').disabled=!Object.values(fsiRun?.settings.volumeRoles||{}).includes('solid');
@@ -373,7 +375,7 @@ function draw(){
   fsiLine.update({mesh:view===mesh?mesh:null,run:fsiRun,frame:fsiFrame,hidden:hiddenVolumes,field:mode,
     label:FIELD_LABELS[mode],unit:fieldUnit(mode),role:fsiFrame&&!fsiFrame.particles&&Object.hasOwn(FSI_FIELD_LABELS,mode)?'fluid':'solid'});
   DynamicsCycle.syncSelector($('solid3dDisplay'),stage==='dynamics-results'?dynamicsPanel?.run():null,dynamicsPanel?.frame()?.fields,stage==='dynamics-results'&&dynamicsPanel?.harmonicAngle()!=null);
-  const frameRun=fsiRun||(stage==='dynamics-results'?dynamicsPanel?.run():null);
+  const frameRun=fsiRun||(stage==='dynamics-results'?dynamicsPanel?.run():stage==='thermo-results'?thermoPanel?.run():null);
   let axisSize=frameRun&&view?resultExtentCache.get(view):null;
   if(!axisSize){
     const extent=new THREE.Box3(),point=new THREE.Vector3();
@@ -398,6 +400,7 @@ function draw(){
   let min=0,max=0;
   if(values?.length){min=Infinity;max=-Infinity;for(const value of values){if(!Number.isFinite(value))continue;if(value<min)min=value;if(value>max)max=value;}if(!Number.isFinite(min))min=max=0;}
   if(stage==='dynamics-results'&&values)[min,max]=DynamicsUI.fieldRange(frameRun,plotted.index,mode,$('solid3dDynFixedColor').checked);
+  if(stage==='thermo-results'&&values)[min,max]=ThermoUI.fieldRange(frameRun,plotted.index,mode,$('solid3dThermoFixedColor').checked);
   if(values&&(mode==='damageEvolution'||(BLAST_UNIT_FIELDS.has(mode)&&stage==='blast-results'))){min=0;max=1;}
   // SPH fluid–structure results: particles share the color scale with the structure.
   const particleData=stage==='fsi-results'&&analysisView&&showSurface?fsiPanel?.particles():null;
@@ -475,7 +478,8 @@ function draw(){
     const highlighted=stage==='home'?visibleOwner===selectedVolume:surface.id===selected;
     const blastTint=stage==='blast'&&analysisView?blastPanel?.faceColor(surface.id)??blastPanel?.volumeTint(visibleOwner)??null
       :stage==='fsi'&&analysisView?fsiPanel?.faceColor(surface.id)??fsiPanel?.volumeTint(visibleOwner)??null
-      :stage==='dynamics'&&analysisView?dynamicsPanel?.volumeTint(visibleOwner)??null:null;
+      :stage==='dynamics'&&analysisView?dynamicsPanel?.volumeTint(visibleOwner)??null
+      :stage==='thermo'&&analysisView?thermoPanel?.faceColor(surface.id)??null:null;
     const mat=showSurface
       ?new THREE.MeshStandardMaterial({color:(values||safety)?0xffffff:highlighted?0xffbd5a:blastTint??(assigned?.color||palette[materialIndex%palette.length]),vertexColors:!!(values||safety),side:THREE.DoubleSide,flatShading:!(values||safety),roughness:.75,transparent:!$('solid3dShowGeometry').checked,opacity:$('solid3dShowGeometry').checked?1:.08,depthWrite:$('solid3dShowGeometry').checked})
       :new THREE.MeshBasicMaterial({color:0x7894a3,side:THREE.DoubleSide,transparent:true,opacity:.13,depthWrite:false});
@@ -960,7 +964,7 @@ function modelSnapshot(){
   return {version:1,kind:'tensora-solid3d',shapes,stepBase64,meshSize:numeric('solid3dMeshSize'),
     mesh,meshRefinements,conditions,restraintGuides,volumeMaterials,hiddenVolumes:[...hiddenVolumes],
     ...(embeddedMaterials.length?{embeddedMaterials}:{}),
-    sectionView:sectionView.snapshot(),materialId:$('solid3dMaterial').value||desiredMaterialId,blast3d:blastPanel?.snapshot(),fsi3d:fsiPanel?.snapshot(),dynamics3d:dynamicsPanel?.snapshot()};
+    sectionView:sectionView.snapshot(),materialId:$('solid3dMaterial').value||desiredMaterialId,blast3d:blastPanel?.snapshot(),fsi3d:fsiPanel?.snapshot(),dynamics3d:dynamicsPanel?.snapshot(),thermo3d:thermoPanel?.snapshot()};
 }
 function stopSolidDeformationPlayback(){
   clearInterval(deformationPlayback);
@@ -1137,10 +1141,11 @@ $('solid3dLoadModel').addEventListener('change',async event=>{
     embeddedMaterials=embedded;
     sectionView.load(data.sectionView);
     result=null;
-    blastPanel?.meshChanged();fsiPanel?.meshChanged();dynamicsPanel?.meshChanged();
+    blastPanel?.meshChanged();fsiPanel?.meshChanged();dynamicsPanel?.meshChanged();thermoPanel?.meshChanged();
     if(data.blast3d)blastPanel?.restore(data.blast3d);
     if(data.fsi3d)fsiPanel?.restore(data.fsi3d);
     if(data.dynamics3d)dynamicsPanel?.restore(data.dynamics3d);
+    if(data.thermo3d)thermoPanel?.restore(data.thermo3d);
     setConstraintSource(mesh&&guidesMatchMesh()?'mesh':'cad');
     desiredMaterialId=String(data.materialId||'');
     $('solid3dMeshSize').value=String(data.meshSize||.2);
@@ -1171,7 +1176,7 @@ $('solid3dMesh').addEventListener('click',event=>busy(event.target,async()=>{
   const keepMaterials=mesh&&(refinements.length||mesh.meshRefinements?.length)&&guidesMatchMesh();
   mesh=generated;
   clearSolidDeformation();
-  blastPanel?.meshChanged();fsiPanel?.meshChanged();dynamicsPanel?.meshChanged();
+  blastPanel?.meshChanged();fsiPanel?.meshChanged();dynamicsPanel?.meshChanged();thermoPanel?.meshChanged();
   solidProbes?.meshChanged();
   result=null;
   conditions=[];
@@ -1302,33 +1307,41 @@ window.addEventListener('tensora-solid3d-show',event=>{
   blastPanel?.stopPlayback();
   fsiPanel?.stopPlayback();
   dynamicsPanel?.stopPlayback();
+  thermoPanel?.stopPlayback();
   stage=event.detail?.page||'home';
   if(stage!=='calculation')refinementEditor.stopPicking();
   solidProbes?.setStage(stage);
-  const deformationResults=stage==='deformation-results',blastResults=stage==='blast-results',fsiResults=stage==='fsi-results',dynamicsResults=stage==='dynamics-results';
+  const deformationResults=stage==='deformation-results',blastResults=stage==='blast-results',fsiResults=stage==='fsi-results',dynamicsResults=stage==='dynamics-results',thermoResults=stage==='thermo-results';
   for(const el of document.querySelectorAll('#solid3dPage [data-solid3d-stage]'))el.hidden=!el.dataset.solid3dStage.split(' ').includes(stage);
-  $('solid3dScale').parentElement.hidden=!stage.endsWith('results')||fsiResults||dynamicsResults;
+  $('solid3dScale').parentElement.hidden=!stage.endsWith('results')||fsiResults||dynamicsResults||thermoResults;
   $('solid3dHeading').textContent={home:'三维结构绘制',calculation:'三维计算',results:'三维计算结果',deformation:'三维损伤变形',
-    'deformation-results':'三维损伤变形结果',blast:'三维爆破设置','blast-results':'三维爆破结果',fsi:'三维流固耦合','fsi-results':'三维流固耦合结果',dynamics:'三维结构动力学','dynamics-results':'三维动力学结果'}[stage];
+    'deformation-results':'三维损伤变形结果',blast:'三维爆破设置','blast-results':'三维爆破结果',fsi:'三维流固耦合','fsi-results':'三维流固耦合结果',dynamics:'三维结构动力学','dynamics-results':'三维动力学结果',thermo:'三维热力耦合','thermo-results':'三维热力结果'}[stage];
   if(!stage.endsWith('results'))refreshMaterials();
   updateSolidDeformationControls();
   const display=$('solid3dDisplay');
-  display.querySelector('option[value="safety"]').hidden=deformationResults||blastResults||fsiResults||dynamicsResults;
+  display.querySelector('option[value="safety"]').hidden=deformationResults||blastResults||fsiResults||dynamicsResults||thermoResults;
   const blastFields=new Set(blastResults?blastPanel?.fields()||[]:[]);
   for(const option of blastOptions)option.hidden=!blastFields.has(option.value);
   const fsiFields=new Set(fsiResults?fsiPanel?.fields()||[]:[]);
   for(const option of fsiOptions)option.hidden=!fsiFields.has(option.value);
   const dynamicsFields=new Set(dynamicsResults?dynamicsPanel?.fields()||[]:[]);
   for(const option of dynamicsOptions)option.hidden=!dynamicsFields.has(option.value);
+  const thermoFields=new Set(thermoResults?thermoPanel?.fields()||[]:[]);
+  for(const option of thermoOptions)option.hidden=!thermoFields.has(option.value);
   // Base options hidden on the FSI result stage are restored on the other stages.
-  if(!fsiResults)for(const option of display.querySelectorAll('option'))if(!fsiOptions.includes(option)&&!blastOptions.includes(option)&&!deformationOptions.includes(option)&&!dynamicsOptions.includes(option)&&option.value!=='safety')option.hidden=false;
-  for(const option of display.querySelectorAll('option[value^="e"]'))if(!blastOptions.includes(option))option.hidden=blastResults&&!blastFields.has(option.value);
+  if(!fsiResults)for(const option of display.querySelectorAll('option'))if(!fsiOptions.includes(option)&&!blastOptions.includes(option)&&!deformationOptions.includes(option)&&!dynamicsOptions.includes(option)&&!thermoOptions.includes(option)&&option.value!=='safety')option.hidden=false;
+  for(const option of display.querySelectorAll('option[value^="e"]'))if(!blastOptions.includes(option)&&!thermoOptions.includes(option))option.hidden=blastResults&&!blastFields.has(option.value);
   if(fsiResults)for(const option of display.querySelectorAll('option')){
     if(['model','mesh'].includes(option.value)||fsiOptions.includes(option))continue;
-    option.hidden=blastOptions.includes(option)||deformationOptions.includes(option)||!fsiFields.has(option.value);
+    option.hidden=blastOptions.includes(option)||deformationOptions.includes(option)||thermoOptions.includes(option)||!fsiFields.has(option.value);
   }
   if(dynamicsResults)for(const option of display.querySelectorAll('option'))option.hidden=!['model','mesh'].includes(option.value)&&!dynamicsFields.has(option.value);
-  if(dynamicsResults){
+  if(thermoResults)for(const option of display.querySelectorAll('option'))option.hidden=!['model','mesh'].includes(option.value)&&!thermoFields.has(option.value);
+  if(thermoResults){
+    const run=thermoPanel?.run();
+    display.value=!run?.frames?.length?'model':thermoFields.has('temp')?'temp':thermoFields.has('vm')?'vm':'umag';
+    requestAnimationFrame(()=>thermoPanel?.drawCurve());
+  }else if(dynamicsResults){
     const run=dynamicsPanel?.run();
     display.value=!run?.frames?.length?'model':run.analysis==='explicit'&&dynamicsFields.has('vm')?'vm':'umag';
     requestAnimationFrame(()=>dynamicsPanel?.drawCurve());
@@ -1339,13 +1352,14 @@ window.addEventListener('tensora-solid3d-show',event=>{
   }else if(deformationResults){
     display.value=deformationRun?.damageEvolution?'damageEvolution':deformationRun?'umag':'model';
     if(deformationRun)renderSolidDeformationFrame();
-  }else if([...deformationOptions,...blastOptions,...fsiOptions,...dynamicsOptions].some(option=>option.value===display.value))display.value='umag';
+  }else if([...deformationOptions,...blastOptions,...fsiOptions,...dynamicsOptions,...thermoOptions].some(option=>option.value===display.value))display.value='umag';
   if(stage==='blast')blastPanel?.show();
   if(stage==='fsi')fsiPanel?.show();
   if(stage==='dynamics')dynamicsPanel?.show();
+  if(stage==='thermo')thermoPanel?.show();
   if((shapes.length||stepBase64)&&!cad&&(!mesh||cadSelection()))schedulePreview();
   if(stage==='results'&&result&&!FIELD_LABELS[$('solid3dDisplay').value]&&$('solid3dDisplay').value!=='safety')$('solid3dDisplay').value='umag';
-  else if((stage==='calculation'||stage==='deformation'||stage==='blast'||stage==='fsi'||stage==='dynamics')&&mesh)$('solid3dDisplay').value=stage==='blast'||stage==='fsi'||stage==='dynamics'?'model':'mesh';
+  else if((stage==='calculation'||stage==='deformation'||stage==='blast'||stage==='fsi'||stage==='dynamics'||stage==='thermo')&&mesh)$('solid3dDisplay').value=stage==='blast'||stage==='fsi'||stage==='dynamics'||stage==='thermo'?'model':'mesh';
   else if(stage==='home')$('solid3dDisplay').value='model';
   resize();renderTree();showConditions();
 });
@@ -1358,7 +1372,11 @@ function fsiFlowMesh(mesh,run,frame){
 }
 function sectionState(){
   const field=$('solid3dDisplay').value,result=displayedResult();
-  const state={stage:['deformation-results','blast-results','fsi-results','dynamics-results'].includes(stage)?'results':stage,mesh,result,field,hiddenVolumes};
+  const state={stage:['deformation-results','blast-results','fsi-results','dynamics-results','thermo-results'].includes(stage)?'results':stage,mesh,result,field,hiddenVolumes};
+  if(stage==='thermo-results'&&result&&$('solid3dSectionMode').value!=='surface'){
+    const run=thermoPanel.run(),fixed=$('solid3dThermoFixedColor').checked;
+    if(fixed&&run.frames.length>1&&result.nodeFields[field])state.cycleRange=ThermoUI.fieldRange(run,result.index,field,true);
+  }
   if(stage==='dynamics-results'&&result&&$('solid3dSectionMode').value!=='surface'){
     const run=dynamicsPanel.run(),angle=dynamicsPanel.harmonicAngle();
     const fixed=$('solid3dDynFixedColor').checked;
@@ -1407,8 +1425,10 @@ solidProbes=createSolidProbes({
   deformationRun:()=>deformationRun,deformationThresholds:()=>deformationThresholds,blastRun:()=>blastPanel?.run()||null,
   fsiRun:()=>fsiPanel?.run(),loadFsiFrame:index=>fsiPanel.loadFrame(index),
   dynamicsRun:()=>dynamicsPanel?.run()||null,dynamicsIndex:()=>dynamicsPanel?.currentIndex()??-1,
+  thermoRun:()=>thermoPanel?.run()||null,thermoIndex:()=>thermoPanel?.currentIndex()??-1,
   selectFrame(which,index){
     if(which==='dynamics-results'){dynamicsPanel?.goToFrame(index);return;}
+    if(which==='thermo-results'){thermoPanel?.goToFrame(index);return;}
     if(which==='deformation-results'&&deformationRun){stopSolidDeformationPlayback();$('solid3dDeformationFrame').value=String(index);renderSolidDeformationFrame();}
     else if(which==='blast-results')blastPanel?.goToFrame(index);
     else if(which==='fsi-results')fsiPanel?.goToFrame(index);
@@ -1456,12 +1476,29 @@ dynamicsPanel=createDynamicsPanel({
 });
 const dynamicsOptions=Object.keys(DYNAMICS_FIELD_LABELS).map(field=>new Option(FIELD_LABELS[field],field));
 for(const option of dynamicsOptions){option.hidden=true;$('solid3dDisplay').append(option);}
+thermoPanel=createThermoPanel({
+  getMesh:()=>mesh,
+  selectedFace:()=>selected,
+  materialName:volume=>materials.find(material=>material.id===volumeMaterials[volume])?.name||'',
+  volumeMaterial:volume=>volumeMaterials[volume],
+  material:id=>materials.find(material=>String(material.id)===String(id))||null,
+  draw:()=>draw(),status,setPage:page=>window.setPage(page),
+  solidPayload(){
+    if(!mesh)throw Error('请先在“计算”页生成四面体网格。');
+    if(!meshRefinementsMatch())throw Error(LOCAL_MESH_STALE_MESSAGE);
+    if(!guidesMatchMesh())throw Error('几何边界条件已更改，请重新生成网格。');
+    return {mesh,settings:{materials,volumeMaterials,conditions:[...groupConditions(restraintGuides),...conditions]}};
+  }
+});
+const thermoOptions=Object.keys(THERMO_FIELD_LABELS).map(field=>new Option(FIELD_LABELS[field],field));
+for(const option of thermoOptions){option.hidden=true;$('solid3dDisplay').append(option);}
+window.addEventListener('tensora-thermo-disabled',()=>thermoPanel.abort());
 window.addEventListener('tensora-dynamics-disabled',()=>dynamicsPanel.abort());
 const fsiOptions=Object.keys(FSI_FIELD_LABELS).map(field=>new Option(FIELD_LABELS[field],field));
 for(const option of fsiOptions){option.hidden=true;$('solid3dDisplay').append(option);}
 const blastOptions=Object.keys(BLAST_FIELD_LABELS).map(field=>new Option(FIELD_LABELS[field],field));
 for(const option of blastOptions){option.hidden=true;$('solid3dDisplay').append(option);}
-window.addEventListener('tensora-solid3d-hide',()=>{blastPanel.stopPlayback();fsiPanel.stopPlayback();dynamicsPanel.stopPlayback();fsiStreamlines.clear();fsiVolumes.clear();fsiLine.clear();fsiFlowMeshCache=null;});
+window.addEventListener('tensora-solid3d-hide',()=>{blastPanel.stopPlayback();fsiPanel.stopPlayback();dynamicsPanel.stopPlayback();thermoPanel.stopPlayback();fsiStreamlines.clear();fsiVolumes.clear();fsiLine.clear();fsiFlowMeshCache=null;});
 window.addEventListener('tensora-fsi-disabled',()=>fsiPanel.abort());
 window.addEventListener('tensora-blast-disabled',()=>blastPanel.abort());
 function animate(){
@@ -1623,9 +1660,22 @@ function collectSolidPreflight(which){
     if(s.engine==='sph'&&fluidTets>250000)out.push(finding('error','solid.fsi.particles',`流体体域有 ${fluidTets.toLocaleString()} 个四面体，超过 SPH 粒子上限 250,000，请增大网格尺寸。`));
     return out;
   }
+  if(which==='thermo'){
+    const out=[];
+    const ctxData=thermoPanel?.context()||{};
+    const settings=thermoPanel?.rawSettings?thermoPanel.rawSettings():{};
+    try{thermoPanel.readSettings();}
+    catch(error){out.push(finding('error','solid.thermo.settings',error.message));}
+    const {list,unassigned}=solidVolumeMaterials();
+    if(mesh&&!meshRefinementsMatch())out.push({...finding('error','solid.meshRefinements',LOCAL_MESH_STALE_MESSAGE),target:{page:'calculation',focus:'solid3dMesh'}});
+    if(mesh&&!guidesMatchMesh())out.push({...finding('error','solid.guides','几何边界条件已更改，请重新生成网格。'),target:{page:'calculation',focus:'solid3dMesh'}});
+    out.push(...Rules.checkThermo({dimension:3,settings,materials:list,unassigned,restraints:solidRestraints().any,
+      boundaries:Object.values(ctxData.faces||{}),mesh:Boolean(mesh)}));
+    return out;
+  }
   return [];
 }
-const PREFLIGHT_HOSTS={calculation:'solid3dPreflight',deformation:'solid3dDeformationPreflight',blast:'solid3dBlastPreflight',fsi:'solid3dFsiPreflight',dynamics:'solid3dDynamicsPreflight'};
+const PREFLIGHT_HOSTS={calculation:'solid3dPreflight',deformation:'solid3dDeformationPreflight',blast:'solid3dBlastPreflight',fsi:'solid3dFsiPreflight',dynamics:'solid3dDynamicsPreflight',thermo:'solid3dThermoPreflight'};
 function refreshSolidPreflight(){
   const id=PREFLIGHT_HOSTS[stage];
   if(!id||$('solid3dPage').hidden||!window.Preflight)return;
@@ -1635,9 +1685,10 @@ function refreshSolidPreflight(){
 }
 if(window.Preflight){
   window.Preflight.watch(document.querySelector('#solid3dPage .solid3d-panel'),refreshSolidPreflight);
-  for(const [which,button] of [['calculation','solid3dSolve'],['deformation','solid3dRunDeformation'],['blast','solid3dRunBlast'],['fsi','solid3dRunFsi'],['dynamics','solid3dRunDynamics']])
+  for(const [which,button] of [['calculation','solid3dSolve'],['deformation','solid3dRunDeformation'],['blast','solid3dRunBlast'],['fsi','solid3dRunFsi'],['dynamics','solid3dRunDynamics'],['thermo','solid3dRunThermo']])
     window.Preflight.guardButton($(button),()=>collectSolidPreflight(which),'solid3d-'+which,$(PREFLIGHT_HOSTS[which]));
   window.addEventListener('tensora-solid3d-show',()=>setTimeout(refreshSolidPreflight,0));
+  window.addEventListener('tensora-thermo-materials-changed',()=>{if(stage==='thermo')refreshSolidPreflight();});
   document.querySelector('#solid3dPage .solid3d-panel').addEventListener('click',()=>setTimeout(refreshSolidPreflight,300));
 }
 window.tensoraSolid3d={

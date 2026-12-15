@@ -10,6 +10,8 @@ const MATERIAL_BINDING_LIBRARIES={
     cards:()=>deformationMaterialLibrary,list:'deformationMaterialIds',active:'deformationMaterialId'},
   blast:{label:'爆破岩体材料卡',page:'blast-library',module:'blast',
     cards:()=>blastMaterialLibrary,list:'blastMaterialIds',active:'blastMaterialId'},
+  thermo:{label:'热力耦合材料库',page:'thermo-library',module:'thermo',
+    cards:()=>typeof thermoMaterialLibrary!=='undefined'?thermoMaterialLibrary:[],list:'thermoMaterialIds',active:'thermoMaterialId'},
 };
 const DEFORMATION_MODEL_NAMES={
   plastic:'J2 塑性 · 各向同性硬化',elastic:'弹性 · 可启用几何非线性',neoHooke:'Neo-Hooke',mooneyRivlin:'Mooney–Rivlin',
@@ -20,7 +22,7 @@ const $mb=id=>document.getElementById(id);
 
 function anyProfessionalModuleEnabled(){
   return Boolean((typeof blastModuleEnabled!=='undefined'&&blastModuleEnabled)||(typeof deformationEnabled!=='undefined'&&deformationEnabled)||(typeof fsiEnabled!=='undefined'&&fsiEnabled)
-    ||(typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled));
+    ||(typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled)||(typeof thermoEnabled!=='undefined'&&thermoEnabled));
 }
 // Called whenever a specialty module is switched on or off.
 function syncMaterialBindingsAvailability(){
@@ -33,6 +35,7 @@ function materialBindingSpec(){return MATERIAL_BINDING_LIBRARIES[materialBinding
 function materialBindingIdsOf(material,spec=materialBindingSpec()){return material?.[spec.list]||[];}
 function materialBindingCardLabel(key,entry){
   if(key==='blast')return Blast3dCards.describe(entry.card);
+  if(key==='thermo')return typeof ThermoLibrary!=='undefined'?ThermoLibrary.describe(entry):'';
   if(entry.card?.model==='opencourant')return `OpenCourant · ${Blast3dCards.describe(entry.card.oc)}`;
   return DEFORMATION_MODEL_NAMES[entry.card?.model]||entry.card?.model||'';
 }
@@ -298,7 +301,11 @@ async function applyMaterialBindingOperation(operation){
 // Other pages read the active card ids; refresh whatever is already on screen.
 function syncMaterialBindingConsumers(){
   if(materialBindingState.library==='blast')window.dispatchEvent(new Event('tensora-blast-materials-changed'));
-  else window.dispatchEvent(new Event('tensora-deformation-materials-changed'));
+  else if(materialBindingState.library==='thermo'){
+    window.dispatchEvent(new Event('tensora-thermo-materials-changed'));
+    if(typeof renderThermoSetup==='function'&&currentPageKey()==='thermo')renderThermoSetup();
+    if(typeof renderThermoLibrary==='function'&&currentPageKey()==='thermo-library')renderThermoLibrary();
+  }else window.dispatchEvent(new Event('tensora-deformation-materials-changed'));
   if(typeof renderDeformationMaterials==='function'&&currentPageKey()==='deformation')renderDeformationMaterials();
 }
 

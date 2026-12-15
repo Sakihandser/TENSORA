@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { deformationProbeSeries } from './solid3d-deformation.js';
 
-const RESULT_STAGES=['results','deformation-results','blast-results','fsi-results','dynamics-results'];
+const RESULT_STAGES=['results','deformation-results','blast-results','fsi-results','dynamics-results','thermo-results'];
 const tensorKeys=['sxx','syy','szz','sxy','syz','sxz'],strainKeys=['exx','eyy','ezz','exy','eyz','exz'];
 
 // Interpolate nodal fields with probe weights; derived magnitudes are recomputed
@@ -31,7 +31,7 @@ export function createSolidProbes(ctx){
   function quantities(){
     const available=fields();
     const keys=available?Object.keys(available):[];
-    const order=['ux','uy','uz','umag','vx','vy','vz','vmag',...tensorKeys,'s1','vm','pressure',...strainKeys,'e1','equivalentStrain','peeq','plasticStrain','damageInitiation','damageEvolution','damage','failureDamage','eroded'];
+    const order=['temp','dtemp','qmag','qx','qy','qz','ux','uy','uz','umag','vx','vy','vz','vmag',...tensorKeys,'s1','vm','pressure',...strainKeys,'e1','equivalentStrain','eth','emeq','peeq','plasticStrain','damageInitiation','damageEvolution','damage','failureDamage','eroded'];
     return [...order.filter(key=>keys.includes(key)),...keys.filter(key=>!order.includes(key))]
       .map(key=>({key,label:dynamicsRun()?DynamicsUI.fieldLabel(dynamicsRun(),key):ctx.fieldLabel(key)||key,unit:ctx.fieldUnit(key)}));
   }
@@ -113,6 +113,15 @@ export function createSolidProbes(ctx){
       }
       return {axes:[axis],series:combine(perNode,body.axis.length)};
     }
+    if(stage==='thermo-results'){
+      const run=ctx.thermoRun();if(!run)throw Error('暂无热力耦合结果。');
+      const response=await fetch(`./api/thermo-runs/${run.runId}/probe?nodes=${ids.join(',')}`,{cache:'no-store',signal});
+      const body=await response.json().catch(()=>({}));
+      if(!response.ok||!body.ok)throw Error(body.error||'测点时程读取失败。');
+      const perNode=ids.map((_,k)=>Object.fromEntries(body.fields.map(key=>[key,body.values[key].map(frame=>frame[k])])));
+      const axis=run.transient?{key:'time',label:'时间',unit:'s',values:body.axis}:{key:'load',label:run.frames.length>1?'载荷系数':'稳态步',unit:'',values:body.axis};
+      return {axes:[axis],series:combine(perNode,body.axis.length)};
+    }
     const run=ctx.blastRun();if(!run)throw Error('暂无爆破结果。');
     const response=await fetch(`./api/blast3d-runs/${run.runId}/probe?nodes=${ids.join(',')}`,{cache:'no-store',signal});
     const body=await response.json().catch(()=>({}));
@@ -126,13 +135,14 @@ export function createSolidProbes(ctx){
     quantities,locate,evaluate,
     note:()=>'四面体（或表面三角形）内按节点结果线性插值；位移量、von Mises 应力和等效应变由插值后的分量计算。',
     historyAvailable:()=>stage==='fsi-results'?FsiPaths.available(ctx.fsiRun())
-      :stage==='deformation-results'?Boolean(ctx.deformationRun()):stage==='dynamics-results'?Boolean(ctx.dynamicsRun()):stage==='blast-results'&&Boolean(ctx.blastRun()),
-    historyKey:()=>stage+':'+(stage==='fsi-results'?ctx.fsiRun()?.runId:stage==='deformation-results'?ctx.deformationRun()?.runId:stage==='dynamics-results'?ctx.dynamicsRun()?.runId:ctx.blastRun()?.runId),
+      :stage==='deformation-results'?Boolean(ctx.deformationRun()):stage==='dynamics-results'?Boolean(ctx.dynamicsRun())
+      :stage==='thermo-results'?Boolean(ctx.thermoRun()?.frames?.length>1):stage==='blast-results'&&Boolean(ctx.blastRun()),
+    historyKey:()=>stage+':'+(stage==='fsi-results'?ctx.fsiRun()?.runId:stage==='deformation-results'?ctx.deformationRun()?.runId:stage==='dynamics-results'?ctx.dynamicsRun()?.runId:stage==='thermo-results'?ctx.thermoRun()?.runId:ctx.blastRun()?.runId),
     history,historyTitle:'测点曲线',
     spectrum:FsiSpectrum.spectrum,
     currentIndex:()=>stage==='deformation-results'?Number(document.getElementById('solid3dDeformationFrame').value)
       :stage==='blast-results'?Number(document.getElementById('solid3dBlastFrame').value)
-      :stage==='fsi-results'?ctx.plotted()?.index??-1:stage==='dynamics-results'?ctx.dynamicsIndex():-1,
+      :stage==='fsi-results'?ctx.plotted()?.index??-1:stage==='dynamics-results'?ctx.dynamicsIndex():stage==='thermo-results'?ctx.thermoIndex():-1,
     selectIndex:index=>ctx.selectFrame(stage,index),
     changed:()=>ctx.draw()
   });

@@ -142,8 +142,11 @@
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi-results" data-professional="fsi" hidden>流固耦合结果</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics" data-professional="dynamics" hidden>结构动力学</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics-results" data-professional="dynamics" hidden>动力学结果</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-library" data-professional="thermo" hidden>热力材料库</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo" data-professional="thermo" hidden>热力耦合</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-results" data-professional="thermo" hidden>热力结果</button>
         </nav>
-        <div class="ribbon-options"><details id="professionalMenu" class="professional-menu"><summary>专业计算 <span id="professionalSummary">基础</span></summary><div class="professional-popover"><strong>选择计算专业</strong><p>基础功能始终启用，按需添加专业工具。</p><label><input type="checkbox" checked disabled /><span>基础 · 静力学<small>几何、载荷、网格与静力计算</small></span></label><label><input id="enableSolid3dModule" type="checkbox" /><span>三维计算<small>CAD 建模、四面体网格、载荷与结果</small></span></label><label><input id="enableBlastModule" type="checkbox" /><span>爆破模拟<small>瞬态应力波、损伤与 TNT 可视化</small></span></label><label><input id="enableDeformationModule" type="checkbox" /><span>损伤变形<small>塑性、有限变形与损伤起始评估 · 独立工作区</small></span></label><label><input id="enableFsiModule" type="checkbox" /><span>流固耦合<small>SU2 流场与结构双向耦合 · MFEM 单向评估 · 二维与三维</small></span></label><label><input id="enableDynamicsModule" type="checkbox" /><span>结构动力学<small>模态 · 谐响应 · 瞬态 · 碰撞冲击 · CalculiX 与 OpenCourant · 二维与三维</small></span></label></div></details>
+        <div class="ribbon-options"><details id="professionalMenu" class="professional-menu"><summary>专业计算 <span id="professionalSummary">基础</span></summary><div class="professional-popover"><strong>选择计算专业</strong><p>基础功能始终启用，按需添加专业工具。</p><label><input type="checkbox" checked disabled /><span>基础 · 静力学<small>几何、载荷、网格与静力计算</small></span></label><label><input id="enableSolid3dModule" type="checkbox" /><span>三维计算<small>CAD 建模、四面体网格、载荷与结果</small></span></label><label><input id="enableBlastModule" type="checkbox" /><span>爆破模拟<small>瞬态应力波、损伤与 TNT 可视化</small></span></label><label><input id="enableDeformationModule" type="checkbox" /><span>损伤变形<small>塑性、有限变形与损伤起始评估 · 独立工作区</small></span></label><label><input id="enableFsiModule" type="checkbox" /><span>流固耦合<small>SU2 流场与结构双向耦合 · MFEM 单向评估 · 二维与三维</small></span></label><label><input id="enableDynamicsModule" type="checkbox" /><span>结构动力学<small>模态 · 谐响应 · 瞬态 · 碰撞冲击 · CalculiX 与 OpenCourant · 二维与三维</small></span></label><label><input id="enableThermoModule" type="checkbox" /><span>热力耦合<small>稳态 / 瞬态传热与热应力耦合 · CalculiX 与 MFEM · 二维与三维</small></span></label></div></details>
         <label class="language-switcher" for="interfaceLanguage">
           <span>界面语言</span>
           <select id="interfaceLanguage" aria-label="界面语言">
@@ -967,6 +970,177 @@
 <section class="blast-card"><h2>计算信息</h2><p id="dynRunInfo" class="fsi-preline"></p></section>
 </div>
 </main>
+<main class="page-view blast-page thermo-page" data-page="thermo" hidden>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 热力耦合</span><h1>热力耦合</h1><p>稳态 / 瞬态传热与热应力耦合：直接调用随包 CalculiX 2.22 与 MFEM 4.10 开源求解器。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="thermo-library">热力材料库</button><button type="button" data-open-page="thermo-results">查看热力结果 →</button><button id="startThermo" class="blast-primary" type="button">运行稳态热力耦合</button><button id="pauseThermo" type="button" class="run-pause" data-pause-for="cancelThermo" data-run-url="./api/thermo-runs" data-run-key="2d" data-status="thermoStatus" disabled>暂停</button><button id="cancelThermo" type="button" disabled>取消计算</button></div></header>
+<section id="thermoProgressPanel" class="deformation-progress-panel" hidden aria-label="热力耦合计算进度">
+<div class="deformation-progress-heading"><strong id="thermoProgressPhase">准备模型</strong><span><span>完成比例</span> <strong id="thermoProgressPercent">0.0%</strong></span></div>
+<progress id="thermoProgress" max="1" value="0" aria-label="热力耦合计算进度"></progress>
+<p id="thermoProgressError" class="deformation-error" role="alert"></p><p id="thermoProgressDetails" role="status" aria-live="polite"></p>
+</section>
+<section id="thermoPreflight" class="preflight-panel preflight-page" aria-live="polite"></section>
+<div class="blast-workbench">
+<div class="blast-settings-grid">
+<section class="blast-card blast-card-wide"><h2><span class="blast-step">01</span>分析类型与求解器</h2>
+<div class="thermo-analysis-cards" role="radiogroup" aria-label="热力耦合分析类型">
+<label class="thermo-analysis-card"><input type="radio" name="thermoAnalysis" value="steady" checked /><strong>稳态热力耦合</strong><span>稳态温度场、热膨胀位移与热应力分布</span><small>CalculiX / MFEM</small></label>
+<label class="thermo-analysis-card"><input type="radio" name="thermoAnalysis" value="transient" /><strong>瞬态热力耦合</strong><span>导热与热应力随时间的瞬态演化与回放</span><small>CalculiX / MFEM</small></label>
+<label class="thermo-analysis-card"><input type="radio" name="thermoAnalysis" value="thermal" /><strong>纯传热分析</strong><span>仅求解温度场与热流密度，无需位移约束</span><small>CalculiX / MFEM</small></label>
+</div>
+<p id="thermoAnalysisHelp" class="blast-note"></p>
+<div class="blast-form-grid thermo-form-row">
+<label class="blast-select-field"><span>开源求解器</span><select id="thermoSolver"><option value="calculix">CalculiX 2.22（推荐，全功能热力耦合）</option><option value="mfem">MFEM 4.10（顺序线弹性热力耦合）</option></select></label>
+<label id="thermoCouplingRow" class="blast-select-field"><span>耦合方式</span><select id="thermoCoupling"><option value="coupled">全耦合（同步求解，支持塑性生热）</option><option value="uncoupled">顺序弱耦合（先传热后结构）</option></select></label>
+<label id="thermoThermalModeRow" class="blast-select-field" hidden><span>传热模式</span><select id="thermoThermalMode"><option value="steady">稳态传热</option><option value="transient">瞬态传热</option></select></label>
+<label id="thermoPlaneRow" class="number-field"><span>二维假设</span><select id="thermoPlane"><option value="0">平面应力 · 单位厚度</option><option value="1">平面应变 · 单位厚度</option></select></label>
+<label id="thermoOrderRow" class="number-field"><span>单元阶次</span><select id="thermoOrder"><option value="quadratic">二次单元（推荐，弯曲与热梯度更准）</option><option value="linear">线性单元（更快）</option></select></label>
+<label id="thermoSteadySequenceRow" class="blast-select-field"><span>稳态加载序列</span><select id="thermoSteadySequence"><option value="simultaneous">同步施加温度与力学载荷</option><option value="thermal-first">先热平衡后机械加载（两步法）</option></select></label>
+<label id="thermoSteadyFramesRow" class="number-field"><span>稳态增量帧数（1 为仅终态）</span><input id="thermoSteadyFrames" type="number" min="1" max="100" step="1" value="1" /></label>
+<label class="number-field"><span>CPU 线程数（0 为自动）</span><input id="thermoThreads" type="number" min="0" max="64" step="1" value="0" /></label>
+</div>
+<p id="thermoSolverHelp" class="blast-note"></p>
+<p id="thermoEngineStatus" class="blast-note"></p>
+<label id="thermoFiniteRow" class="check-field"><input id="thermoFinite" type="checkbox" /> 启用几何非线性（大变形 NLGEOM）</label>
+<label id="thermoMechLoadsRow" class="check-field"><input id="thermoMechLoads" type="checkbox" checked /> 叠加结构模型中的机械外载荷</label>
+</section>
+<section class="blast-card"><h2><span class="blast-step">02</span>参考温度与体热源</h2>
+<div class="blast-form-grid">
+<label id="thermoRefTempRow" class="number-field"><span>无应力参考温度 Tref (°C)</span><input id="thermoRefTemp" type="number" step="any" value="20" /></label>
+<label class="number-field"><span>初始温度 T₀ (°C)</span><input id="thermoInitTemp" type="number" step="any" value="20" /></label>
+<label class="number-field"><span>全局体热源 Q (W/m³)</span><input id="thermoVolHeat" type="number" step="any" value="0" /></label>
+</div>
+<p class="blast-note">温度单位为 °C；热膨胀应变按 εth = α(T − Tref) 计算。可按下方区域列表为单个区域覆盖体热源强度。</p>
+<div id="thermoHeatSources" class="thermo-region-list"></div>
+</section>
+<section class="blast-card" data-thermo-transient="1" hidden><h2><span class="blast-step">03</span>瞬态时间步与热载荷时程</h2>
+<div class="blast-form-grid">
+<label class="number-field"><span>计算时长 (s)</span><input id="thermoEndTime" type="number" min="0" step="any" value="100" /></label>
+<label class="number-field"><span>时间步长 Δt (s)</span><input id="thermoTimeStep" type="number" min="0" step="any" value="5" /></label>
+<label class="number-field"><span>保存帧数</span><input id="thermoFrames" type="number" min="2" max="200" step="1" value="21" /></label>
+</div>
+<label id="thermoDirectRow" class="check-field"><input id="thermoDirect" type="checkbox" /> 使用固定时间步（不启用自适应步长）</label>
+<div class="blast-form-grid">
+<label class="blast-select-field"><span>热载荷时程 g(t)</span><select id="thermoLoadShape"><option value="step">阶跃（恒定）</option><option value="ramp">线性斜坡后保持</option><option value="sine">正弦变化</option><option value="pulse">梯形脉冲</option><option value="table">表格（时间, 系数）</option></select></label>
+<label class="number-field"><span>载荷系数</span><input id="thermoLoadFactor" type="number" step="any" value="1" /></label>
+<label class="number-field" data-thermo-load="sine" hidden><span>变化频率 (Hz)</span><input id="thermoLoadFrequency" type="number" min="0" step="any" value="0.05" /></label>
+<label class="number-field" data-thermo-load="pulse" hidden><span>持续时间 (s)</span><input id="thermoLoadDuration" type="number" min="0" step="any" value="20" /></label>
+<label class="number-field" data-thermo-load="ramp pulse" hidden><span>上升时间 (s)</span><input id="thermoLoadRise" type="number" min="0" step="any" value="10" /></label>
+<label class="number-field dyn-table-field" data-thermo-load="table" hidden><span>时程表（每行：时间 s, 系数）</span><textarea id="thermoLoadTable" rows="4">0, 0
+20, 1
+100, 1</textarea></label>
+</div>
+<canvas id="thermoLoadPreview" class="dyn-load-preview" aria-label="热载荷时程预览"></canvas>
+<p class="blast-note">瞬态下固定温度按 T(t) = T₀ + g(t)(T_bc − T₀) 变化，表面热流与体热源乘以 g(t)，对流与辐射环境温度保持设定值。</p>
+</section>
+<section class="blast-card blast-card-wide"><h2><span class="blast-step">04</span>热边界条件</h2>
+<div class="explosive-actions"><button id="thermoResetBoundaries" type="button">全部重置为绝热</button></div>
+<div id="thermoBoundaries" class="thermo-boundary-list"></div>
+<p class="blast-note">单击右侧预览图中的边界线或下方列表行，设置固定温度、对流换热、表面热流或表面辐射；未设置的边界默认绝热。</p>
+</section>
+<section class="blast-card blast-card-wide"><h2><span class="blast-step">05</span>材料热物性与力学本构</h2>
+<div class="explosive-actions"><button type="button" data-open-page="thermo-library">编辑热力材料库</button><button type="button" data-open-page="material-bindings">管理材料绑定</button></div>
+<div id="thermoMaterials" class="thermo-material-list"></div>
+<p class="blast-note">优先自动读取“热力材料库”中关联的专业材料卡（含温变 k(T)、cp(T)、α(T)、E(T)、σy(T) 曲线），也可在此页切换预设或临时覆盖。</p>
+</section>
+</div>
+<aside class="blast-model-panel">
+<section class="blast-card"><div class="blast-preview-heading"><h2>热边界预览</h2><span id="thermoModelName">未命名模型</span></div>
+<canvas id="thermoPreview" aria-label="热力耦合模型与热边界预览"></canvas>
+<div id="thermoPreviewLegend" class="thermo-preview-legend"></div>
+<div class="blast-preview-metrics"><span>计算节点 <strong id="thermoNodeCount">0</strong></span><span>三角形单元 <strong id="thermoElementCount">0</strong></span></div>
+</section>
+<section class="blast-card"><h2>网格</h2><p class="specialty-mesh-status" data-specialty-mesh-status></p><button type="button" data-open-page="calculation">前往基础计算页划分网格</button>
+<p class="blast-note">共享结构几何、材料、位移约束、机械载荷与三角形网格。单位：m、kg、s、N、Pa、°C、W。</p></section>
+</aside>
+</div>
+<output id="thermoStatus" class="blast-status" role="status" aria-live="polite">就绪。请设置热边界并划分网格。</output>
+</main>
+<main class="page-view blast-page thermo-page" data-page="thermo-results" hidden>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 热力耦合结果</span><h1>热力结果</h1><p>查看温度场、温升、热流密度矢量、热膨胀变形、热应力与热应变，以及瞬态演化与测点曲线。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="thermo">返回热力设置</button><button id="thermoExport" type="button" disabled>导出结果 JSON</button><button id="thermoExportInput" type="button" disabled>导出求解输入</button><button id="thermoExportCurve" type="button" disabled>导出曲线 CSV</button></div></header>
+<p id="thermoResultNotice" class="deformation-partial-notice" role="alert" hidden></p>
+<section class="blast-card"><div class="blast-form-grid fsi-result-controls">
+<label class="blast-select-field"><span>结果场</span><select id="thermoField"></select></label>
+<label class="number-field"><span>变形显示倍率</span><input id="thermoScale" type="number" min="0" step="any" value="1" /></label>
+<div class="fsi-inline-action"><button id="thermoAutoScale" type="button">自动倍率</button></div>
+</div>
+<div class="deformation-playback-controls"><label class="thermo-frame-label"><span>时间帧</span> <input id="thermoFrame" type="range" min="0" max="0" value="0" /></label><output id="thermoFrameLabel"></output>
+<button id="thermoPrevious" type="button">上一帧</button><button id="thermoNext" type="button">下一帧</button><button id="thermoPlay" type="button" disabled>播放</button>
+<label>回放速度 <select id="thermoSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+<label><input id="thermoLoop" type="checkbox" checked /> 循环播放</label></div>
+<div class="deformation-playback-controls"><label><input id="thermoShowMesh" type="checkbox" /> 显示网格线</label><label><input id="thermoShowUndeformed" type="checkbox" checked /> 显示未变形轮廓</label><label><input id="thermoShowFluxArrows" type="checkbox" /> 显示热流矢量</label><label><input id="thermoFixedColor" type="checkbox" checked /> 全过程统一色标</label></div>
+<div class="deformation-view-actions"><button id="thermoZoomIn" type="button">放大</button><button id="thermoZoomOut" type="button">缩小</button><button id="thermoFit" type="button">适应窗口</button><output id="thermoZoomReadout">100%</output><span>滚轮缩放，拖动平移；单击节点查看测点数值与曲线；双击适应窗口。</span></div>
+<canvas id="thermoCanvas" aria-label="热力耦合结果云图" title="滚轮缩放，拖动平移；单击节点查看测点数值与曲线；双击适应窗口。"></canvas>
+<div id="thermoLegend" class="deformation-legend"></div>
+<p id="thermoResultStatus" role="status">请先在热力耦合设置页运行计算。</p></section>
+<div class="blast-settings-grid thermo-result-grid">
+<section class="blast-card"><h2>瞬态演化曲线</h2><label class="blast-select-field"><span>曲线</span><select id="thermoCurve"></select></label><canvas id="thermoCurveCanvas" class="thermo-curve-canvas" aria-label="热力耦合曲线"></canvas></section>
+<section class="blast-card"><h2>测点</h2><p id="thermoProbeInfo" class="blast-note">单击云图中的位置选择最近节点，查看该节点的温度、热流或应力数值与变化曲线。</p><div class="explosive-actions"><button id="thermoProbeClear" type="button" disabled>清除测点</button></div><canvas id="thermoProbeCanvas" class="thermo-curve-canvas" aria-label="热力耦合测点曲线" hidden></canvas></section>
+<section class="blast-card"><h2>计算信息</h2><p id="thermoRunInfo" class="fsi-preline"></p></section>
+</div>
+</main>
+<main id="thermoLibraryPage" class="page-view blast-library-page thermo-library-page" data-page="thermo-library" hidden>
+<aside class="material-library-panel" aria-label="热力材料列表">
+<div class="library-heading"><div><span>专业参数库</span><h2>热力材料库</h2></div><strong id="thermoLibraryCount">0</strong></div>
+<label class="material-field"><span>材料类别</span><select id="thermoLibraryCategory"><option value="all">全部热力材料</option><option value="metal">金属与高温合金</option><option value="concrete">混凝土与水泥基</option><option value="rock">岩石与地质材料</option><option value="ceramic">陶瓷与半导体</option><option value="polymer">高分子与隔热材料</option></select></label>
+<label class="material-field"><span>搜索材料</span><input id="thermoLibrarySearch" type="search" placeholder="按名称、标准或备注筛选" /></label>
+<div id="thermoLibraryList" class="material-list"></div>
+<button id="thermoLibraryNew" type="button">新建热力材料</button>
+<button id="thermoLibraryReload" type="button">重新读取热力材料库</button>
+</aside>
+<section class="material-editor-panel" aria-label="热力材料参数编辑">
+<form id="thermoLibraryForm" class="material-form">
+<div class="form-heading"><div><span>热力耦合专业材料卡</span><h2 id="thermoLibraryTitle">新建热力材料</h2></div><div class="blast-heading-actions"><button type="button" data-open-page="material-bindings">管理材料绑定 →</button><button type="button" data-open-page="thermo">返回热力耦合设置</button></div></div>
+<p class="blast-note">热力耦合专业材料库独立保存在项目的 thermals/library.json，供二维与三维热力耦合共用；CalculiX 2.22 自动读取完整温变表，MFEM 4.10 读取常温参考热物性。</p>
+<p id="thermoLibraryStorage" class="blast-note" hidden></p>
+<p id="thermoLibraryBoundInfo" class="thermo-bound-info"></p>
+<div class="material-form-grid">
+<label class="material-field wide"><span>热力材料名称</span><input id="thermoLibraryName" type="text" maxlength="160" required /></label>
+<label class="material-field"><span>材料类别</span><select id="thermoLibraryCategoryField"><option value="metal">金属与高温合金</option><option value="concrete">混凝土与水泥基</option><option value="rock">岩石与地质材料</option><option value="ceramic">陶瓷与半导体</option><option value="polymer">高分子与隔热材料</option></select></label>
+<label class="material-field"><span>热力本构模型</span><select id="thermoLibraryModel"><option value="elastic">热弹性（线弹性 + 热膨胀）</option><option value="plastic">J2 热弹塑性（含温变软化与塑性生热）</option></select></label>
+<label class="material-field"><span>显示颜色</span><input id="thermoLibraryColor" type="color" value="#5b7b9a" /></label>
+</div>
+<p id="thermoLibraryModelHelp" class="blast-note"></p>
+<div class="material-form-grid">
+<label class="material-field"><span>导热系数 k₀ (W/(m·K))</span><input id="thermoLibrary-thermalConductivity" type="number" min="0" step="any" required /></label>
+<label class="material-field"><span>比热容 cp₀ (J/(kg·K))</span><input id="thermoLibrary-specificHeat" type="number" min="0" step="any" required /></label>
+<label class="material-field"><span>线膨胀系数 α₀ (10⁻⁶/°C)</span><input id="thermoLibrary-thermalExpansion" type="number" step="any" required /></label>
+<label class="material-field"><span>表面发射率 ε (0.01–1)</span><input id="thermoLibrary-emissivity" type="number" min="0.01" max="1" step="any" value="0.7" /></label>
+<label class="material-field"><span>最高适用温度 Tmax (°C)</span><input id="thermoLibrary-maxTemp" type="number" step="any" /></label>
+<label class="material-field"><span>参考密度 ρ (kg/m³，可选)</span><input id="thermoLibrary-density" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>参考弹性模量 E₀ (GPa，可选)</span><input id="thermoLibrary-elasticModulus" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>参考泊松比 ν₀ (可选)</span><input id="thermoLibrary-poissonRatio" type="number" step="any" /></label>
+<label class="material-field"><span>常温屈服应力 σy₀ (MPa)</span><input id="thermoLibrary-yieldStress" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>常温切线模量 Et₀ (MPa)</span><input id="thermoLibrary-tangentModulus" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>塑性生热系数 β (0–1)</span><input id="thermoLibrary-inelasticHeatFraction" type="number" min="0" max="1" step="any" /></label>
+</div>
+<div class="thermo-temp-section">
+<div class="thermo-temp-header">
+<h3>温变热物性与力学软化表（CalculiX 原生线性插值）</h3>
+<div class="thermo-table-actions">
+<button id="thermoLibraryAddRow" type="button">+ 添加温度点</button>
+<button id="thermoLibraryClearRows" type="button">清空温变表</button>
+</div>
+</div>
+<div class="thermo-temp-table-wrap">
+<table class="thermo-temp-table">
+<thead><tr><th>温度 T (°C)</th><th>导热 k (W/m·K)</th><th>比热 cp (J/kg·K)</th><th>膨胀 α (10⁻⁶/K)</th><th>模量 E (GPa)</th><th>泊松比 ν</th><th>屈服 σy (MPa)</th><th>切线 Et (MPa)</th><th>操作</th></tr></thead>
+<tbody id="thermoLibraryTempTableBody"></tbody>
+</table>
+</div>
+<canvas id="thermoLibraryCurveCanvas" class="thermo-lib-curve" aria-label="温变材料归一化曲线预览"></canvas>
+</div>
+<div class="material-form-grid">
+<label class="material-field wide"><span>参数来源与标准</span><input id="thermoLibrarySource" type="text" maxlength="2000" /></label>
+<label class="material-field wide"><span>工程备注</span><textarea id="thermoLibraryNotes" rows="3"></textarea></label>
+</div>
+<div class="form-actions blast-library-actions">
+<button id="thermoLibrarySave" type="submit" class="primary-action">保存热力材料</button>
+<button id="thermoLibraryCopy" type="button">另存为新材料</button>
+<button id="thermoLibraryDelete" type="button">删除所选材料</button>
+</div>
+<output id="thermoLibraryStatus" class="blast-status" role="status"></output>
+</form>
+</section>
+</main>
 <main id="solid3dPage" class="page-view solid3d-page" data-page="solid3d" hidden>
       <aside class="solid3d-panel">
         <h1 id="solid3dHeading">三维结构绘制</h1>
@@ -1481,7 +1655,101 @@
           <canvas id="solid3dDynCurve" aria-label="三维动力学曲线"></canvas>
           <p id="solid3dDynRunInfo" class="solid3d-preline"></p>
         </div>
-        <div class="solid3d-stage" data-solid3d-stage="results deformation-results blast-results fsi-results dynamics-results" hidden>
+        <div class="solid3d-stage" data-solid3d-stage="thermo" hidden>
+          <p id="solid3dThermoEngine">CalculiX 2.22 · MFEM 4.10 热力耦合</p>
+          <p>沿用三维计算页的四面体网格、体域材料、位移约束与机械载荷。在视窗中点选外表面分配热边界。</p>
+          <div class="solid3d-actions">
+            <button type="button" data-open-page="calculation">网格、材料与边界条件</button>
+            <button type="button" data-open-page="thermo-library">热力材料库</button>
+          </div>
+          <label>分析类型<select id="solid3dThermoAnalysis"><option value="steady">稳态热力耦合</option><option value="transient">瞬态热力耦合</option><option value="thermal">纯传热分析</option></select></label>
+          <p id="solid3dThermoHelp"></p>
+          <label>开源求解器<select id="solid3dThermoSolver"><option value="calculix">CalculiX 2.22（推荐）</option><option value="mfem">MFEM 4.10（线性顺序耦合）</option></select></label>
+          <label id="solid3dThermoCouplingRow">耦合方式<select id="solid3dThermoCoupling"><option value="coupled">全耦合（同步求解）</option><option value="uncoupled">顺序弱耦合</option></select></label>
+          <label id="solid3dThermoThermalModeRow" hidden>传热模式<select id="solid3dThermoThermalMode"><option value="steady">稳态传热</option><option value="transient">瞬态传热</option></select></label>
+          <label id="solid3dThermoOrderRow">单元阶次<select id="solid3dThermoOrder"><option value="quadratic">二次四面体 C3D10（推荐）</option><option value="linear">线性四面体 C3D4（更快）</option></select></label>
+          <label id="solid3dThermoSteadySequenceRow">稳态加载序列<select id="solid3dThermoSteadySequence"><option value="simultaneous">同步施加温度与力学载荷</option><option value="thermal-first">先热平衡后机械加载（两步法）</option></select></label>
+          <label id="solid3dThermoSteadyFramesRow">稳态增量帧数（1 为仅终态）<input id="solid3dThermoSteadyFrames" type="number" min="1" max="100" step="1" value="1" /></label>
+          <label id="solid3dThermoFiniteRow" class="solid3d-axis-row"><span>几何非线性（大变形 NLGEOM）</span><input id="solid3dThermoFinite" type="checkbox" /></label>
+          <label id="solid3dThermoMechLoadsRow" class="solid3d-axis-row"><span>叠加结构模型中的机械外载荷</span><input id="solid3dThermoMechLoads" type="checkbox" checked /></label>
+          <h2>参考温度与体热源</h2>
+          <label id="solid3dThermoRefTempRow">无应力参考温度 Tref (°C)<input id="solid3dThermoRefTemp" type="number" step="any" value="20" /></label>
+          <label>初始温度 T₀ (°C)<input id="solid3dThermoInitTemp" type="number" step="any" value="20" /></label>
+          <label>全局体热源 Q (W/m³)<input id="solid3dThermoVolHeat" type="number" step="any" value="0" /></label>
+          <ul id="solid3dThermoHeatSources" class="solid3d-dyn-cards"></ul>
+          <div data-thermo3-transient="1" hidden>
+            <h2>瞬态时间步与时程</h2>
+            <label>计算时长 (s)<input id="solid3dThermoEndTime" type="number" min="0" step="any" value="100" /></label>
+            <label>时间步长 Δt (s)<input id="solid3dThermoTimeStep" type="number" min="0" step="any" value="5" /></label>
+            <label>保存帧数<input id="solid3dThermoFrames" type="number" min="2" max="200" step="1" value="21" /></label>
+            <label id="solid3dThermoDirectRow" class="solid3d-axis-row"><span>固定时间步</span><input id="solid3dThermoDirect" type="checkbox" /></label>
+            <label>热载荷时程 g(t)<select id="solid3dThermoLoadShape"><option value="step">阶跃（恒定）</option><option value="ramp">线性斜坡后保持</option><option value="sine">正弦变化</option><option value="pulse">梯形脉冲</option><option value="table">表格（时间, 系数）</option></select></label>
+            <label>载荷系数<input id="solid3dThermoLoadFactor" type="number" step="any" value="1" /></label>
+            <label data-thermo3-load="sine" hidden>变化频率 (Hz)<input id="solid3dThermoLoadFrequency" type="number" min="0" step="any" value="0.05" /></label>
+            <label data-thermo3-load="pulse" hidden>持续时间 (s)<input id="solid3dThermoLoadDuration" type="number" min="0" step="any" value="20" /></label>
+            <label data-thermo3-load="ramp pulse" hidden>上升时间 (s)<input id="solid3dThermoLoadRise" type="number" min="0" step="any" value="10" /></label>
+            <label data-thermo3-load="table" hidden>时程表（每行：时间 s, 系数）<textarea id="solid3dThermoLoadTable" rows="3">0, 0
+20, 1
+100, 1</textarea></label>
+          </div>
+          <h2>热边界表面</h2>
+          <p>在视窗中点选外表面，选择边界类型并点击“设为选中面”。未指定的外表面默认绝热。</p>
+          <label>热边界类型<select id="solid3dThermoBcKind"><option value="temperature">固定温度</option><option value="gaussianTemp">局部高斯温度场</option><option value="convection">对流换热</option><option value="heatFlux">表面热流</option><option value="radiation">表面辐射</option></select></label>
+          <label id="solid3dThermoBcTempRow">固定温度 (°C)<input id="solid3dThermoBcTemp" type="number" step="any" value="100" /></label>
+          <div id="solid3dThermoBcGaussianWrap" hidden>
+            <div class="solid3d-section-coordinates">
+              <label>基准 T₀ (°C)<input id="solid3dThermoBcGaussBase" type="number" step="any" value="20" /></label>
+              <label>温升 ΔT (°C)<input id="solid3dThermoBcGaussDelta" type="number" step="any" value="380" /></label>
+              <label>半径 r₀ (m)<input id="solid3dThermoBcGaussRadius" type="number" min="0" step="any" value="0.015" /></label>
+            </div>
+            <div class="solid3d-section-coordinates">
+              <label>中心 X (m)<input id="solid3dThermoBcGaussX" type="number" step="any" value="0" /></label>
+              <label>中心 Y (m)<input id="solid3dThermoBcGaussY" type="number" step="any" value="0" /></label>
+              <label>中心 Z (m)<input id="solid3dThermoBcGaussZ" type="number" step="any" value="0" /></label>
+            </div>
+            <label>高斯衰减维度<select id="solid3dThermoBcGaussAxis"><option value="xy">XY 平面（圆柱面）</option><option value="xz">XZ 平面</option><option value="yz">YZ 平面</option><option value="xyz">XYZ 三维球面</option></select></label>
+          </div>
+          <label id="solid3dThermoBcCoeffRow" hidden>对流换热系数 h (W/(m²·K))<input id="solid3dThermoBcCoeff" type="number" min="0" step="any" value="25" /></label>
+          <label id="solid3dThermoBcFluxRow" hidden>表面热流密度 q (W/m²)<input id="solid3dThermoBcFlux" type="number" step="any" value="1000" /></label>
+          <label id="solid3dThermoBcEmissivityRow" hidden>表面发射率 ε (0–1)<input id="solid3dThermoBcEmissivity" type="number" min="0" max="1" step="any" value="0.8" /></label>
+          <label id="solid3dThermoBcAmbientRow" hidden>环境温度 T∞ (°C)<input id="solid3dThermoBcAmbient" type="number" step="any" value="20" /></label>
+          <div class="solid3d-actions"><button id="solid3dThermoAssignFace" type="button">设为选中面</button><button id="solid3dThermoClearFace" type="button">清除选中面</button><button id="solid3dThermoClearAll" type="button">清除全部边界</button></div>
+          <ul id="solid3dThermoBoundaryList" class="solid3d-blast-cards"></ul>
+          <h2>材料热物性与本构</h2>
+          <ul id="solid3dThermoMaterials" class="solid3d-dyn-cards"></ul>
+          <label>CPU 线程数（0 为自动）<input id="solid3dThermoThreads" type="number" min="0" max="64" step="1" value="0" /></label>
+          <div id="solid3dThermoPreflight" class="preflight-panel preflight-compact" aria-live="polite"></div>
+          <div class="solid3d-actions">
+            <button id="solid3dRunThermo" type="button">运行三维稳态热力耦合</button>
+            <button id="solid3dPauseThermo" type="button" class="run-pause" data-pause-for="solid3dCancelThermo" data-run-url="./api/thermo-runs" data-run-key="3d" data-status="solid3dStatus solid3dInspectorStatus" disabled>暂停</button>
+            <button id="solid3dCancelThermo" type="button" disabled>取消计算</button>
+          </div>
+          <progress id="solid3dThermoProgress" max="1" value="0" hidden aria-label="三维热力耦合求解进度"></progress>
+          <p id="solid3dThermoProgressText" role="status"></p>
+        </div>
+        <div class="solid3d-stage" data-solid3d-stage="thermo-results" hidden>
+          <div id="solid3dThermoSummary">请在三维热力耦合设置页运行计算。</div>
+          <label>时间帧<input id="solid3dThermoFrame" type="range" min="0" max="0" value="0" disabled /></label>
+          <div class="solid3d-actions">
+            <button id="solid3dThermoPrevious" type="button" disabled>上一帧</button><button id="solid3dThermoNext" type="button" disabled>下一帧</button>
+            <button id="solid3dPlayThermo" type="button" disabled>播放 / 暂停</button>
+          </div>
+          <label>回放速度 <select id="solid3dThermoSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label><label><input id="solid3dThermoLoop" type="checkbox" checked /> 循环播放</label>
+          <label><input id="solid3dThermoFixedColor" type="checkbox" checked /> 全过程统一色标</label>
+          <label>变形显示倍率<input id="solid3dThermoScale" type="number" min="0" step="any" value="1" /></label>
+          <div class="solid3d-actions">
+            <button id="solid3dThermoAutoScale" type="button">自动倍率</button>
+            <button type="button" data-open-page="thermo">返回热力设置</button>
+            <button id="solid3dExportThermo" type="button" disabled>导出结果 JSON</button>
+            <button id="solid3dExportThermoInput" type="button" disabled>导出求解输入</button>
+          </div>
+          <div id="solid3dThermoCurveWrap" hidden>
+            <label>曲线<select id="solid3dThermoCurveSelect"></select></label>
+            <canvas id="solid3dThermoCurve" aria-label="三维热力耦合曲线"></canvas>
+          </div>
+          <p id="solid3dThermoRunInfo" class="solid3d-preline"></p>
+        </div>
+        <div class="solid3d-stage" data-solid3d-stage="results deformation-results blast-results fsi-results dynamics-results thermo-results" hidden>
           <div data-solid3d-stage="results">
           <p>选择位移、应力或应变分量云图。需要更改条件时回到“计算”。</p>
           <div id="solid3dResultSummary"></div><p id="solid3dPerformance"></p>
@@ -1876,6 +2144,9 @@
               </div>
             </label>
               <label class="material-field"><span>材料断裂能 Gf (J/m²)</span><div class="unit-input"><input id="materialFractureEnergy" type="number" min="0.000001" step="any" /><em>J/m²</em></div></label>
+              <label class="material-field"><span>导热系数 k</span><div class="unit-input"><input id="materialThermalConductivity" type="number" min="0.000001" step="any" placeholder="49.8" /><em>W/(m·K)</em></div></label>
+              <label class="material-field"><span>比热容 cp</span><div class="unit-input"><input id="materialSpecificHeat" type="number" min="0.000001" step="any" placeholder="465" /><em>J/(kg·K)</em></div></label>
+              <label class="material-field"><span>线膨胀系数 α</span><div class="unit-input"><input id="materialThermalExpansion" type="number" step="any" placeholder="12" /><em>10⁻⁶/K</em></div></label>
             <label class="material-field wide"><span>静力强度准则</span>
               <select id="materialStrengthCriterion">
                 <option value="1">第一强度理论 · 最大主应力（Rankine）</option>
@@ -2087,6 +2358,13 @@
     <script src="./src/core/dynamics-common.js"></script>
     <script src="./src/pages/dynamics.js"></script>
     <script src="./src/pages/dynamics-results.js"></script>
+    <script src="./thermals/library.js"></script>
+    <script src="./thermo-library.js"></script>
+    <script src="./thermo-settings.js"></script>
+    <script src="./src/core/thermo-common.js"></script>
+    <script src="./src/pages/thermo-library.js"></script>
+    <script src="./src/pages/thermo.js"></script>
+    <script src="./src/pages/thermo-results.js"></script>
     <script src="./src/pages/material-bindings.js"></script>
     <script src="./src/pages/preflight-pages.js"></script>
     <script src="./app.js"></script>

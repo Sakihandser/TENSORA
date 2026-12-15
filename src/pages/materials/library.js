@@ -133,11 +133,16 @@ function normalizeMaterial(raw = {}, index = 0) {
     compressiveStrength: nullableNumber(raw.compressiveStrength),
     strengthCriterion: raw.strengthCriterion == null ? (Number(raw.yieldStrength)>0 ? 4 : 1) : Number(raw.strengthCriterion),
     fractureEnergy: nullableNumber(raw.fractureEnergy),
+    thermalConductivity: nullableNumber(raw.thermalConductivity),
+    specificHeat: nullableNumber(raw.specificHeat),
+    thermalExpansion: nullableNumber(raw.thermalExpansion),
     blastConstitutive: typeof BlastMaterials!=='undefined' ? BlastMaterials.normalize(raw.blastConstitutive) : raw.blastConstitutive || null,
     deformationMaterialId: String(raw.deformationMaterialId??'').trim() || null,
     deformationMaterialIds: materialBindingIds(raw.deformationMaterialIds, raw.deformationMaterialId),
     blastMaterialId: String(raw.blastMaterialId??'').trim() || null,
     blastMaterialIds: materialBindingIds(raw.blastMaterialIds, raw.blastMaterialId),
+    thermoMaterialId: String(raw.thermoMaterialId??'').trim() || null,
+    thermoMaterialIds: materialBindingIds(raw.thermoMaterialIds, raw.thermoMaterialId),
     color: normalizeColor(raw.color),
     sourceUrl: String(raw.sourceUrl || "").trim(),
     sourceUrls: Array.isArray(raw.sourceUrls) ? raw.sourceUrls.map((url) => String(url).trim()).filter(Boolean) : [],
@@ -202,6 +207,9 @@ function resetMaterialForm() {
   if(materialUi.strengthCriterion) materialUi.strengthCriterion.value = "4";
   updateMaterialCriterionHint();
   if(materialUi.fractureEnergy)materialUi.fractureEnergy.value = "";
+  if(materialUi.thermalConductivity)materialUi.thermalConductivity.value = "";
+  if(materialUi.specificHeat)materialUi.specificHeat.value = "";
+  if(materialUi.thermalExpansion)materialUi.thermalExpansion.value = "";
   materialUi.sourceUrl.value = "";
   materialUi.notes.value = "";
   materialUi.formTitle.textContent = "新建材料";
@@ -224,6 +232,9 @@ function writeMaterialForm(material, title = "编辑材料") {
   if(materialUi.strengthCriterion) materialUi.strengthCriterion.value = String(normalized.strengthCriterion);
   updateMaterialCriterionHint();
   if(materialUi.fractureEnergy)materialUi.fractureEnergy.value = formNumber(normalized.fractureEnergy);
+  if(materialUi.thermalConductivity)materialUi.thermalConductivity.value = formNumber(normalized.thermalConductivity);
+  if(materialUi.specificHeat)materialUi.specificHeat.value = formNumber(normalized.specificHeat);
+  if(materialUi.thermalExpansion)materialUi.thermalExpansion.value = formNumber(normalized.thermalExpansion);
   materialUi.sourceUrl.value = normalized.sourceUrl;
   materialUi.notes.value = normalized.notes;
   materialUi.formTitle.textContent = title;
@@ -257,6 +268,9 @@ function readMaterialForm() {
     compressiveStrength: nullableNumber(materialUi.compressiveStrength.value),
     strengthCriterion: Number(materialUi.strengthCriterion?.value || 4),
     fractureEnergy: nullableNumber(materialUi.fractureEnergy?.value),
+    thermalConductivity: nullableNumber(materialUi.thermalConductivity?.value),
+    specificHeat: nullableNumber(materialUi.specificHeat?.value),
+    thermalExpansion: nullableNumber(materialUi.thermalExpansion?.value),
     color: materialUi.color.value,
     sourceUrl: materialUi.sourceUrl.value,
     sourceUrls: existing?.sourceUrls || [],
@@ -266,6 +280,8 @@ function readMaterialForm() {
     deformationMaterialIds: existing?.deformationMaterialIds || [],
     blastMaterialId: existing?.blastMaterialId || null,
     blastMaterialIds: existing?.blastMaterialIds || [],
+    thermoMaterialId: existing?.thermoMaterialId || null,
+    thermoMaterialIds: existing?.thermoMaterialIds || [],
     notes: materialUi.notes.value,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
@@ -369,6 +385,8 @@ function materialPropertyLine(material) {
   if (material.poissonRatio !== null) parts.push(`ν ${formatMaterialNumber(material.poissonRatio)}`);
   if (material.density !== null) parts.push(`ρ ${formatMaterialNumber(material.density)} kg/m³`);
   if (material.fractureEnergy != null) parts.push(`Gf ${formatMaterialNumber(material.fractureEnergy)} J/m²`);
+  if (material.thermalConductivity != null) parts.push(`k ${formatMaterialNumber(material.thermalConductivity)} W/(m·K)`);
+  if (material.thermalExpansion != null) parts.push(`α ${formatMaterialNumber(material.thermalExpansion)}×10⁻⁶/K`);
   const criterion = ["", "I / Rankine", "II / Saint-Venant", "III / Tresca", "IV / von Mises"][material.strengthCriterion];
   if(criterion) parts.push(criterion);
   return parts.length ? parts.join(" · ") : "属性待补充";

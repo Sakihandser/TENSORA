@@ -39,8 +39,9 @@ const SETTLED_KEEP_MS=2*60*60*1000,SETTLED_KEEP_COUNT=16;
 const SINGLE_RUN_MODULES={
   blast3d:'已有三维爆破任务正在计算，请等待其完成或取消。',
   fsi:'已有流固耦合任务正在计算，请等待其完成或取消。',
-  dynamics:'已有动力学任务正在计算，请等待其完成或取消。'};
-const runningByModule={blast3d:0,fsi:0,dynamics:0};
+  dynamics:'已有动力学任务正在计算，请等待其完成或取消。',
+  thermo:'已有热力耦合任务正在计算，请等待其完成或取消。'};
+const runningByModule={blast3d:0,fsi:0,dynamics:0,thermo:0};
 
 function wantsDetach(request,requestUrl){
   return /^(1|true|yes)$/i.test(String(request.headers['x-tensora-detach']??requestUrl.searchParams.get('detach')??''));
@@ -190,6 +191,7 @@ const Blast3dCards=require('./blast3d-cards');
 const blast3d=require('./blast3d-runner');
 const fsi=require('./fsi-runner');
 const dynamics=require('./dynamics-runner');
+const thermo=require('./thermo-runner');
 
 // 项目根目录、材料库文件位置，以及用户可选生成的计算 TXT 目录。
 const ROOT = __dirname;
@@ -197,6 +199,12 @@ const drawingRecoveryStore = require("./drawing-recovery-store").createDrawingRe
 const explosiveStore=require("./explosive-store").createExplosiveStore(path.join(ROOT,"explosives"));
 const gasStore=require("./explosive-store").createParameterStore(path.join(ROOT,"gases"),require("./gas-library").normalize);
 const fluidStore=require("./explosive-store").createParameterStore(path.join(ROOT,"fluids"),require("./fluid-library").normalize);
+const THERMALS_DIR=path.join(ROOT,"thermals");
+const thermoStore=require("./explosive-store").createParameterStore(THERMALS_DIR,require("./thermo-library").normalize);
+async function writeThermoLibraryJs(payload){
+  const header="/* 自动生成的热力耦合材料库镜像文件，数据来源 thermals/library.json */\n";
+  await writeMaterialFile(path.join(THERMALS_DIR,"library.js"),`${header}window.THERMO_MATERIAL_LIBRARY = ${JSON.stringify(payload,null,2)};\n`);
+}
 const MATERIALS_DIR = path.join(ROOT, "materials");
 const MATERIALS_JSON = path.join(MATERIALS_DIR, "materials.json");
 const MATERIALS_JS = path.join(MATERIALS_DIR, "materials.js");
@@ -309,6 +317,7 @@ async function ensureMaterialFiles() {
   }
   const payload = await readMaterialPayload();
   await writeMaterialScript(payload);
+  await thermoStore.read().then(writeThermoLibraryJs).catch(()=>{});
 }
 
 // 用户主动导出或开启“额外生成计算 TXT”时，覆盖写入兼容格式输入文件。
@@ -630,11 +639,16 @@ function normalizeMaterial(raw = {}, index = 0) {
     compressiveStrength: nullableNumber(raw.compressiveStrength),
     strengthCriterion: raw.strengthCriterion == null ? (Number(raw.yieldStrength)>0 ? 4 : 1) : Number(raw.strengthCriterion),
     fractureEnergy: nullableNumber(raw.fractureEnergy),
+    thermalConductivity: nullableNumber(raw.thermalConductivity),
+    specificHeat: nullableNumber(raw.specificHeat),
+    thermalExpansion: nullableNumber(raw.thermalExpansion),
     blastConstitutive: require('./blast-materials').normalize(raw.blastConstitutive),
     deformationMaterialId: String(raw.deformationMaterialId??'').trim() || null,
     deformationMaterialIds: bindingIds(raw.deformationMaterialIds,raw.deformationMaterialId),
     blastMaterialId: String(raw.blastMaterialId??'').trim() || null,
     blastMaterialIds: bindingIds(raw.blastMaterialIds,raw.blastMaterialId),
+    thermoMaterialId: String(raw.thermoMaterialId??'').trim() || null,
+    thermoMaterialIds: bindingIds(raw.thermoMaterialIds,raw.thermoMaterialId),
     color: normalizeColor(raw.color),
     sourceUrl: String(raw.sourceUrl || "").trim(),
     sourceUrls: Array.isArray(raw.sourceUrls) ? raw.sourceUrls.map((url) => String(url).trim()).filter(Boolean) : [],
@@ -657,6 +671,7 @@ function bindingIds(list,active){
 const MATERIAL_BINDING_LIBRARIES={
   deformation:{cards:'deformationMaterials',list:'deformationMaterialIds',active:'deformationMaterialId',missing:'找不到所选损伤变形材料卡。'},
   blast:{cards:'blastMaterials',list:'blastMaterialIds',active:'blastMaterialId',missing:'找不到所选爆破材料卡。'},
+  thermo:{cards:'thermoMaterials',list:'thermoMaterialIds',active:'thermoMaterialId',missing:'找不到所选热力耦合材料卡。'},
 };
 
 // bind / unbind / activate / deactivate one base-material ↔ specialty-card pair.
@@ -675,7 +690,8 @@ function applyMaterialBinding(current,{library,materialId,cardId,action}){
       material[spec.list]=ids.filter(entry=>entry!==id);
       if(material[spec.active]===id)material[spec.active]=null;
     }else if(action==='bind'||action==='activate'){
-      if(!ids.includes(id)&&!current[spec.cards].some(card=>card.id===id))throw Error(spec.missing);
+      const cards=Array.isArray(current[spec.cards])?current[spec.cards]:[];
+      if(!ids.includes(id)&&!cards.some(card=>card.id===id))throw Error(spec.missing);
       material[spec.list]=bindingIds([...ids,id]);
       if(action==='activate'||!material[spec.active])material[spec.active]=id;
     }else throw Error('未知的绑定操作。');
@@ -810,7 +826,7 @@ async function handleRequest(request, response) {
         streaming: [...activeSpecialtyRuns.values()].filter(entry=>entry.mode==='stream').length,
         detached: [...activeSpecialtyRuns.values()].filter(entry=>entry.mode==='detached').length,
         paused: RunControl.list().filter(run=>run.state==='paused').length },
-      solvers: { dynamics: dynamics.available(), blast3d: blast3d.available(), fsi: fsi.available() },
+      solvers: { dynamics: dynamics.available(), blast3d: blast3d.available(), fsi: fsi.available(), thermo: thermo.available() },
     });
     return;
   }
@@ -858,6 +874,32 @@ async function handleRequest(request, response) {
     } catch(error){if(!response.headersSent&&!response.destroyed)sendJson(response,400,{ok:false,error:error.message});}
     return;
   }
+  if(requestUrl.pathname==="/api/thermo-materials"){
+    try{
+      if(request.method==="GET"){
+        sendJson(response,200,await thermoStore.read());
+      }else if(request.method==="POST"){
+        const saved=await thermoStore.save(JSON.parse(await readRequestBody(request)));
+        await writeThermoLibraryJs(saved).catch(()=>{});
+        // Prune dangling thermoMaterialId/Ids from base materials if cards were deleted.
+        const validIds=new Set(saved.materials.map(m=>m.id));
+        await updateMaterialPayload(current=>{
+          let changed=false;
+          for(const mat of current.materials){
+            const prevIds=mat.thermoMaterialIds||[];
+            const nextIds=prevIds.filter(id=>validIds.has(id));
+            const nextActive=mat.thermoMaterialId&&validIds.has(mat.thermoMaterialId)?mat.thermoMaterialId:null;
+            if(nextIds.length!==prevIds.length||nextActive!==mat.thermoMaterialId){
+              mat.thermoMaterialIds=nextIds;mat.thermoMaterialId=nextActive;changed=true;
+            }
+          }
+          return changed?{...current,updatedAt:new Date().toISOString()}:current;
+        }).catch(()=>{});
+        sendJson(response,200,saved);
+      }else sendJson(response,405,{error:"Method not allowed"});
+    }catch(error){sendJson(response,error.statusCode || 400,{error:error.message});}
+    return;
+  }
   if(requestUrl.pathname==="/api/explosives" || requestUrl.pathname==="/api/gases" || requestUrl.pathname==="/api/fluids"){
     const parameterStore=requestUrl.pathname==="/api/gases" ? gasStore : requestUrl.pathname==="/api/fluids" ? fluidStore : explosiveStore;
     try{
@@ -879,7 +921,7 @@ async function handleRequest(request, response) {
       const payload = await updateMaterialPayload(current=>{
         const previous=new Map(current.materials.map(m=>[m.id,m]));
         const keep=(m,key)=>Object.hasOwn(m,key)?m:{...m,[key]:previous.get(String(m.id))?.[key]};
-        const materials=materialRows(incoming).map(m=>['deformationMaterialId','deformationMaterialIds','blastMaterialId','blastMaterialIds'].reduce(keep,m));
+        const materials=materialRows(incoming).map(m=>['deformationMaterialId','deformationMaterialIds','blastMaterialId','blastMaterialIds','thermoMaterialId','thermoMaterialIds'].reduce(keep,m));
         return {...current,materials,updatedAt:new Date().toISOString()};
       });
       sendJson(response, 200, payload);
@@ -956,7 +998,16 @@ async function handleRequest(request, response) {
     try{
       const body=JSON.parse(await readRequestBody(request));
       const operations=Array.isArray(body.operations)?body.operations:[body];
-      const payload=await updateMaterialPayload(current=>operations.reduce(applyMaterialBinding,current));
+      let thermoCards=null;
+      if(operations.some(op=>op?.library==='thermo')){
+        try{thermoCards=(await thermoStore.read()).materials;}catch{thermoCards=[];}
+      }
+      const payload=await updateMaterialPayload(current=>{
+        const enriched=thermoCards?{...current,thermoMaterials:thermoCards}:current;
+        const next=operations.reduce(applyMaterialBinding,enriched);
+        delete next.thermoMaterials;
+        return next;
+      });
       sendJson(response,200,payload);
     }catch(error){sendJson(response,400,{error:error.message});}
     return;
@@ -1118,6 +1169,40 @@ async function handleRequest(request, response) {
       response.writeHead(200,{...CORS_HEADERS,...(extra?{'X-Dynamics-Cycle-Fields':extra.keys.join(',')}:{}),'Content-Type':'application/octet-stream','Cache-Control':'no-store','Content-Length':data.length});
       response.end(data);
     }catch(error){sendJson(response,404,{ok:false,error:'动力学结果已清理或不存在，请重新计算。'});}
+    return;
+  }
+  // Thermo-mechanical coupling: CalculiX 2.22 and MFEM 4.10.
+  if (requestUrl.pathname === "/api/thermo-status" && request.method === "GET") {
+    sendJson(response,200,thermo.available());
+    return;
+  }
+  if (requestUrl.pathname === "/api/thermo-runs") {
+    await serveSpecialtyRun(request,response,requestUrl,'thermo',(payload,options)=>thermo.runThermo(payload,options));
+    return;
+  }
+  const thermoInput=requestUrl.pathname.match(/^\/api\/thermo-runs\/(run-[A-Za-z0-9_-]+)\/input$/);
+  if (thermoInput && request.method === "GET") {
+    try{
+      const {filename,content}=await thermo.readInput(thermoInput[1]);
+      response.writeHead(200,{...CORS_HEADERS,'Content-Type':'text/plain; charset=utf-8','Content-Disposition':`attachment; filename="${filename}"`,'Cache-Control':'no-store'});
+      response.end(content);
+    }catch(error){sendJson(response,error.code==='ENOENT'?404:400,{ok:false,error:error.message});}
+    return;
+  }
+  const thermoProbe=requestUrl.pathname.match(/^\/api\/thermo-runs\/(run-[A-Za-z0-9_-]+)\/probe$/);
+  if (thermoProbe && request.method === "GET") {
+    try{sendJson(response,200,await thermo.readProbe(thermoProbe[1],requestUrl.searchParams.get('nodes')));}
+    catch(error){sendJson(response,error.code==='ENOENT'?404:400,{ok:false,error:error.code==='ENOENT'?'热力耦合结果已清理或不存在，请重新计算。':error.message});}
+    return;
+  }
+  const thermoFrame=requestUrl.pathname.match(/^\/api\/thermo-runs\/(run-[A-Za-z0-9_-]+)(?:\/frames\/(\d+))?$/);
+  if (thermoFrame && request.method === "GET") {
+    try{
+      if(thermoFrame[2]===undefined){sendJson(response,200,await thermo.readSummary(thermoFrame[1]));return;}
+      const data=await thermo.readFrame(thermoFrame[1],Number(thermoFrame[2]));
+      response.writeHead(200,{...CORS_HEADERS,'Content-Type':'application/octet-stream','Cache-Control':'no-store','Content-Length':data.length});
+      response.end(data);
+    }catch(error){sendJson(response,404,{ok:false,error:'热力耦合结果已清理或不存在，请重新计算。'});}
     return;
   }
   if (request.method === "GET" && await serveBlastHistory(requestUrl, response)) return;

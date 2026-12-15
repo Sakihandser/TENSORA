@@ -18,6 +18,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 49.8,
+      "specificHeat": 465,
+      "thermalExpansion": 12,
       "blastConstitutive": {
         "law": -1,
         "jh2": {
@@ -34,6 +37,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-q235-steel-elastic",
         "blast-q235-jc-guo2018"
+      ],
+      "thermoMaterialId": "thermo-q235-ec3",
+      "thermoMaterialIds": [
+        "thermo-q235-ec3"
       ],
       "color": "#475569",
       "sourceUrl": "https://www.theworldmaterial.com/q235-steel/",
@@ -55,6 +62,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 51.9,
+      "specificHeat": 486,
+      "thermalExpansion": 11.7,
       "blastConstitutive": null,
       "deformationMaterialId": "def-a36",
       "deformationMaterialIds": [
@@ -63,6 +73,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-astm-a36-steel-elastic",
       "blastMaterialIds": [
         "blast-astm-a36-steel-elastic"
+      ],
+      "thermoMaterialId": "thermo-q235-ec3",
+      "thermoMaterialIds": [
+        "thermo-q235-ec3"
       ],
       "color": "#596579",
       "sourceUrl": "https://www.theworldmaterial.com/astm-a36-steel/",
@@ -84,6 +98,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 49.8,
+      "specificHeat": 486,
+      "thermalExpansion": 11.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-1045",
       "deformationMaterialIds": [
@@ -92,6 +109,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-aisi-1045-steel-elastic",
       "blastMaterialIds": [
         "blast-aisi-1045-steel-elastic"
+      ],
+      "thermoMaterialId": "thermo-45-steel",
+      "thermoMaterialIds": [
+        "thermo-45-steel"
       ],
       "color": "#334155",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6130",
@@ -113,6 +134,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 16.2,
+      "specificHeat": 500,
+      "thermalExpansion": 17.2,
       "blastConstitutive": {
         "law": -1,
         "jh2": {
@@ -128,6 +152,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-aisi-304-stainless-elastic"
       ],
+      "thermoMaterialId": "thermo-304-ec3",
+      "thermoMaterialIds": [
+        "thermo-304-ec3"
+      ],
       "color": "#94a3b8",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=965",
       "sourceUrls": [
@@ -137,6 +165,44 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "notes": "奥氏体不锈钢。弹性模量、密度和强度来自304典型表；泊松比参考18-8不锈钢典型值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-11-03T07:14:55.998Z",
       "updatedAt": "2026-11-12T08:26:45.096Z"
+    },
+    {
+      "id": "mat-aisi-316l-stainless",
+      "name": "316L不锈钢",
+      "elasticModulus": 200,
+      "poissonRatio": 0.3,
+      "density": 7900,
+      "yieldStrength": 290,
+      "tensileStrength": 580,
+      "compressiveStrength": null,
+      "strengthCriterion": 4,
+      "fractureEnergy": null,
+      "thermalConductivity": 16,
+      "specificHeat": 500,
+      "thermalExpansion": 16,
+      "blastConstitutive": {
+        "law": -1,
+        "jh2": {
+          "G": 0,
+          "K": 0
+        }
+      },
+      "deformationMaterialId": null,
+      "deformationMaterialIds": [],
+      "blastMaterialId": null,
+      "blastMaterialIds": [],
+      "thermoMaterialId": "thermo-316l-scu",
+      "thermoMaterialIds": [
+        "thermo-316l-scu"
+      ],
+      "color": "#7c95aa",
+      "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=2382",
+      "sourceUrls": [
+        "https://www.azom.com/article.aspx?ArticleID=2382"
+      ],
+      "notes": "奥氏体耐热不锈钢 316L（常温典型值，适用于高温热力耦合分析；高温 400 °C 下 E≈160 GPa、σy≈180 MPa）。",
+      "createdAt": "2026-12-15T08:00:00.000Z",
+      "updatedAt": "2026-12-15T08:00:00.000Z"
     },
     {
       "id": "mat-al-6061-t6",
@@ -149,6 +215,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 167,
+      "specificHeat": 896,
+      "thermalExpansion": 23.6,
       "blastConstitutive": {
         "law": -1,
         "jh2": {
@@ -163,6 +232,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-al-6061-t6-elastic",
       "blastMaterialIds": [
         "blast-al-6061-t6-elastic"
+      ],
+      "thermoMaterialId": "thermo-al6061-t6",
+      "thermoMaterialIds": [
+        "thermo-al6061-t6"
       ],
       "color": "#8ecae6",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6636",
@@ -184,6 +257,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 30,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.4,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c30",
       "deformationMaterialIds": [
@@ -196,6 +272,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-c30-concrete-elastic",
         "blast-c30-rht-ref35",
         "blast-c30-cdpm2-fib"
+      ],
+      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialIds": [
+        "thermo-concrete-siliceous-ec2"
       ],
       "color": "#9ca3af",
       "sourceUrl": "https://eurocodeapplied.com/design/en1992/concrete-design-properties",
@@ -217,6 +297,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 40,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.5,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c40",
       "deformationMaterialIds": [
@@ -227,6 +310,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-c40-concrete-elastic",
         "blast-c40-cdpm2-fib"
+      ],
+      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialIds": [
+        "thermo-concrete-siliceous-ec2"
       ],
       "color": "#737b82",
       "sourceUrl": "https://eurocodeapplied.com/design/en1992/concrete-design-properties",
@@ -248,6 +335,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 720,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 46,
+      "specificHeat": 460,
+      "thermalExpansion": 10.8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-ht200-gray-cast-iron",
       "deformationMaterialIds": [
@@ -256,6 +346,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-ht200-gray-cast-iron-elastic",
       "blastMaterialIds": [
         "blast-ht200-gray-cast-iron-elastic"
+      ],
+      "thermoMaterialId": "thermo-cast-iron-qt450",
+      "thermoMaterialIds": [
+        "thermo-cast-iron-qt450"
       ],
       "color": "#3f4854",
       "sourceUrl": "https://www.materialhub.de/en/materials/key-to-metals-ht-200-gb",
@@ -279,6 +373,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 700,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 36,
+      "specificHeat": 460,
+      "thermalExpansion": 11.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-qt450-10-ductile-iron",
       "deformationMaterialIds": [
@@ -287,6 +384,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-qt450-10-ductile-iron-elastic",
       "blastMaterialIds": [
         "blast-qt450-10-ductile-iron-elastic"
+      ],
+      "thermoMaterialId": "thermo-cast-iron-qt450",
+      "thermoMaterialIds": [
+        "thermo-cast-iron-qt450"
       ],
       "color": "#28313d",
       "sourceUrl": "https://www.caishuku.com/material/detail.php?mid=azhlNWIxMjgzNzU%3D",
@@ -309,6 +410,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 388,
+      "specificHeat": 385,
+      "thermalExpansion": 16.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c11000-copper",
       "deformationMaterialIds": [
@@ -317,6 +421,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-c11000-copper-elastic",
       "blastMaterialIds": [
         "blast-c11000-copper-elastic"
+      ],
+      "thermoMaterialId": "thermo-copper-c11000",
+      "thermoMaterialIds": [
+        "thermo-copper-c11000"
       ],
       "color": "#b87333",
       "sourceUrl": "https://alloys.copper.org/alloy/C11000",
@@ -339,6 +447,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 123,
+      "specificHeat": 380,
+      "thermalExpansion": 20.8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c28000-brass",
       "deformationMaterialIds": [
@@ -347,6 +458,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-c28000-brass-elastic",
       "blastMaterialIds": [
         "blast-c28000-brass-elastic"
+      ],
+      "thermoMaterialId": "thermo-brass-c28000",
+      "thermoMaterialIds": [
+        "thermo-brass-c28000"
       ],
       "color": "#c49a35",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6380",
@@ -368,6 +483,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 6.7,
+      "specificHeat": 526,
+      "thermalExpansion": 8.6,
       "blastConstitutive": null,
       "deformationMaterialId": "def-ti-6al-4v",
       "deformationMaterialIds": [
@@ -376,6 +494,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-ti-6al-4v-elastic",
       "blastMaterialIds": [
         "blast-ti-6al-4v-elastic"
+      ],
+      "thermoMaterialId": "thermo-ti6al4v",
+      "thermoMaterialIds": [
+        "thermo-ti6al4v"
       ],
       "color": "#7c6f91",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=1547",
@@ -398,6 +520,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 100,
+      "thermalConductivity": 2.9,
+      "specificHeat": 790,
+      "thermalExpansion": 7.9,
       "blastConstitutive": {
         "law": 3,
         "jh2": {
@@ -433,6 +558,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-thesis43-granite-elastic",
         "blast-thesis43-granite-rht-xie2017"
       ],
+      "thermoMaterialId": "thermo-granite",
+      "thermoMaterialIds": [
+        "thermo-granite"
+      ],
       "color": "#92c9ca",
       "sourceUrl": "",
       "sourceUrls": [],
@@ -451,6 +580,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 0,
       "strengthCriterion": 1,
       "fractureEnergy": 100,
+      "thermalConductivity": 2.1,
+      "specificHeat": 820,
+      "thermalExpansion": 10.5,
       "blastConstitutive": {
         "law": 3,
         "jh2": {
@@ -486,6 +618,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-thesis43-sandstone-elastic",
         "blast-thesis43-sandstone-rht-qiu2026"
       ],
+      "thermoMaterialId": "thermo-sandstone",
+      "thermoMaterialIds": [
+        "thermo-sandstone"
+      ],
       "color": "#dfeacb",
       "sourceUrl": "",
       "sourceUrls": [],
@@ -504,6 +640,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 110,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2.9,
+      "specificHeat": 790,
+      "thermalExpansion": 7.9,
       "blastConstitutive": null,
       "deformationMaterialId": "def-blanco-mera",
       "deformationMaterialIds": [
@@ -512,6 +651,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-blanco-mera-elastic",
       "blastMaterialIds": [
         "blast-blanco-mera-elastic"
+      ],
+      "thermoMaterialId": "thermo-granite",
+      "thermoMaterialIds": [
+        "thermo-granite"
       ],
       "color": "#82786f",
       "sourceUrl": "https://link.springer.com/article/10.1007/s00603-023-03751-z",
@@ -535,6 +678,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 26.2,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2,
+      "specificHeat": 820,
+      "thermalExpansion": 10.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-cotta-parallel",
       "deformationMaterialIds": [
@@ -543,6 +689,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-cotta-parallel-elastic",
       "blastMaterialIds": [
         "blast-cotta-parallel-elastic"
+      ],
+      "thermoMaterialId": "thermo-sandstone",
+      "thermoMaterialIds": [
+        "thermo-sandstone"
       ],
       "color": "#ba8b60",
       "sourceUrl": "https://link.springer.com/article/10.1007/s00603-023-03751-z",
@@ -564,6 +714,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 55.8,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2.5,
+      "specificHeat": 880,
+      "thermalExpansion": 7,
       "blastConstitutive": null,
       "deformationMaterialId": "def-marble-wang2023",
       "deformationMaterialIds": [
@@ -572,6 +725,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-marble-wang2023-elastic",
       "blastMaterialIds": [
         "blast-marble-wang2023-elastic"
+      ],
+      "thermoMaterialId": "thermo-marble",
+      "thermoMaterialIds": [
+        "thermo-marble"
       ],
       "color": "#a3a2ab",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
@@ -593,6 +750,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 28.5,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2.2,
+      "specificHeat": 840,
+      "thermalExpansion": 8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-limestone-wang2023",
       "deformationMaterialIds": [
@@ -603,6 +763,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-limestone-wang2023-elastic",
         "blast-limestone-rht-zhang2025"
+      ],
+      "thermoMaterialId": "thermo-marble",
+      "thermoMaterialIds": [
+        "thermo-marble"
       ],
       "color": "#898e78",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
@@ -624,6 +788,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 15,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.3,
+      "specificHeat": 840,
+      "thermalExpansion": 8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-reef-limestone-wang2023",
       "deformationMaterialIds": [
@@ -633,6 +800,8 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-reef-limestone-wang2023-elastic"
       ],
+      "thermoMaterialId": null,
+      "thermoMaterialIds": [],
       "color": "#b8a682",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -653,6 +822,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": 3.1,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 0.5,
+      "specificHeat": 1090,
+      "thermalExpansion": 16,
       "blastConstitutive": null,
       "deformationMaterialId": "def-gypsum-wang2023",
       "deformationMaterialIds": [
@@ -662,6 +834,8 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-gypsum-wang2023-elastic"
       ],
+      "thermoMaterialId": null,
+      "thermoMaterialIds": [],
       "color": "#a9a0a0",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -682,6 +856,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 130,
+      "thermalConductivity": 0.45,
+      "specificHeat": 1090,
+      "thermalExpansion": 16,
       "blastConstitutive": null,
       "deformationMaterialId": "def-dmc-printed-gypsum",
       "deformationMaterialIds": [
@@ -691,6 +868,8 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-dmc-printed-gypsum-elastic"
       ],
+      "thermoMaterialId": null,
+      "thermoMaterialIds": [],
       "color": "#d0c5a9",
       "sourceUrl": "https://arxiv.org/html/2403.18369",
       "sourceUrls": [
@@ -712,6 +891,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 100,
+      "thermalConductivity": 1.4,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-notched-concrete-beam",
       "deformationMaterialIds": [
@@ -720,6 +902,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialId": "blast-notched-concrete-beam-elastic",
       "blastMaterialIds": [
         "blast-notched-concrete-beam-elastic"
+      ],
+      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialIds": [
+        "thermo-concrete-siliceous-ec2"
       ],
       "color": "#7c8c95",
       "sourceUrl": "https://www.mdpi.com/1996-1944/14/8/1913",
@@ -742,6 +928,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 2280,
+      "thermalConductivity": 1.2,
+      "specificHeat": 840,
+      "thermalExpansion": 11,
       "blastConstitutive": null,
       "deformationMaterialId": "def-eccentric-hole-mortar",
       "deformationMaterialIds": [
@@ -753,6 +942,8 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-eccentric-hole-mortar-elastic",
         "blast-mortar-rht-qiu2026"
       ],
+      "thermoMaterialId": null,
+      "thermoMaterialIds": [],
       "color": "#a39482",
       "sourceUrl": "https://www.mdpi.com/1996-1944/14/8/1913",
       "sourceUrls": [
@@ -774,6 +965,9 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.6,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-skb-bhk-backfill",
       "deformationMaterialIds": [
@@ -785,6 +979,8 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-skb-bhk-backfill-elastic",
         "blast-skb-bhk-backfill-cdpm2"
       ],
+      "thermoMaterialId": null,
+      "thermoMaterialIds": [],
       "color": "#868e89",
       "sourceUrl": "https://www.skb.com/publication/2493324/R-19-12.pdf",
       "sourceUrls": [

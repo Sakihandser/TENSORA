@@ -51,6 +51,14 @@
 - `src/pages/fsi.js`、`fsi-results.js`、`fsi-library.js`：二维设置页、结果页和流体材料库页；`src/pages/solid3d-fsi.js`：三维工作区的流固耦合阶段。
 - `TensoraCore/MfemFsi`、`scripts/build-mfem-fsi.ps1`：MFEM 驱动源码与构建脚本。说明见 `docs/FSI.md`。
 
+## 热力耦合模块
+
+- `thermo-library.js`、`thermals/library.json`、`thermals/library.js`：独立的热力耦合专业材料库（21 种含温变热物性与力学软化曲线的工程材料，`/api/thermo-materials`，支持“材料绑定”）。
+- `thermo-settings.js`、`thermo-model.js`：浏览器与 Node 共用的参数规范化、高斯温度场、边界位移加载、热载荷时程与二维 / 三维中性热力模型整理。
+- `thermo-calculix.js`、`thermo-mfem.js`、`thermo-runner.js`：分别调用随包 CalculiX 2.22（`third_party/calculix/bin/ccx.exe`）与 MFEM 4.10（`third_party/mfem/runtime-win-x64/mfem_thermo.exe`），在 `calculation-data/thermo` 下保存逐帧二进制结果（`/api/thermo-runs`）。
+- `TensoraCore/MfemThermo`、`scripts/build-mfem-thermo.ps1`：基于未修改 MFEM 4.10 源码静态编译的独立热力耦合驱动。
+- `src/core/thermo-common.js`、`src/pages/thermo-library.js`、`src/pages/thermo.js`、`src/pages/thermo-results.js`、`src/pages/solid3d-thermo.js`、`src/styles/thermo.css`：热力材料库页与二维 / 三维热力耦合设置及结果页。说明见 `docs/THERMO.md`。
+
 ## 计算暂停与检查点（2026-12-02）
 
 - `server.js` 的 `serveSpecialtyRun()`：五个专业计算接口共用的请求处理，支持等待、NDJSON 流式与后台（`X-Tensora-Detach: 1`）三种调用，任务列表、全部暂停 / 继续、`events` 重连与 `result` 见 `docs/WINDOWS_LAUNCHER.md`。

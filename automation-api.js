@@ -30,6 +30,9 @@ const operations = [
   ['dynamics','POST','/api/dynamics-runs'], ['solverStatus','GET','/api/dynamics-status'],
   ['dynamicsSummary','GET','/api/dynamics-runs/{runId}'], ['dynamicsFrame','GET','/api/dynamics-runs/{runId}/frames/{index}'],
   ['dynamicsProbe','GET','/api/dynamics-runs/{runId}/probe?nodes={nodes}'],
+  ['thermoStatus','GET','/api/thermo-status'], ['thermoMaterials','GET','/api/thermo-materials'], ['thermo','POST','/api/thermo-runs'],
+  ['thermoSummary','GET','/api/thermo-runs/{runId}'], ['thermoFrame','GET','/api/thermo-runs/{runId}/frames/{index}'],
+  ['thermoProbe','GET','/api/thermo-runs/{runId}/probe?nodes={nodes}'], ['thermoInput','GET','/api/thermo-runs/{runId}/input'],
   // Run control for deformation, blast2d, blast3d, fsi and dynamics requests (see runControl below).
   ['specialtyRuns','GET','/api/specialty-runs'], ['specialtyPauseAll','POST','/api/specialty-runs/pause'],
   ['specialtyResumeAll','POST','/api/specialty-runs/resume'], ['specialtyRun','GET','/api/specialty-runs/{runId}'],
@@ -41,7 +44,7 @@ const operations = [
 ].map(([name,method,path])=>({name,method,path}));
 // How callers drive long calculations through the run-control operations.
 const runControl = {
-  modules: {deformation:'/api/deformation-runs', blast2d:'/api/blast-runs', blast3d:'/api/blast3d-runs', fsi:'/api/fsi-runs', dynamics:'/api/dynamics-runs'},
+  modules: {deformation:'/api/deformation-runs', blast2d:'/api/blast-runs', blast3d:'/api/blast3d-runs', fsi:'/api/fsi-runs', dynamics:'/api/dynamics-runs', thermo:'/api/thermo-runs'},
   modes: {
     wait: 'plain POST; the JSON response arrives when the run ends; header X-Specialty-Run-Id names the run',
     stream: 'Accept: application/x-ndjson; progress / run-state lines, then one result or error line',

@@ -134,6 +134,22 @@ function collectDynamicsPreflight(){
   return findings;
 }
 
+// ------------------------------------------------------------ thermo 2D
+function collectThermoPreflight(){
+  const findings=[];
+  let state;try{state=readThermoForm();}catch(error){return [preflightFinding('error','thermo.settings',error.message)];}
+  const {regions,materials,unassigned}=preflightRegions2d();
+  const resolvedMats=typeof buildResolvedThermoMaterials==='function'
+    ?buildResolvedThermoMaterials(materials,state.materials,state.form.solver==='mfem')
+    :state.materials;
+  const settings={analysis:state.analysis,...state.form,boundaries:state.boundaries,heatSources:state.heatSources,materials:resolvedMats};
+  const isTr=state.analysis==='transient'||(state.analysis==='thermal'&&state.form.thermalMode==='transient');
+  if(isTr){try{settings.load=thermoLoad(state);}catch(error){findings.push(preflightFinding('error','thermo.load',error.message));}}
+  findings.push(...CalcRules.checkThermo({dimension:2,settings,materials,unassigned:regions.length?unassigned:0,
+    restraints:preflightRestraints2d().any,boundaries:Object.values(state.boundaries||{}),mesh:Boolean(scene.mesh?.elements?.length)}));
+  return findings;
+}
+
 // ------------------------------------------------------------ libraries
 function materialFormDraft(){
   const value=element=>element?.value===''||element?.value==null?null:Number(element.value);
@@ -155,12 +171,12 @@ function collectFluidPreflight(){
 // ------------------------------------------------------------ wiring
 const PREFLIGHT_PAGES={
   calculation:['staticPreflight',collectStaticPreflight],deformation:['deformationPreflight',collectDeformationPreflight],
-  blast:['blastPreflight',collectBlastPreflight],fsi:['fsiPreflight',collectFsiPreflight],dynamics:['dynamicsPreflight',collectDynamicsPreflight],
+  blast:['blastPreflight',collectBlastPreflight],fsi:['fsiPreflight',collectFsiPreflight],dynamics:['dynamicsPreflight',collectDynamicsPreflight],thermo:['thermoPreflight',collectThermoPreflight],
   materials:['materialPreflight',collectMaterialPreflight],'fsi-library':['fluidPreflight',collectFluidPreflight]
 };
 function refreshPreflight(page=currentPageKey()){
   const entry=PREFLIGHT_PAGES[page];
-  if(!entry||document.getElementById('enableSolid3dModule')?.checked&&['calculation','deformation','blast','fsi','dynamics'].includes(page))return;
+  if(!entry||document.getElementById('enableSolid3dModule')?.checked&&['calculation','deformation','blast','fsi','dynamics','thermo'].includes(page))return;
   let findings;
   try{findings=entry[1]();}catch(error){findings=[preflightFinding('warning','preflight.internal',`检查未完成：${error.message}`)];}
   Preflight.render(document.getElementById(entry[0]),findings);
@@ -182,6 +198,7 @@ function initializePreflightPages(){
     Preflight.watch(root,()=>{if(currentPageKey()===page)refreshPreflight(page);});
   }
   window.addEventListener('tensora-fsi-fluids-changed',()=>{if(currentPageKey()==='fsi')refreshPreflight('fsi');});
+  window.addEventListener('tensora-thermo-materials-changed',()=>{if(currentPageKey()==='thermo')refreshPreflight('thermo');});
 }
 // Opens a base material in the material library form (used by "Locate").
 window.openMaterialForEditing=function(id){

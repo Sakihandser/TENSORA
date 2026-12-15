@@ -29,6 +29,9 @@ function wireEvents() {
   initializeFsiLibrary();
   initializeDynamics();
   initializeDynamicsResults();
+  initializeThermoLibrary();
+  initializeThermo();
+  initializeThermoResults();
   initializeMaterialBindings();
   initializePreflightPages();
   document.getElementById("undoDrawing").addEventListener("click", undoDrawing);

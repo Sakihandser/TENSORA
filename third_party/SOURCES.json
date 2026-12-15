@@ -23,7 +23,7 @@
       "repository": "https://github.com/mfem/mfem",
       "version": "4.10",
       "license": "BSD-3-Clause",
-      "use": "MFEM library built from the unmodified release source; mfem_prestress.exe calls ElasticityIntegrator, CGSolver and ComputeElementFlux for the 3D blast initial equilibrium; mfem_fsi.exe calls H1 GridFunctions, VectorBoundaryFluxLFIntegrator, VectorBoundaryLFIntegrator, ElasticityIntegrator, CGSolver and ComputeElementFlux for the one-way fluid-structure path",
+      "use": "MFEM library built from the unmodified release source; mfem_prestress.exe calls ElasticityIntegrator, CGSolver and ComputeElementFlux for the 3D blast initial equilibrium; mfem_fsi.exe calls H1 GridFunctions, VectorBoundaryFluxLFIntegrator, VectorBoundaryLFIntegrator, ElasticityIntegrator, CGSolver and ComputeElementFlux for the one-way fluid-structure path; mfem_thermo.exe calls DiffusionIntegrator, MassIntegrator, BoundaryMassIntegrator, BoundaryLFIntegrator, DomainLFIntegrator, ElasticityIntegrator, VectorDivergenceIntegrator, CGSolver and ComputeElementFlux for steady and transient thermo-mechanical coupling",
       "manifest": "third_party/mfem/README.md"
     },
     {

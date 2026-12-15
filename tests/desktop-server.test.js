@@ -162,7 +162,8 @@ test('strict-port rejects occupied port, CLI --port overrides PORT env, and heal
   }
   assert.ok(auto.features.includes('detach') && auto.features.includes('pause-all'));
   assert.equal(auto.runControl.modules.dynamics, '/api/dynamics-runs');
-  assert.deepEqual(info.activeRuns, {blast3d:0, fsi:0, dynamics:0, total:0, streaming:0, detached:0, paused:0});
+  assert.equal(auto.runControl.modules.thermo, '/api/thermo-runs');
+  assert.deepEqual(info.activeRuns, {blast3d:0, fsi:0, dynamics:0, thermo:0, total:0, streaming:0, detached:0, paused:0});
   const runs = JSON.parse(require('node:child_process').execFileSync(process.execPath, [path.join(directory, 'automation-api.js'), '--port', String(ready.port), '--runs'], {encoding: 'utf8', timeout: 5000}));
   assert.deepEqual([runs.ok, runs.runs, runs.finished], [true, [], []]);
   const {execFileSync} = require('node:child_process');

@@ -135,6 +135,7 @@ const gpuMeshRenderer = (() => {
     requestFrame("gpu-recovery", () => {
       if (["results", "blast-results"].includes(page)) renderResultView();
       else if (page === "dynamics-results") renderDynamicsResults();
+      else if (page === "thermo-results") renderThermoResults();
       else if (page === "fsi-results") renderFsiResults();
       else if (page === "calculation") renderCalculationView();
       else render();

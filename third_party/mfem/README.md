@@ -39,3 +39,22 @@ pressure) become order-1 H1 `GridFunction`s; `VectorBoundaryFluxLFIntegrator`
 meshes. Boundary attributes: 1 wetted interface, 2 clamped, 3/4/5 roller in x/y/z.
 Plane stress uses the reduced Lamé parameter 2λμ/(λ+2μ). `build-fsi.json`
 records the driver and executable hashes.
+
+# MFEM thermo-mechanical coupling driver
+
+`runtime-win-x64/mfem_thermo.exe` is built by `scripts/build-mfem-thermo.ps1`
+from `mfem-4.10-source.tar.gz` (matching `../mfem-4.10` in the root folder) and
+`TensoraCore/MfemThermo/mfem_thermo.cpp`, statically linked against MFEM and the
+MSVC runtime (`/MT`) with zero external DLL dependencies.
+
+It calls unmodified MFEM 4.10 integrators and solvers directly:
+- Thermal stage: `H1_FECollection(1, dim)`, `DiffusionIntegrator` (conduction),
+  `MassIntegrator` (Backward Euler transient heat capacity),
+  `BoundaryMassIntegrator` + `BoundaryLFIntegrator` (convection and heat flux),
+  `DomainLFIntegrator` (volumetric heat source), `FormLinearSystem`,
+  `CGSolver` + `GSSmoother`, and `DiffusionIntegrator::ComputeElementFlux`.
+- Mechanical stage: `ElasticityIntegrator`, `MixedBilinearForm` with
+  `VectorDivergenceIntegrator` (consistent thermal load integral),
+  `FormLinearSystem`, `CGSolver` + `GSSmoother`, and
+  `ElasticityIntegrator::ComputeElementFlux`. `build-thermo.json` records the
+  driver and executable hashes.

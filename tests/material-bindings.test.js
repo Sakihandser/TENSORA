@@ -55,3 +55,20 @@ test("unknown cards, materials and libraries are rejected", () => {
   assert.throws(() => applyMaterialBinding(library(), { library: "deformation", materialId: "nope", cardId: "def-a", action: "bind" }), /找不到所选基础材料/);
   assert.throws(() => applyMaterialBinding(library(), { library: "fluids", materialId: "rock", cardId: "def-a", action: "bind" }), /不支持的专业材料库/);
 });
+
+test("thermo specialty material cards bind, activate and unbind like other solid libraries", () => {
+  const base = {
+    ...library(),
+    thermoMaterials: [
+      { id: "thermo-granite", name: "花岗岩" },
+      { id: "thermo-sandstone", name: "砂岩" },
+    ],
+  };
+  let next = applyMaterialBinding(base, { library: "thermo", materialId: "rock", cardId: "thermo-granite", action: "bind" });
+  assert.equal(next.materials[0].thermoMaterialId, "thermo-granite");
+  assert.deepEqual(next.materials[0].thermoMaterialIds, ["thermo-granite"]);
+  next = applyMaterialBinding(next, { library: "thermo", materialId: "rock", cardId: "thermo-sandstone", action: "activate" });
+  assert.equal(next.materials[0].thermoMaterialId, "thermo-sandstone");
+  assert.deepEqual(next.materials[0].thermoMaterialIds, ["thermo-granite", "thermo-sandstone"]);
+  assert.throws(() => applyMaterialBinding(next, { library: "thermo", materialId: "rock", cardId: "missing-card", action: "bind" }), /找不到所选热力耦合材料卡/);
+});

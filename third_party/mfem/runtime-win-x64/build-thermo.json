@@ -1,0 +1,9 @@
+﻿{
+    "component":  "mfem_thermo",
+    "mfemVersion":  "4.10",
+    "mfemSource":  "mfem-4.10 (unmodified upstream release)",
+    "mfemSourceArchiveSha256":  "40784df5b9be3a1963fea2cc6cdb54030eb75785e8b1c271cc1b46d6c448c032",
+    "driverSha256":  "e35c8bcd928bab46670009aec38bd0f6d0858a1395db9d5c9140dd661e2615af",
+    "exeSha256":  "e3b66909a8631ab94a61cbceeb3d13f5e824b10672ff5c4e5a1e179e0f2243ff",
+    "builtAt":  "2026-12-15T19:51:06"
+}

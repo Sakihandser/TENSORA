@@ -6,7 +6,12 @@ let activeResultChannel = "static";
 const resultChannels = { static: null, blast: null, deformation: null };
 
 function isProfessionalCalculationEnabled(key) {
-  return key === "deformation" ? deformationEnabled : key === "blast" && blastModuleEnabled;
+  if (key === "deformation") return deformationEnabled;
+  if (key === "blast") return blastModuleEnabled;
+  if (key === "thermo") return typeof thermoEnabled !== "undefined" && thermoEnabled;
+  if (key === "fsi") return typeof fsiEnabled !== "undefined" && fsiEnabled;
+  if (key === "dynamics") return typeof dynamicsEnabled !== "undefined" && dynamicsEnabled;
+  return false;
 }
 
 function setBlastModuleEnabled(enabled, persist = true) {

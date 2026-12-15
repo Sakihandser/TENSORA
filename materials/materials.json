@@ -13,6 +13,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 49.8,
+      "specificHeat": 465,
+      "thermalExpansion": 12,
       "blastConstitutive": {
         "law": -1,
         "jh2": {
@@ -37,7 +40,11 @@
       ],
       "notes": "普通碳素结构钢。泊松比取0.24-0.28范围中值；抗拉强度按370-500 MPa取下限，适合做初步有限元材料卡。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-11-03T07:28:55.264Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-11-17T12:55:58.967Z",
+      "thermoMaterialId": "thermo-q235-ec3",
+      "thermoMaterialIds": [
+        "thermo-q235-ec3"
+      ]
     },
     {
       "id": "mat-astm-a36-steel",
@@ -50,6 +57,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 51.9,
+      "specificHeat": 486,
+      "thermalExpansion": 11.7,
       "blastConstitutive": null,
       "deformationMaterialId": "def-a36",
       "deformationMaterialIds": [
@@ -66,7 +76,11 @@
       ],
       "notes": "常用热轧低碳结构钢。抗拉强度按400-550 MPa取下限。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-11-12T10:08:33.552Z",
+      "thermoMaterialId": "thermo-q235-ec3",
+      "thermoMaterialIds": [
+        "thermo-q235-ec3"
+      ]
     },
     {
       "id": "mat-aisi-1045-steel",
@@ -79,6 +93,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 49.8,
+      "specificHeat": 486,
+      "thermalExpansion": 11.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-1045",
       "deformationMaterialIds": [
@@ -95,7 +112,11 @@
       ],
       "notes": "中碳钢，性能随热处理明显变化；这里采用AZoM表中的典型/基础值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-11-12T10:08:33.552Z",
+      "thermoMaterialId": "thermo-45-steel",
+      "thermoMaterialIds": [
+        "thermo-45-steel"
+      ]
     },
     {
       "id": "mat-aisi-304-stainless",
@@ -108,6 +129,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 16.2,
+      "specificHeat": 500,
+      "thermalExpansion": 17.2,
       "blastConstitutive": {
         "law": -1,
         "jh2": {
@@ -131,7 +155,45 @@
       ],
       "notes": "奥氏体不锈钢。弹性模量、密度和强度来自304典型表；泊松比参考18-8不锈钢典型值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-11-03T07:14:55.998Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-11-12T08:26:45.096Z",
+      "thermoMaterialId": "thermo-304-ec3",
+      "thermoMaterialIds": [
+        "thermo-304-ec3"
+      ]
+    },
+    {
+      "id": "mat-aisi-316l-stainless",
+      "name": "316L不锈钢",
+      "elasticModulus": 200,
+      "poissonRatio": 0.3,
+      "density": 7900,
+      "yieldStrength": 290,
+      "tensileStrength": 580,
+      "compressiveStrength": null,
+      "strengthCriterion": 4,
+      "fractureEnergy": null,
+      "thermalConductivity": 16,
+      "specificHeat": 500,
+      "thermalExpansion": 16,
+      "blastConstitutive": {
+        "law": -1,
+        "jh2": {
+          "G": 0,
+          "K": 0
+        }
+      },
+      "color": "#7c95aa",
+      "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=2382",
+      "sourceUrls": [
+        "https://www.azom.com/article.aspx?ArticleID=2382"
+      ],
+      "notes": "奥氏体耐热不锈钢 316L（常温典型值，适用于高温热力耦合分析；高温 400 °C 下 E≈160 GPa、σy≈180 MPa）。",
+      "createdAt": "2026-12-15T08:00:00.000Z",
+      "updatedAt": "2026-12-15T08:00:00.000Z",
+      "thermoMaterialId": "thermo-316l-scu",
+      "thermoMaterialIds": [
+        "thermo-316l-scu"
+      ]
     },
     {
       "id": "mat-al-6061-t6",
@@ -144,6 +206,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 167,
+      "specificHeat": 896,
+      "thermalExpansion": 23.6,
       "blastConstitutive": {
         "law": -1,
         "jh2": {
@@ -166,7 +231,11 @@
       ],
       "notes": "常用可热处理铝合金，颜色使用浅蓝灰以区别钢材。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-11-03T07:14:55.998Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-11-12T08:26:45.096Z",
+      "thermoMaterialId": "thermo-al6061-t6",
+      "thermoMaterialIds": [
+        "thermo-al6061-t6"
+      ]
     },
     {
       "id": "mat-c30-concrete",
@@ -179,6 +248,9 @@
       "compressiveStrength": 30,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.4,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c30",
       "deformationMaterialIds": [
@@ -199,7 +271,11 @@
       ],
       "notes": "按EN 1992 C30/37近似录入：Ecm=32.837 GPa，fck=30 MPa，fctm=2.90 MPa。普通混凝土有限元可按项目规范再调整。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-11-17T12:55:58.967Z",
+      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialIds": [
+        "thermo-concrete-siliceous-ec2"
+      ]
     },
     {
       "id": "mat-c40-concrete",
@@ -212,6 +288,9 @@
       "compressiveStrength": 40,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.5,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c40",
       "deformationMaterialIds": [
@@ -230,7 +309,11 @@
       ],
       "notes": "按EN 1992 C40/50近似录入：Ecm=35.220 GPa，fck=40 MPa，fctm=3.51 MPa。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-11-17T12:55:58.967Z",
+      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialIds": [
+        "thermo-concrete-siliceous-ec2"
+      ]
     },
     {
       "id": "mat-ht200-gray-cast-iron",
@@ -243,6 +326,9 @@
       "compressiveStrength": 720,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 46,
+      "specificHeat": 460,
+      "thermalExpansion": 10.8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-ht200-gray-cast-iron",
       "deformationMaterialIds": [
@@ -261,7 +347,11 @@
       ],
       "notes": "灰铸铁没有明显屈服平台，屈服强度留空；弹性模量取HT200 88-113 GPa范围内的工程近似值。 2026-10-29补充：GB/T 9439-2010资料性附录A表A.1（φ30 mm试棒）抗压强度参考值720 MPa、泊松比0.26；抗拉仍取牌号最低值200 MPa。抗压参考值不等于铸件保证值。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-11-12T08:26:45.096Z",
+      "thermoMaterialId": "thermo-cast-iron-qt450",
+      "thermoMaterialIds": [
+        "thermo-cast-iron-qt450"
+      ]
     },
     {
       "id": "mat-qt450-10-ductile-iron",
@@ -274,6 +364,9 @@
       "compressiveStrength": 700,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 36,
+      "specificHeat": 460,
+      "thermalExpansion": 11.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-qt450-10-ductile-iron",
       "deformationMaterialIds": [
@@ -291,7 +384,11 @@
       ],
       "notes": "铁素体球墨铸铁。数据采用GB/T 1348相关材料表和有限元算例常用MAT1参数。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-11-12T08:26:45.096Z",
+      "thermoMaterialId": "thermo-cast-iron-qt450",
+      "thermoMaterialIds": [
+        "thermo-cast-iron-qt450"
+      ]
     },
     {
       "id": "mat-c11000-copper",
@@ -304,6 +401,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 388,
+      "specificHeat": 385,
+      "thermalExpansion": 16.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c11000-copper",
       "deformationMaterialIds": [
@@ -321,7 +421,11 @@
       ],
       "notes": "C11000电解韧铜。强度随冷加工状态变化很大，这里采用退火/低强度端参考值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-11-12T08:26:45.096Z",
+      "thermoMaterialId": "thermo-copper-c11000",
+      "thermoMaterialIds": [
+        "thermo-copper-c11000"
+      ]
     },
     {
       "id": "mat-c28000-brass",
@@ -334,6 +438,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 123,
+      "specificHeat": 380,
+      "thermalExpansion": 20.8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-c28000-brass",
       "deformationMaterialIds": [
@@ -350,7 +457,11 @@
       ],
       "notes": "黄铜使用金黄色材料色，便于与紫铜和钢材区分。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-11-12T08:26:45.096Z",
+      "thermoMaterialId": "thermo-brass-c28000",
+      "thermoMaterialIds": [
+        "thermo-brass-c28000"
+      ]
     },
     {
       "id": "mat-ti-6al-4v",
@@ -363,6 +474,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 4,
       "fractureEnergy": null,
+      "thermalConductivity": 6.7,
+      "specificHeat": 526,
+      "thermalExpansion": 8.6,
       "blastConstitutive": null,
       "deformationMaterialId": "def-ti-6al-4v",
       "deformationMaterialIds": [
@@ -380,7 +494,11 @@
       ],
       "notes": "常用Grade 5钛合金。泊松比采用纯钛/钛合金工程典型值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-11-12T08:26:45.096Z",
+      "thermoMaterialId": "thermo-ti6al4v",
+      "thermoMaterialIds": [
+        "thermo-ti6al4v"
+      ]
     },
     {
       "id": "thesis43-granite",
@@ -393,6 +511,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 100,
+      "thermalConductivity": 2.9,
+      "specificHeat": 790,
+      "thermalExpansion": 7.9,
       "blastConstitutive": {
         "law": 3,
         "jh2": {
@@ -433,7 +554,11 @@
       "sourceUrls": [],
       "notes": "供参考 静力校核待补充同一试样的单轴抗压强度；现有抗拉值与JH2静水拉伸参数相同，来源待核实，不能直接视为实测单轴抗拉强度。保留原数据，勿用通用岩石数值替代。",
       "createdAt": "2026-10-27T10:36:35.306Z",
-      "updatedAt": "2026-11-17T13:04:12.314Z"
+      "updatedAt": "2026-11-17T13:04:12.314Z",
+      "thermoMaterialId": "thermo-granite",
+      "thermoMaterialIds": [
+        "thermo-granite"
+      ]
     },
     {
       "id": "thesis43-sandstone",
@@ -446,6 +571,9 @@
       "compressiveStrength": 0,
       "strengthCriterion": 1,
       "fractureEnergy": 100,
+      "thermalConductivity": 2.1,
+      "specificHeat": 820,
+      "thermalExpansion": 10.5,
       "blastConstitutive": {
         "law": 3,
         "jh2": {
@@ -486,7 +614,11 @@
       "sourceUrls": [],
       "notes": "供参考 静力校核待补充同一试样的单轴抗压强度；现有抗拉值与JH2静水拉伸参数相同，来源待核实，不能直接视为实测单轴抗拉强度。保留原数据，勿用通用岩石数值替代。",
       "createdAt": "2026-10-27T10:36:35.306Z",
-      "updatedAt": "2026-11-17T13:04:20.938Z"
+      "updatedAt": "2026-11-17T13:04:20.938Z",
+      "thermoMaterialId": "thermo-sandstone",
+      "thermoMaterialIds": [
+        "thermo-sandstone"
+      ]
     },
     {
       "id": "mat-blanco-mera",
@@ -499,6 +631,9 @@
       "compressiveStrength": 110,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2.9,
+      "specificHeat": 790,
+      "thermalExpansion": 7.9,
       "blastConstitutive": null,
       "deformationMaterialId": "def-blanco-mera",
       "deformationMaterialIds": [
@@ -517,7 +652,11 @@
       ],
       "notes": "论文 §2.1 与 §4.1。E、ν 和抗压强度采用文中汇总的压缩试验值，抗拉强度采用四实验室直接拉伸的合并均值。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-11-12T10:08:33.552Z",
+      "thermoMaterialId": "thermo-granite",
+      "thermoMaterialIds": [
+        "thermo-granite"
+      ]
     },
     {
       "id": "mat-cotta-parallel",
@@ -530,6 +669,9 @@
       "compressiveStrength": 26.2,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2,
+      "specificHeat": 820,
+      "thermalExpansion": 10.5,
       "blastConstitutive": null,
       "deformationMaterialId": "def-cotta-parallel",
       "deformationMaterialIds": [
@@ -546,7 +688,11 @@
       ],
       "notes": "论文 §2.1 与 §4.1。压缩和直接拉伸的加载轴均平行层理。E、ν 采用压缩试验值，当前各向同性输入仅近似该取向。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-11-12T10:08:33.552Z",
+      "thermoMaterialId": "thermo-sandstone",
+      "thermoMaterialIds": [
+        "thermo-sandstone"
+      ]
     },
     {
       "id": "mat-marble-wang2023",
@@ -559,6 +705,9 @@
       "compressiveStrength": 55.8,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2.5,
+      "specificHeat": 880,
+      "thermalExpansion": 7,
       "blastConstitutive": null,
       "deformationMaterialId": "def-marble-wang2023",
       "deformationMaterialIds": [
@@ -575,7 +724,11 @@
       ],
       "notes": "Wang 等（2023）表 1 的静态试样均值。密度取干态值，E 与 ν 取单轴压缩试验，抗拉强度取巴西劈裂试验。 2026-11-12 修订：原表 1 弹性模量 121 GPa 与同表纵波速度不自洽（ρVp² = 73.4 GPa 为约束模量上限，E 应小于该值），改用 E = ρVp²(1+ν)(1−2ν)/(1−ν) = 68.3 GPa（干密度 2.7 g/cm³、Vp = 5214 m/s、ν = 0.17，均取表 1，https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1）。该值为波速换算的动态模量，通常略高于静态模量。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:16:46.337Z"
+      "updatedAt": "2026-11-12T10:16:46.337Z",
+      "thermoMaterialId": "thermo-marble",
+      "thermoMaterialIds": [
+        "thermo-marble"
+      ]
     },
     {
       "id": "mat-limestone-wang2023",
@@ -588,6 +741,9 @@
       "compressiveStrength": 28.5,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 2.2,
+      "specificHeat": 840,
+      "thermalExpansion": 8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-limestone-wang2023",
       "deformationMaterialIds": [
@@ -606,7 +762,11 @@
       ],
       "notes": "Wang 等（2023）表 1 的静态试样均值。密度取干态值，E 与 ν 取单轴压缩试验，抗拉强度取巴西劈裂试验。 2026-11-12 修订：原表 1 弹性模量 116 GPa 与同表纵波速度不自洽（ρVp² = 62.5 GPa 为约束模量上限，E 应小于该值），改用 E = ρVp²(1+ν)(1−2ν)/(1−ν) = 56.3 GPa（干密度 2.76 g/cm³、Vp = 4759 m/s、ν = 0.2，均取表 1，https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1）。该值为波速换算的动态模量，通常略高于静态模量。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-11-17T12:55:58.967Z",
+      "thermoMaterialId": "thermo-marble",
+      "thermoMaterialIds": [
+        "thermo-marble"
+      ]
     },
     {
       "id": "mat-reef-limestone-wang2023",
@@ -619,6 +779,9 @@
       "compressiveStrength": 15,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.3,
+      "specificHeat": 840,
+      "thermalExpansion": 8,
       "blastConstitutive": null,
       "deformationMaterialId": "def-reef-limestone-wang2023",
       "deformationMaterialIds": [
@@ -635,7 +798,9 @@
       ],
       "notes": "Wang 等（2023）表 1 的静态试样均值。密度取干态值，E 与 ν 取单轴压缩试验，抗拉强度取巴西劈裂试验。 2026-11-12 修订：原表 1 弹性模量 9.7 GPa 与同表纵波速度不自洽（ρVp² = 7.11 GPa 为约束模量上限，E 应小于该值），改用 E = ρVp²(1+ν)(1−2ν)/(1−ν) = 5.93 GPa（干密度 0.98 g/cm³、Vp = 2694 m/s、ν = 0.25，均取表 1，https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1）。该值为波速换算的动态模量，通常略高于静态模量。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:16:46.337Z"
+      "updatedAt": "2026-11-12T10:16:46.337Z",
+      "thermoMaterialId": null,
+      "thermoMaterialIds": []
     },
     {
       "id": "mat-gypsum-wang2023",
@@ -648,6 +813,9 @@
       "compressiveStrength": 3.1,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 0.5,
+      "specificHeat": 1090,
+      "thermalExpansion": 16,
       "blastConstitutive": null,
       "deformationMaterialId": "def-gypsum-wang2023",
       "deformationMaterialIds": [
@@ -664,7 +832,9 @@
       ],
       "notes": "Wang 等（2023）表 1 的静态试样均值。密度取干态值，E 与 ν 取单轴压缩试验，抗拉强度取巴西劈裂试验。 2026-11-12 修订：原表 1 弹性模量 13 GPa 与同表纵波速度不自洽（ρVp² = 12.7 GPa 为约束模量上限，E 应小于该值），改用 E = ρVp²(1+ν)(1−2ν)/(1−ν) = 9.44 GPa（干密度 1.14 g/cm³、Vp = 3338 m/s、ν = 0.3，均取表 1，https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1）。该值为波速换算的动态模量，通常略高于静态模量。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:16:46.337Z"
+      "updatedAt": "2026-11-12T10:16:46.337Z",
+      "thermoMaterialId": null,
+      "thermoMaterialIds": []
     },
     {
       "id": "mat-dmc-printed-gypsum",
@@ -677,6 +847,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 130,
+      "thermalConductivity": 0.45,
+      "specificHeat": 1090,
+      "thermalExpansion": 16,
       "blastConstitutive": null,
       "deformationMaterialId": "def-dmc-printed-gypsum",
       "deformationMaterialIds": [
@@ -694,7 +867,9 @@
       ],
       "notes": "Navidtehrani 等（2024）§2.2.3 图 5(d)。E、Gc 与 ℓ 来自 HC 三点弯曲算例的拟合，ν 为论文假设值。单轴强度留空。 密度采用同类材料参考值 1290 kg/m³，来源为表 2 的未烧结 3D 打印石膏圆柱干密度（https://www.mdpi.com/2076-3417/14/1/344）。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-11-12T10:08:33.552Z",
+      "thermoMaterialId": null,
+      "thermoMaterialIds": []
     },
     {
       "id": "mat-notched-concrete-beam",
@@ -707,6 +882,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 100,
+      "thermalConductivity": 1.4,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-notched-concrete-beam",
       "deformationMaterialIds": [
@@ -724,7 +902,11 @@
       ],
       "notes": "Navidtehrani 等（2021）§4.2。Gc=0.1 N/mm，ℓ=2 mm。论文使用平面应变与 Miehe 谱分解。单轴强度留空。 密度采用同类材料参考值 2400 kg/m³，来源为表 6-4 的普通混凝土建模密度（https://www.skb.com/publication/2493324/R-19-12.pdf）。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-11-12T10:08:33.552Z",
+      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialIds": [
+        "thermo-concrete-siliceous-ec2"
+      ]
     },
     {
       "id": "mat-eccentric-hole-mortar",
@@ -737,6 +919,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": 2280,
+      "thermalConductivity": 1.2,
+      "specificHeat": 840,
+      "thermalExpansion": 11,
       "blastConstitutive": null,
       "deformationMaterialId": "def-eccentric-hole-mortar",
       "deformationMaterialIds": [
@@ -756,7 +941,9 @@
       ],
       "notes": "Navidtehrani 等（2021）§4.3。E=5982 MPa，Gc=2.28 N/mm，ℓ=0.25 mm。原算例采用平面应力及完整弹性能。单轴强度留空。 密度采用同类材料参考值 2140 kg/m³，来源为Terzić 等表 V 的硬化普通水泥砂浆 CM 实测密度（https://doi.org/10.2298/SOS2104445T）。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-11-17T12:55:58.967Z",
+      "thermoMaterialId": null,
+      "thermoMaterialIds": []
     },
     {
       "id": "mat-skb-bhk-backfill",
@@ -769,6 +956,9 @@
       "compressiveStrength": null,
       "strengthCriterion": 1,
       "fractureEnergy": null,
+      "thermalConductivity": 1.6,
+      "specificHeat": 880,
+      "thermalExpansion": 10,
       "blastConstitutive": null,
       "deformationMaterialId": "def-skb-bhk-backfill",
       "deformationMaterialIds": [
@@ -788,7 +978,9 @@
       ],
       "notes": "SKB R-19-12 表 6-4 的 BHK 回填混凝土参数。密度与弹性常数为该算例采用值。",
       "createdAt": "2026-11-12T08:26:45.096Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-11-17T12:55:58.967Z",
+      "thermoMaterialId": null,
+      "thermoMaterialIds": []
     }
   ],
   "deformationMaterials": [

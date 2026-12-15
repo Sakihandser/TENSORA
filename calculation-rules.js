@@ -367,6 +367,75 @@
     return out;
   }
 
+  function checkThermo(c){
+    const out=[],s=c.settings||{},page='thermo';
+    if(!c.mesh)out.push(item('error','thermo.mesh',c.dimension===3?'尚未生成四面体网格：请先在三维“计算”页生成网格。':'尚未生成网格：请先在基础计算页划分网格。',
+      c.dimension===3?'No tetrahedral mesh yet: generate a mesh on the 3D Analysis page first.':'No mesh yet: generate a mesh on the base Analysis page first.',
+      {page:'calculation',focus:c.dimension===3?'solid3dMesh':'calculationAutoMesh'}));
+    if(c.unassigned>0)out.push(item('error','thermo.material',`${c.unassigned} 个${c.dimension===3?'体域':'结构区域'}尚未分配材料。`,
+      `${c.unassigned} ${c.dimension===3?'volumes have':'structural regions have'} no material assigned.`,{page:c.dimension===3?'calculation':'home'}));
+    const coupled=s.analysis!=='thermal';
+    const transient=s.analysis==='transient'||(s.analysis==='thermal'&&s.thermalMode==='transient');
+    for(const m of c.materials||[]){
+      const override=s.materials?.[m.id]||{};
+      const k=override.thermalConductivity??Number(m.thermalConductivity);
+      const cp=override.specificHeat??Number(m.specificHeat);
+      const alpha=override.thermalExpansion!=null?Number(override.thermalExpansion):(m.thermalExpansion!=null&&m.thermalExpansion!==''?Number(m.thermalExpansion)*1e-6:null);
+      if(!(k>0))out.push(item('error','thermo.k',`${name(m)}：缺少导热系数 k（须大于 0）。`,`${name(m)}: thermal conductivity k is required and must be positive.`,{page}));
+      if(transient&&!(cp>0))out.push(item('error','thermo.cp',`${name(m)}：瞬态传热需要比热容 cp（须大于 0）。`,`${name(m)}: transient heat transfer requires specific heat cp > 0.`,{page}));
+      if(transient&&!(Number(m.density)>0))out.push(item('error','thermo.rho',`${name(m)}：瞬态传热需要材料密度 ρ（须大于 0）。`,`${name(m)}: transient heat transfer requires density ρ > 0.`,{page:'materials'}));
+      if(coupled){
+        out.push(...checkMaterial(m,{uses:['stiffness']}));
+        if(alpha==null||!Number.isFinite(alpha))out.push(item('error','thermo.alpha',`${name(m)}：热力耦合需要线膨胀系数 α。`,`${name(m)}: thermo-mechanical coupling requires thermal expansion coefficient α.`,{page}));
+        if(override.model==='plastic'&&s.solver==='mfem'){
+          out.push(item('error','thermo.mfem.plastic',`${name(m)}：MFEM 4.10 路径仅支持线弹性热力耦合，弹塑性请切换 CalculiX 2.22。`,`${name(m)}: the MFEM 4.10 path supports linear thermo-elasticity only; switch to CalculiX 2.22 for plasticity.`,{page}));
+        }
+        if(override.model==='plastic'&&s.solver!=='mfem'){
+          const Epa=Number(m.elasticModulus)*1e9;
+          if(Epa>0&&Number(override.tangentModulus)>=Epa){
+            out.push(item('error','thermo.plastic.Et',`${name(m)}：切线模量 Et 必须小于弹性模量 E。`,`${name(m)}: tangent modulus Et must be smaller than Young's modulus E.`,{page}));
+          }
+        }
+      }
+    }
+    const bcs=(c.boundaries||[]).filter(b=>b&&b.kind!=='adiabatic');
+    const hasAnchor=Boolean(s.fieldTemp&&s.fieldTemp.kind==='gaussian')||bcs.some(b=>['temperature','gaussianTemp','convection','radiation'].includes(b.kind));
+    if(!transient&&!hasAnchor){
+      out.push(item('error','thermo.anchor','稳态传热至少需要设置一处固定温度、对流换热或表面辐射边界。',
+        'Steady heat transfer requires at least one fixed-temperature, convection, or radiation boundary.',{page}));
+    }
+    if(s.solver==='mfem'&&bcs.some(b=>b.kind==='radiation')){
+      out.push(item('error','thermo.mfem.radiation','MFEM 4.10 路径不支持表面辐射换热，请切换为 CalculiX 2.22。',
+        'Surface radiation is not supported on the MFEM 4.10 path; switch to CalculiX 2.22.',{page}));
+    }
+    const hasDispRestraint=Object.keys(s.displacements||{}).length>0;
+    if(coupled&&!c.restraints&&!hasDispRestraint){
+      out.push(item('warning','thermo.restraints','结构没有任何位移约束，静力热应力求解可能出现刚体位移（奇异矩阵）。建议添加最小静定支撑。',
+        'The structure has no displacement restraints, so thermal-stress solving may fail with rigid-body motion. Add minimal statically determinate supports.',{page:c.dimension===3?'calculation':'home'}));
+    }
+    if(transient&&s.timeStep>0&&s.endTime>0&&s.endTime/s.timeStep>5000){
+      out.push(item('warning','thermo.steps',`预计瞬态时间步超过 ${Math.round(s.endTime/s.timeStep).toLocaleString()} 步，计算耗时较长；可适当增大时间步长。`,
+        `About ${Math.round(s.endTime/s.timeStep).toLocaleString()} transient steps are expected; increase the time step if runtime is long.`,{page}));
+    }
+    let maxBcTemp=-Infinity;
+    for(const b of bcs){
+      if(b.kind==='temperature'&&Number.isFinite(Number(b.temperature)))maxBcTemp=Math.max(maxBcTemp,Number(b.temperature));
+      else if(b.kind==='gaussianTemp'&&Number.isFinite(Number(b.baseTemp)+Number(b.deltaTemp)))maxBcTemp=Math.max(maxBcTemp,Number(b.baseTemp)+Number(b.deltaTemp));
+      else if((b.kind==='convection'||b.kind==='radiation')&&Number.isFinite(Number(b.ambient)))maxBcTemp=Math.max(maxBcTemp,Number(b.ambient));
+    }
+    if(s.fieldTemp&&s.fieldTemp.kind==='gaussian')maxBcTemp=Math.max(maxBcTemp,Number(s.fieldTemp.baseTemp)+Number(s.fieldTemp.deltaTemp));
+    if(Number.isFinite(maxBcTemp)){
+      for(const m of c.materials||[]){
+        const maxT=s.materials?.[m.id]?.maxTemp;
+        if(maxT!=null&&Number.isFinite(Number(maxT))&&maxBcTemp>Number(maxT)){
+          out.push(item('warning','thermo.maxTemp',`${name(m)}：热边界峰值温度 ${fmt(maxBcTemp)} °C 高于所选热力材料卡的最高适用温度 ${fmt(maxT)} °C。`,
+            `${name(m)}: peak boundary temperature ${fmt(maxBcTemp)} °C exceeds the thermo material card service limit ${fmt(maxT)} °C.`,{page:'thermo-library'}));
+        }
+      }
+    }
+    return out;
+  }
+
   function checkStatic(c){
     const out=[];
     if(!c.structureRegions)out.push(item('error','static.regions',c.dimension===3?'还没有实体，请先建立或导入三维模型。':'还没有结构区域，请先在结构绘制页绘制闭合区域。',c.dimension===3?'There is no solid yet; build or import a 3D model first.':'There is no structural region yet; draw closed regions on the Structure page first.',{page:'home'}));
@@ -410,5 +479,5 @@
   }
 
   return {classify,classLabel,adviseMaterial,checkMaterial,checkDeformationCard,checkDeformationSettings,recommendDeformation,checkBlastMaterial,
-    checkFluid,checkFsi,checkDynamics,checkStatic,summarize,unique,DEFORMATION_MODELS,BLAST_LAWS,RANGES};
+    checkFluid,checkFsi,checkDynamics,checkThermo,checkStatic,summarize,unique,DEFORMATION_MODELS,BLAST_LAWS,RANGES};
 });
