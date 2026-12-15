@@ -41,6 +41,19 @@ async function finishInPage({spec, mesh}) {
     maxAnalysisNodes.value = String(spec.maxNodes);
     await autoGenerateAnalysisMesh({regenerateNodes: true, adaptive: false, maxNodes: spec.maxNodes});
   }
+  if (spec.bearingDirections) {
+    // PhAST reads relative nodal load vectors as prescribed displacement multipliers.
+    // A distributed traction would give edge-length-dependent travel and indent the platen unevenly.
+    const marks = new Map();
+    for (const e of scene.mesh.elements) for (const edge of e.edges || []) {
+      const sign=spec.bearingDirections[edge.curveId];
+      if (edge.boundary && sign) for (const id of edge.nodeIds) marks.set(id,sign);
+    }
+    if (marks.size<6) throw Error('Bearing arcs did not bind to mesh nodes');
+    scene.pointLoads=scene.analysisNodes.filter(n=>marks.has(n.id)).map((n,i)=>({
+      id:'F'+(i+1), geometryNodeId:null, anchor:{x:n.x,y:n.y}, fx:0, fy:marks.get(n.id), label:'压头位移方向'
+    }));
+  }
   if (spec.deformationSettings) scene.deformationSettings = DeformationSettings.normalize(spec.deformationSettings);
   if (spec.blastSettings) scene.blastSettings = BlastSettings.normalize(spec.blastSettings);
   if (spec.blastBoundaryModes) scene.blastBoundaryModes = spec.blastBoundaryModes;

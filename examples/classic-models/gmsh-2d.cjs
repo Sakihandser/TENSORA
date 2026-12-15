@@ -152,11 +152,32 @@ function readMesh(text, scene, regions, curves, geometryNodes) {
     const state = states.includes('static') || (states.includes('static-x') && states.includes('static-y')) ? 'static' : states[0] || 'free';
     return {id: 'A' + n, x: q.x, y: q.y, mechanicalState: state};
   });
+  const ownerCount=new Map();
+  const keyOf=(a,b)=>a<b ? a+','+b : b+','+a;
+  for (const {t} of out) for(let j=0;j<3;j++) {
+    const key=keyOf(t[j],t[(j+1)%3]); ownerCount.set(key,(ownerCount.get(key)||0)+1);
+  }
+  // sampleCurve uses equal parameter intervals for lines and circular arcs.
+  function parameter(point, samples) {
+    let best=Infinity, result=0;
+    for(let j=1;j<samples.length;j++) {
+      const a=samples[j-1], b=samples[j], dx=b.x-a.x, dy=b.y-a.y;
+      const t=Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/(dx*dx+dy*dy)));
+      const distance=Math.hypot(point.x-a.x-t*dx,point.y-a.y-t*dy);
+      if(distance<best){best=distance;result=(j-1+t)/(samples.length-1);}
+    }
+    return result;
+  }
+  const samplesById=new Map(curveSamples.map(({c,s})=>[c.id,s]));
   const elements = out.map(({t, region}, i) => {
     const edges = [];
     for (let j = 0; j < 3; j++) {
       const a = t[j], b = t[(j + 1) % 3], id = segCurve.get(a < b ? a + ',' + b : b + ',' + a);
-      if (id) edges.push({nodeIds: ['A' + used.get(a), 'A' + used.get(b)], curveId: id});
+      if (id) {
+        const samples=samplesById.get(id);
+        edges.push({nodeIds:['A'+used.get(a),'A'+used.get(b)],curveId:id,boundary:ownerCount.get(keyOf(a,b))===1,
+          length:Math.hypot(pts[a].x-pts[b].x,pts[a].y-pts[b].y),tRange:[parameter(pts[a],samples),parameter(pts[b],samples)]});
+      }
     }
     return {id: 'E' + (i + 1), type: 'TRI3', analysisNodeIds: t.map(n => 'A' + used.get(n)), regionId: region, structureRegionId: region, edges};
   });

@@ -18,6 +18,14 @@ const blastForm = over => ({solid3dBlastSource: 'jwl', solid3dBlastPeak: '200', 
   solid3dBlastDetMode: 'custom', solid3dBlastDetTime: '0', solid3dBlastInitial: 'none', solid3dBlastLayer: '0', solid3dBlastDtScale: '0.6', solid3dBlastThreads: '8', ...over});
 const fixedAll = surface => ({type: 'fixed', surface, axes: [true, true, true]});
 
+// Minimal rigid-body anchors use vertices that also exist in the CAD geometry.
+function anchor(h, point, axes) {
+  const node = h.mesh.nodes.findIndex(p => p.every((x, i) => Math.abs(x - point[i]) < 1e-8));
+  if (node < 0) throw Error('Missing support vertex at ' + point);
+  return {type:'fixedNode', node, axes};
+}
+const normalFix = (surface, axis) => ({type:'fixed',surface,axes:[0,1,2].map(i=>i===axis)});
+const symmetryPlanes = h => [0,1,2].flatMap(i=>h.plane(i,0).map(face=>normalFix(face,i)));
 module.exports = {
   // ================================================================ fluid (3D)
   damBreak() {
@@ -133,36 +141,80 @@ module.exports = {
       assign(h) {
         const plate = S(h.mesh.volumes[0].id), fixedEnd = h.plane(0, 0), loaded = h.plane(0, 0.36);
         return {volumeMaterials: {[plate]: 'mat-al-6061-t6'},
-          conditions: [...fixedEnd.map(fixedAll), ...loaded.map(surface => ({type: 'traction', surface, fx: 200e6, fy: 0, fz: 0}))],
+          conditions: [...fixedEnd.map(surface=>normalFix(surface,0)),
+            anchor(h,[0,0,0],[false,true,true]),anchor(h,[0,0,0.01],[false,true,false]), ...loaded.map(surface => ({type: 'traction', surface, fx: 200e6, fy: 0, fz: 0}))],
           report: `fixed ${fixedEnd} loaded ${loaded}`};
       }};
   },
   brazil3d() {
-    // ISRM-type flattened Brazilian disc, D = 50 mm, t = 25 mm, granite crack-band card (OOFEM).
-    const R = 0.025, yf = R * Math.cos(10 * Math.PI / 180);
-    return {name: '三维巴西劈裂-岩石裂带断裂', meshSize: 0.0025,
-      shapes: [{type: 'cylinder', featureId: 'disc', radius: R, height: 0.025},
-        box(-0.03, yf, -0.01, 0.06, 0.02, 0.045, {operation: 'cut'}), box(-0.03, -yf - 0.02, -0.01, 0.06, 0.02, 0.045, {operation: 'cut'})],
+    // Half the thickness by symmetry; the complete 50 x 25 mm disc carries 12 kN.
+    const R=0.025, halfThickness=0.0125, angle=Math.PI/18, sectors=72;
+    const polygon=Array.from({length:sectors},(_,i)=>[R*Math.cos(2*Math.PI*i/sectors),R*Math.sin(2*Math.PI*i/sectors)]);
+    const pressure=12000/(2*R*Math.sin(angle)*2*halfThickness);
+    return {name:'三维巴西劈裂-岩石裂带断裂',meshSize:0.0024,
+      shapes:[{type:'extrusion',polygon,height:halfThickness,featureId:'disc'}],
       assign(h) {
-        const disc = S(h.mesh.volumes[0].id), top = h.plane(1, yf, {tol: 1e-5}), bottom = h.plane(1, -yf, {tol: 1e-5});
-        return {volumeMaterials: {[disc]: 'mat-blanco-mera'},
-          conditions: [...bottom.map(fixedAll), ...top.map(surface => ({type: 'force', surface, fx: 0, fy: -12000, fz: 0}))],
-          report: `top ${top} bottom ${bottom}`};
+        const contact=h.faces.filter(f=>f.planarAxis!==2 && Math.abs(f.centroid[1])>R*Math.cos(angle));
+        if(contact.length!==8)throw Error('Expected four bearing facets per side');
+        return {volumeMaterials:{[h.mesh.volumes[0].id]:'mat-blanco-mera'},
+          conditions:[...h.plane(2,0).map(face=>normalFix(face,2)),
+            anchor(h,[0,R,0],[true,false,false]),anchor(h,[0,-R,0],[true,false,false]),anchor(h,[R,0,0],[false,true,false]),
+            ...contact.map(f=>({type:'pressure',surface:f.id,pressure}))]};
       }};
   },
   fourPointBeam() {
-    // C30 beam 600 x 100 x 100 mm, span 500 mm, loads at the third points (Mazars, Code_Aster).
-    const pad = (x, y) => box(x - 0.01, y, 0, 0.02, 0.01, 0.1);
-    return {name: '混凝土四点弯曲梁-三维Mazars损伤', meshSize: 0.0125,
-      shapes: [box(0, 0, 0, 0.6, 0.1, 0.1), pad(0.05, -0.01), pad(0.55, -0.01), pad(0.05 + 0.5 / 3, 0.1), pad(0.55 - 0.5 / 3, 0.1)],
+    // Conforming concrete strips partition the loading/support surfaces without extra bonded pads.
+    const x1=0.05+0.5/3,x2=0.55-0.5/3;
+    const cuts=[0,0.04,0.06,x1-0.01,x1+0.01,x2-0.01,x2+0.01,0.54,0.56,0.6];
+    return {name:'混凝土四点弯曲梁-三维Mazars损伤',meshSize:0.011,
+      shapes:cuts.slice(1).map((x,i)=>box(cuts[i],0,0,x-cuts[i],0.1,0.1)),
       assign(h) {
-        const all = h.mesh.volumes.map(v => S(v.id)), materials = Object.fromEntries(all.map(id => [id, 'mat-c30-concrete']));
-        const left = h.plane(1, -0.01, {within: [[0, -1, -1], [0.1, 1, 1]]}), right = h.plane(1, -0.01, {within: [[0.5, -1, -1], [0.6, 1, 1]]});
-        const loads = h.plane(1, 0.11);
-        return {volumeMaterials: materials,
-          conditions: [...left.map(fixedAll), ...right.map(surface => ({type: 'fixed', surface, axes: [false, true, true]})),
-            ...loads.map(surface => ({type: 'force', surface, fx: 0, fy: -3000, fz: 0}))],
-          report: `volumes ${all} left ${left} right ${right} loads ${loads}`};
+        const strip=(y,x)=>h.faces.filter(f=>f.planarAxis===1 && Math.abs(f.centroid[1]-y)<1e-8 && Math.abs(f.centroid[0]-x)<1e-8);
+        const supports=[...strip(0,0.05),...strip(0,0.55)],loads=[...strip(0.1,x1),...strip(0.1,x2)];
+        if(supports.length!==2 || loads.length!==2)throw Error('Beam bearing strip missing');
+        return {volumeMaterials:Object.fromEntries(h.mesh.volumes.map(v=>[v.id,'mat-c30-concrete'])),
+          conditions:[...supports.map(f=>normalFix(f.id,1)),anchor(h,[0.04,0,0],[true,false,true]),anchor(h,[0.04,0,0.1],[true,false,false]),
+            ...loads.map(f=>({type:'force',surface:f.id,fx:0,fy:-3000,fz:0}))]};
+      }};
+  },
+  axialBar3d() {
+    return {name:'等截面杆单轴拉伸-三维-静力学-线弹性',meshSize:0.018,shapes:[box(0,0,0,1,0.16,0.12)],
+      assign(h){return {volumeMaterials:{[h.mesh.volumes[0].id]:'mat-q235-steel'},conditions:[...symmetryPlanes(h),
+        ...h.plane(0,1).map(surface=>({type:'traction',surface,fx:10e6,fy:0,fz:0}))]};}};
+  },
+  cantilever3d() {
+    return {name:'悬臂梁自由端横向载荷-三维-静力学-线弹性',meshSize:0.0038,shapes:[box(0,0,0,0.6,0.08,0.06)],
+      assign(h){return {volumeMaterials:{[h.mesh.volumes[0].id]:'mat-q235-steel'},conditions:[...h.plane(0,0).map(fixedAll),
+        ...h.plane(0,0.6).map(surface=>({type:'force',surface,fx:0,fy:0,fz:-500}))]};}};
+  },
+  torsion3d() {
+    const R=0.05,L=0.4,T=100;
+    return {name:'圣维南圆轴纯扭转-三维-静力学-线弹性',meshSize:0.0038,shapes:[{type:'cylinder',radius:R,height:L}],
+      assign(h) {
+        const [end]=h.plane(2,L), face=h.mesh.surfaces.find(f=>String(f.id)===end);
+        // Integrate r² over the actual triangulated end so the applied moment is exactly T.
+        let polarMoment=0;
+        for (const tri of face.triangles) {
+          const [a,b,c]=tri.map(i=>h.mesh.nodes[i]);
+          const area=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
+          for (const k of [0,1]) polarMoment+=area*((a[k]+b[k]+c[k])**2+a[k]**2+b[k]**2+c[k]**2)/12;
+        }
+        const scale=T/polarMoment;
+        return {volumeMaterials:{[h.mesh.volumes[0].id]:'mat-q235-steel'},conditions:[...h.plane(2,0).map(fixedAll),
+          {type:'linearTraction',surface:end,axis:0,from:-R,to:R,start:[0,-R*scale,0],end:[0,R*scale,0]},
+          {type:'linearTraction',surface:end,axis:1,from:-R,to:R,start:[R*scale,0,0],end:[-R*scale,0,0]}]};
+      }};
+  },
+  lame3d() {
+    const a=0.05,b=0.1,L=0.06;
+    return {name:'拉梅厚壁圆筒内压-三维-静力学-线弹性',meshSize:0.004,
+      shapes:[{type:'cylinder',radius:b,height:L},{type:'cylinder',radius:a,height:L,operation:'cut'},
+        box(-0.12,-0.12,-0.01,0.12,0.24,0.08,{operation:'cut'}),box(0,-0.12,-0.01,0.12,0.12,0.08,{operation:'cut'})],
+      assign(h){
+        const bore=h.faces.filter(f=>f.planarAxis===-1 && Math.abs(f.max[0]-a)<1e-6);
+        if(bore.length!==1)throw Error('Expected one quarter of the bore');
+        return {volumeMaterials:{[h.mesh.volumes[0].id]:'mat-q235-steel'},conditions:[...symmetryPlanes(h),
+          {type:'pressure',surface:bore[0].id,pressure:10e6}]};
       }};
   },
   // ================================================================ structural dynamics (3D)
@@ -221,7 +273,7 @@ module.exports = {
         const v = h.volumeAt(0.2, 0.05, 0.01), root = h.plane(0, 0), tip = h.plane(0, 0.4);
         return {volumeMaterials: {[v]: 'mat-q235-steel'},
           conditions: [...root.map(fixedAll), ...tip.map(surface => ({type: 'force', surface, fx: 0, fy: 0, fz: -500}))],
-          dynamics3d: dynamicsSnapshot(h, {solid3dDynAnalysis: 'harmonic', solid3dDynFreqMin: '5', solid3dDynFreqMax: '1500', solid3dDynFreqPoints: '20',
+          dynamics3d: dynamicsSnapshot(h, {solid3dDynAnalysis: 'harmonic', solid3dDynFreqMin: '70', solid3dDynFreqMax: '130', solid3dDynFreqPoints: '81',
             solid3dDynDamping: '0.02', solid3dDynHarmonicModes: '12', solid3dDynOrder: 'quadratic'}),
           report: `root ${root} tip ${tip}`};
       }};

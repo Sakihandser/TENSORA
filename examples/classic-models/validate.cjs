@@ -25,6 +25,12 @@ const files = process.argv.slice(2);
 const PORT = String(5350 + Math.floor(Math.random() * 40));
 
 async function checkRequest(route, payload) {
+  if (route === 'dynamics-runs') {
+    const settings=require(path.join(root,'dynamics-settings.js')).normalize(payload.settings);
+    const model=require(path.join(root,'dynamics-model.js')).fromPayload(payload);
+    if (settings.analysis!=='explicit') require(path.join(root,'dynamics-calculix.js')).deck(model,settings);
+    return settings.analysis+' '+model.dimension+'D: '+model.coords.length+' nodes, '+model.elements.length+' elements';
+  }
   if (route === 'deformation-runs') {
     const s = payload.settings;
     if (payload.solid) {
@@ -78,15 +84,16 @@ async function checkRequest(route, payload) {
       page.on('pageerror', e => errors.push(e.message));
       page.on('dialog', d => { errors.push('dialog: ' + d.message().slice(0, 200)); d.dismiss(); });
       let captured = null;
-      await page.route(/\/api\/(deformation-runs|fsi-runs|blast3d-runs|blast-runs)$/, async route => {
+      await page.route(/\/api\/(deformation-runs|dynamics-runs|fsi-runs|blast3d-runs|blast-runs)$/, async route => {
         captured = {route: route.request().url().split('/api/')[1], body: route.request().postData()};
         await route.fulfill({status: 400, contentType: 'application/json', body: JSON.stringify({ok: false, error: 'captured by validation'})});
       });
       await page.goto(`http://127.0.0.1:${PORT}`);
       await page.waitForFunction(() => window.femSketchApi && window.Preflight);
-      const workspace = is3d ? (data.blast3d ? 'blast' : data.fsi3d ? 'fsi' : 'deformation')
+      const namedModule=(data.name||'').split('-')[2];
+      const workspace = namedModule==='静力学' ? 'calculation' : namedModule==='动力学' || is3d && data.dynamics3d ? 'dynamics' : is3d ? (data.blast3d ? 'blast' : data.fsi3d ? 'fsi' : 'deformation')
         : data.fsiSettings ? 'fsi' : data.blastSettings && data.blastExplosiveId ? 'blast' : data.deformationSettings ? 'deformation' : 'calculation';
-      const toggles = {blast: '#enableBlastModule', fsi: '#enableFsiModule', deformation: '#enableDeformationModule'};
+      const toggles = {dynamics:'#enableDynamicsModule', blast: '#enableBlastModule', fsi: '#enableFsiModule', deformation: '#enableDeformationModule'};
       const result = {file: path.basename(file), workspace};
       try {
         if (is3d) await page.evaluate(() => { const e = document.getElementById('enableSolid3dModule'); if (!e.checked) e.click(); });
@@ -103,14 +110,14 @@ async function checkRequest(route, payload) {
         await page.evaluate(w => window.setPage(w), workspace);
         await page.waitForTimeout(is3d ? 2500 : 600);
         if (!is3d && typeof refreshPreflight === 'function') await page.evaluate(w => refreshPreflight(w), workspace);
-        const host = is3d ? {calculation: '#solid3dPreflight', deformation: '#solid3dDeformationPreflight', blast: '#solid3dBlastPreflight', fsi: '#solid3dFsiPreflight'}[workspace]
-          : {calculation: '#staticPreflight', deformation: '#deformationPreflight', blast: '#blastPreflight', fsi: '#fsiPreflight'}[workspace];
+        const host = is3d ? {dynamics:'#solid3dDynamicsPreflight', calculation: '#solid3dPreflight', deformation: '#solid3dDeformationPreflight', blast: '#solid3dBlastPreflight', fsi: '#solid3dFsiPreflight'}[workspace]
+          : {dynamics:'#dynamicsPreflight', calculation: '#staticPreflight', deformation: '#deformationPreflight', blast: '#blastPreflight', fsi: '#fsiPreflight'}[workspace];
         if (is3d) await page.click(`#solid3dPage .solid3d-panel`, {position: {x: 5, y: 5}}).catch(() => {});
         await page.waitForTimeout(500);
         result.preflight = (await page.locator(host).innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 600);
         if (workspace !== 'calculation') {
-          const button = is3d ? {deformation: '#solid3dRunDeformation', blast: '#solid3dRunBlast', fsi: '#solid3dRunFsi'}[workspace]
-            : {deformation: '#startDeformation', blast: '#startBlast', fsi: '#startFsi'}[workspace];
+          const button = is3d ? {dynamics:'#solid3dRunDynamics', deformation: '#solid3dRunDeformation', blast: '#solid3dRunBlast', fsi: '#solid3dRunFsi'}[workspace]
+            : {dynamics:'#startDynamics', deformation: '#startDeformation', blast: '#startBlast', fsi: '#startFsi'}[workspace];
           await page.click(button);
           for (let i = 0; i < 600 && !captured; i++) {
             const dialog = page.locator('dialog[open]');
@@ -131,7 +138,7 @@ async function checkRequest(route, payload) {
           }
           if (!is3d) result.meshAfter = await page.evaluate(() => ({nodes: scene.analysisNodes.length, elements: scene.mesh.elements.length}));
         } else {
-          result.model = await page.evaluate(() => { const m = prepareCalculationModelData(); return {counts: m.counts, warnings: m.warnings}; });
+          result.model = is3d ? {nodes:data.mesh.nodes.length, tets:data.mesh.tets.length} : await page.evaluate(() => { const m = prepareCalculationModelData(); return {counts: m.counts, warnings: m.warnings}; });
         }
       } catch (error) {
         result.error = error.message.split('\n')[0];

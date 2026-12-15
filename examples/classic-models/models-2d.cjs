@@ -87,7 +87,7 @@ module.exports = {
     // 20 mm notch with a 90° V tip at 0.1 m depth (about two elements wide).
     const ids = s.polyline([[0, 0], [0.04, 0], [0.06, 0], [1.04, 0], [1.04, 0.09], [1.05, 0.1], [1.06, 0.09], [1.06, 0], [2.04, 0], [2.06, 0], [2.1, 0],
       [2.1, 0.2], [1.07, 0.2], [1.03, 0.2], [0, 0.2]], {closed: true});
-    s.setState(ids[1], 'static');
+    s.setState(ids[1], 'static-y'); s.point(0.04, 0, 'static');
     s.setState(ids[8], 'static-y');
     s.traction(ids[12], 1e6, [0, -1], '跨中加载');
     const concrete = custom('classic-petersson-concrete', '混凝土（Petersson 梁）', {elasticModulus: 30, poissonRatio: 0.2, density: 2400, tensileStrength: 3.33, compressiveStrength: 40, fractureEnergy: 124, color: '#9a9a8f'},
@@ -109,17 +109,55 @@ module.exports = {
     return {scene: s.scene(), maxNodes: 4800, deformationSettings: phast('classic-winkler-concrete', {gc: 95, l0: 0.026, displacement: 1.0e-3, increments: 50})};
   },
   brazil() {
-    // Flattened Brazilian disc, D = 50 mm, loading angle 2α = 20°.
+    // Prescribe equal vertical jaw travel at every bearing node; lateral slip is free.
     const s = new Sketch('巴西劈裂圆盘-岩石相场断裂');
-    const R = 0.025, a = 10 * deg;
-    const right = s.arcs(0, 0, R, -90 * deg + a, 90 * deg - a, 2);
-    const top = s.line([R * Math.cos(90 * deg - a), R * Math.sin(90 * deg - a)], [R * Math.cos(90 * deg + a), R * Math.sin(90 * deg + a)]);
-    const left = s.arcs(0, 0, R, 90 * deg + a, 270 * deg - a, 2);
-    const bottom = s.line([R * Math.cos(270 * deg - a), R * Math.sin(270 * deg - a)], [R * Math.cos(-90 * deg + a), R * Math.sin(-90 * deg + a)]);
-    s.setState(bottom, 'static');
-    s.traction(top, 1e6, [0, -1], '压板加载');
-    s.region('花岗岩圆盘', [...right, top, ...left, bottom], {material: lib('mat-blanco-mera')});
-    return {scene: s.scene(), maxNodes: 2600, deformationSettings: phast('mat-blanco-mera', {gc: 20.9, l0: 3.94 * mm, displacement: 4e-5, increments: 40})};
+    const R = 0.025, angles = [0,80,90,100,180,260,270,280,360];
+    const boundary = [], bearingDirections = {};
+    for (let i=1; i<angles.length; i++) {
+      const a=angles[i-1], b=angles[i];
+      const [arc]=s.arcs(0,0,R,a*deg,b*deg,1);
+      boundary.push(arc);
+      if (b-a===10 && a<180) bearingDirections[arc]=-1;
+      if (b-a===10 && a>180) s.setState(arc,'static-y');
+    }
+    s.point(0,-R,'static');
+    s.region('花岗岩圆盘',boundary,{material:lib('mat-blanco-mera')});
+    return {scene:s.scene(), maxNodes:2600, bearingDirections,
+      deformationSettings:phast('mat-blanco-mera',{gc:20.9,l0:3.94*mm,displacement:0.000007,increments:60})};
+  },
+  elasticStrip() {
+    const s = new Sketch('等截面杆单轴拉伸-二维-静力学-线弹性');
+    const edges = rect(s, 0, 0, 1, 0.2);
+    s.setState(edges[3], 'static-x'); s.point(0, 0, 'static');
+    s.traction(edges[1], 10e6, [1, 0], '端部均布拉力');
+    s.region('钢板', edges, {material: lib('mat-q235-steel')});
+    return {scene: s.scene(), maxNodes: 3200, staticPlaneMode: 0};
+  },
+  elasticShear() {
+    const s = new Sketch('方板均匀纯剪切-二维-静力学-线弹性');
+    const e = rect(s, 0, 0, 0.2, 0.2);
+    [[-1,0],[0,1],[1,0],[0,-1]].forEach((dir, i) => s.traction(e[i], 5e6, dir, '切向载荷'));
+    s.point(0, 0, 'static'); s.point(0.2, 0, 'static-y');
+    s.region('钢板', e, {material: lib('mat-q235-steel')});
+    return {scene: s.scene(), maxNodes: 3500, staticPlaneMode: 0};
+  },
+  elasticSimpleBeam() {
+    const s = new Sketch('简支梁全跨均布载荷-二维-静力学-线弹性');
+    const e = s.polyline([[0,0],[1,0],[2,0],[2,0.1],[1,0.1],[0,0.1]], {closed:true});
+    s.point(0, 0, 'static'); s.point(2, 0, 'static-y');
+    for (const edge of e.slice(3,5)) s.traction(edge, 10000, [0,-1], '均布向下载荷');
+    s.region('钢梁', e, {material: lib('mat-q235-steel')});
+    return {scene: s.scene(), maxNodes: 9000, staticPlaneMode: 0};
+  },
+  kirschPlate() {
+    const s = new Sketch('Kirsch圆孔板应力集中-二维-静力学-线弹性');
+    const R = 0.05, W = 0.5;
+    const e = s.polyline([[R,0],[W,0],[W,W],[0,W],[0,R]]);
+    const hole = s.arc([0,R],[R*Math.SQRT1_2,R*Math.SQRT1_2],[R,0]);
+    s.setState(e[0],'static-y'); s.setState(e[3],'static-x');
+    s.traction(e[1], 10e6, [1,0], '远场拉应力');
+    s.region('钢板四分之一对称域',[...e,hole],{material:lib('mat-q235-steel')});
+    return {scene:s.scene(), gmsh:{size:0.012, fields:[{type:'Ball',XCenter:0,YCenter:0,Radius:0.065,Thickness:0.075,VIn:0.0016,VOut:0.012}]}, staticPlaneMode:0};
   },
   // Linear elastic Mode I / II centre-crack plates for the 2D statics workspace.
   modeI() {
@@ -175,7 +213,7 @@ module.exports = {
     // Simply supported Q235 beam, span 2.0 m, depth 0.2 m; collapse load 4Mp/L = 4.7 MN/m.
     const s = new Sketch('简支梁塑性铰-J2弹塑性');
     const ids = s.polyline([[0, 0], [0.04, 0], [0.06, 0], [2.04, 0], [2.06, 0], [2.1, 0], [2.1, 0.2], [1.07, 0.2], [1.03, 0.2], [0, 0.2]], {closed: true});
-    s.setState(ids[1], 'static');
+    s.setState(ids[1], 'static-y'); s.point(0.04, 0, 'static');
     s.setState(ids[3], 'static-y');
     s.traction(ids[7], 4.5e6 / 0.04, [0, -1], 'P = 4.5 MN/m');
     s.region('Q235 钢梁', ids, {material: lib('mat-q235-steel')});
@@ -286,8 +324,16 @@ module.exports = {
   turekHron() {
     // Turek & Hron (2006) FSI2 benchmark: elastic flap behind a rigid cylinder, Re = 100.
     const s = new Sketch('Turek-Hron柔性尾板涡激振动-二维瞬态流固耦合');
-    const [bottom, right, top, left] = rect(s, 0, 0, 2.5, 0.41);
-    s.region('流道', [bottom, right, top, left]);
+    const H = 0.41, bands = 10;
+    const [bottom, right, top] = s.polyline([[0,0],[2.5,0],[2.5,H],[0,H]]);
+    const inlets = [], boundaries = {[right]:{kind:'outlet',pressure:0}};
+    const integrated = eta => 3*eta**2 - 2*eta**3;
+    for (let i=0; i<bands; i++) {
+      const lo=i/bands, hi=(i+1)/bands, edge=s.line([0,lo*H],[0,hi*H]);
+      inlets.push(edge);
+      boundaries[edge]={kind:'inlet',velocity:bands*(integrated(hi)-integrated(lo))};
+    }
+    s.region('流道',[bottom,right,top,...inlets]);
     const cx = 0.2, cy = 0.2, r = 0.05, x0 = cx + Math.sqrt(r * r - 0.01 * 0.01), t = Math.asin(0.01 / r);
     const attach = s.arc([x0, 0.19], [cx + r, cy], [x0, 0.21], 'static');
     const cyl = s.arcs(cx, cy, r, t, 2 * Math.PI - t, 2);
@@ -303,7 +349,7 @@ module.exports = {
       {type: 'Box', XMin: 0.23, XMax: 0.62, YMin: 0.17, YMax: 0.23, Thickness: 0.06, VIn: 0.0035, VOut: 0.02},
       {type: 'Box', XMin: 0.2, XMax: 1.2, YMin: 0.06, YMax: 0.34, Thickness: 0.15, VIn: 0.009, VOut: 0.02}]},
     fsiSettings: {roles: {R1: 'fluid', R3: 'solid'}, fluidId: benchmarkFluid.id, fluid: benchmarkFluid,
-      boundaries: {[left]: {kind: 'inlet', velocity: 1.0}, [right]: {kind: 'outlet', pressure: 0}},
+      boundaries,
       form: {engine: 'su2', analysis: 'transient', structure: 'neohookean', plane: 'strain', turbulence: 'none', outerIterations: 4, fluidIterations: 10, solidIterations: 8,
         relaxation: 'aitken', relaxationFactor: 0.5, timeStep: 0.005, steps: 1200, frames: 121, threads: 8, convergence: -6, referencePressure: 101325}}};
   },
@@ -325,7 +371,7 @@ module.exports = {
     s.region('钢制悬臂梁', [bottom, right, top, left], {material: lib('mat-q235-steel')});
     s.force([1, 0.1], 0, -1000, 'F₀ sin(2πft)');
     return {scene: s.scene(), maxNodes: 900,
-      dynamicsSettings: {analysis: 'harmonic', form: {planeMode: 0, elementOrder: 'quadratic', threads: 0, freqMin: 5, freqMax: 1500, freqPoints: 20, dampingRatio: 0.02, harmonicModes: 10}}};
+      dynamicsSettings: {analysis: 'harmonic', form: {planeMode: 0, elementOrder: 'quadratic', threads: 0, freqMin: 55, freqMax: 110, freqPoints: 81, dampingRatio: 0.02, harmonicModes: 10}}};
   },
   beamImpact() {
     // Simply supported steel beam, 2 m span, 50 kN/m half-sine pulse of 2 ms at mid-span (T1 ≈ 1/(π/2·√(EI/ρA)/L²) ≈ 0.025 s).
