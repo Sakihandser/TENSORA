@@ -28,7 +28,19 @@
 #thermoCanvas { display: block; width: 100%; height: 560px; cursor: crosshair; touch-action: none; border-radius: 8px; }
 #thermoCanvas.dragging { cursor: grabbing; }
 .thermo-result-grid { max-width: 1560px; margin: 20px auto 0; }
+.thermo-metrics-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; max-width: 1560px; margin: 0 auto 14px; }
+.thermo-metric-card { padding: 11px 14px; border: 1px solid #dbe6ed; border-radius: 9px; background: #fbfdfe; display: flex; flex-direction: column; gap: 4px; }
+.thermo-metric-card span { font-size: 11.5px; color: #607787; }
+.thermo-metric-card strong { font-size: 15px; color: #243b48; font-weight: 700; font-variant-numeric: tabular-nums; }
+.thermo-metric-card small { font-size: 11px; color: #7a8d9a; }
+.thermo-probe-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin: 8px 0 10px; }
+.thermo-probe-pill { padding: 6px 9px; border: 1px solid #e2ebf0; border-radius: 7px; background: #f8fbfd; display: flex; flex-direction: column; gap: 2px; }
+.thermo-probe-pill span { font-size: 11px; color: #647b8a; }
+.thermo-probe-pill strong { font-size: 12.5px; color: #243b48; font-variant-numeric: tabular-nums; }
 .thermo-curve-canvas { display: block; width: 100%; height: 260px; margin-top: 12px; border: 1px solid #e5edf2; border-radius: 7px; }
+.thermo-curve-canvas.clickable, #solid3dThermoCurve.clickable { cursor: pointer; }
+.thermo-step-table tbody tr:hover { background: #fff7f3; }
+.thermo-step-table tbody tr.active { background: #ffece2; font-weight: 600; }
 .thermo-frame-label { flex: 1 1 260px; }
 .thermo-frame-label input { flex: 1; accent-color: #c2410c; }
 #thermoFrameLabel { min-width: 140px; font-weight: 600; color: #294451; }

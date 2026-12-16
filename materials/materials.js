@@ -5,7 +5,7 @@
 */
 window.PROJECT_MATERIAL_LIBRARY = {
   "version": 1,
-  "updatedAt": "2026-11-17T13:04:20.938Z",
+  "updatedAt": "2026-12-16T01:24:47.745Z",
   "materials": [
     {
       "id": "mat-q235-steel",
@@ -42,6 +42,11 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-q235-ec3"
       ],
+      "dynamicsMaterialId": "dyn-q235-steel",
+      "dynamicsMaterialIds": [
+        "dyn-q235-steel",
+        "dyn-q355-steel"
+      ],
       "color": "#475569",
       "sourceUrl": "https://www.theworldmaterial.com/q235-steel/",
       "sourceUrls": [
@@ -74,9 +79,15 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-astm-a36-steel-elastic"
       ],
-      "thermoMaterialId": "thermo-q235-ec3",
+      "thermoMaterialId": "thermo-a36-steel",
       "thermoMaterialIds": [
+        "thermo-a36-steel",
         "thermo-q235-ec3"
+      ],
+      "dynamicsMaterialId": "dyn-a36-steel",
+      "dynamicsMaterialIds": [
+        "dyn-a36-steel",
+        "dyn-q235-steel"
       ],
       "color": "#596579",
       "sourceUrl": "https://www.theworldmaterial.com/astm-a36-steel/",
@@ -113,6 +124,11 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialId": "thermo-45-steel",
       "thermoMaterialIds": [
         "thermo-45-steel"
+      ],
+      "dynamicsMaterialId": "dyn-45-steel",
+      "dynamicsMaterialIds": [
+        "dyn-45-steel",
+        "dyn-4340-steel"
       ],
       "color": "#334155",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6130",
@@ -156,6 +172,11 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-304-ec3"
       ],
+      "dynamicsMaterialId": "dyn-304-stainless",
+      "dynamicsMaterialIds": [
+        "dyn-304-stainless",
+        "dyn-316l-stainless"
+      ],
       "color": "#94a3b8",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=965",
       "sourceUrls": [
@@ -187,13 +208,23 @@ window.PROJECT_MATERIAL_LIBRARY = {
           "K": 0
         }
       },
-      "deformationMaterialId": null,
-      "deformationMaterialIds": [],
-      "blastMaterialId": null,
-      "blastMaterialIds": [],
+      "deformationMaterialId": "def-316l",
+      "deformationMaterialIds": [
+        "def-316l"
+      ],
+      "blastMaterialId": "blast-aisi-316l-stainless-elastic",
+      "blastMaterialIds": [
+        "blast-aisi-316l-stainless-elastic"
+      ],
       "thermoMaterialId": "thermo-316l-scu",
       "thermoMaterialIds": [
-        "thermo-316l-scu"
+        "thermo-316l-scu",
+        "thermo-304-ec3"
+      ],
+      "dynamicsMaterialId": "dyn-316l-stainless",
+      "dynamicsMaterialIds": [
+        "dyn-316l-stainless",
+        "dyn-304-stainless"
       ],
       "color": "#7c95aa",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=2382",
@@ -237,6 +268,11 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-al6061-t6"
       ],
+      "dynamicsMaterialId": "dyn-al6061-t6",
+      "dynamicsMaterialIds": [
+        "dyn-al6061-t6",
+        "dyn-al7075-t6"
+      ],
       "color": "#8ecae6",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6636",
       "sourceUrls": [
@@ -273,9 +309,16 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-c30-rht-ref35",
         "blast-c30-cdpm2-fib"
       ],
-      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialId": "thermo-c30-concrete",
       "thermoMaterialIds": [
-        "thermo-concrete-siliceous-ec2"
+        "thermo-c30-concrete",
+        "thermo-concrete-siliceous-ec2",
+        "thermo-concrete-calcareous-ec2"
+      ],
+      "dynamicsMaterialId": "dyn-concrete-c30",
+      "dynamicsMaterialIds": [
+        "dyn-concrete-c30",
+        "dyn-concrete-c40"
       ],
       "color": "#9ca3af",
       "sourceUrl": "https://eurocodeapplied.com/design/en1992/concrete-design-properties",
@@ -311,9 +354,16 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-c40-concrete-elastic",
         "blast-c40-cdpm2-fib"
       ],
-      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialId": "thermo-c40-concrete",
       "thermoMaterialIds": [
-        "thermo-concrete-siliceous-ec2"
+        "thermo-c40-concrete",
+        "thermo-concrete-siliceous-ec2",
+        "thermo-concrete-calcareous-ec2"
+      ],
+      "dynamicsMaterialId": "dyn-concrete-c40",
+      "dynamicsMaterialIds": [
+        "dyn-concrete-c40",
+        "dyn-concrete-c30"
       ],
       "color": "#737b82",
       "sourceUrl": "https://eurocodeapplied.com/design/en1992/concrete-design-properties",
@@ -347,9 +397,13 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-ht200-gray-cast-iron-elastic"
       ],
-      "thermoMaterialId": "thermo-cast-iron-qt450",
+      "thermoMaterialId": "thermo-ht200-cast-iron",
       "thermoMaterialIds": [
-        "thermo-cast-iron-qt450"
+        "thermo-ht200-cast-iron"
+      ],
+      "dynamicsMaterialId": "dyn-ht200-cast-iron",
+      "dynamicsMaterialIds": [
+        "dyn-ht200-cast-iron"
       ],
       "color": "#3f4854",
       "sourceUrl": "https://www.materialhub.de/en/materials/key-to-metals-ht-200-gb",
@@ -389,6 +443,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-cast-iron-qt450"
       ],
+      "dynamicsMaterialId": "dyn-cast-iron-qt450",
+      "dynamicsMaterialIds": [
+        "dyn-cast-iron-qt450"
+      ],
       "color": "#28313d",
       "sourceUrl": "https://www.caishuku.com/material/detail.php?mid=azhlNWIxMjgzNzU%3D",
       "sourceUrls": [
@@ -425,6 +483,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialId": "thermo-copper-c11000",
       "thermoMaterialIds": [
         "thermo-copper-c11000"
+      ],
+      "dynamicsMaterialId": "dyn-copper-ofhc",
+      "dynamicsMaterialIds": [
+        "dyn-copper-ofhc"
       ],
       "color": "#b87333",
       "sourceUrl": "https://alloys.copper.org/alloy/C11000",
@@ -463,6 +525,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-brass-c28000"
       ],
+      "dynamicsMaterialId": "dyn-brass-c28000",
+      "dynamicsMaterialIds": [
+        "dyn-brass-c28000"
+      ],
       "color": "#c49a35",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6380",
       "sourceUrls": [
@@ -498,6 +564,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialId": "thermo-ti6al4v",
       "thermoMaterialIds": [
         "thermo-ti6al4v"
+      ],
+      "dynamicsMaterialId": "dyn-ti6al4v",
+      "dynamicsMaterialIds": [
+        "dyn-ti6al4v"
       ],
       "color": "#7c6f91",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=1547",
@@ -562,6 +632,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-granite"
       ],
+      "dynamicsMaterialId": "dyn-granite",
+      "dynamicsMaterialIds": [
+        "dyn-granite"
+      ],
       "color": "#92c9ca",
       "sourceUrl": "",
       "sourceUrls": [],
@@ -622,6 +696,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-sandstone"
       ],
+      "dynamicsMaterialId": "dyn-sandstone",
+      "dynamicsMaterialIds": [
+        "dyn-sandstone"
+      ],
       "color": "#dfeacb",
       "sourceUrl": "",
       "sourceUrls": [],
@@ -652,9 +730,15 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-blanco-mera-elastic"
       ],
-      "thermoMaterialId": "thermo-granite",
+      "thermoMaterialId": "thermo-granite-blanco-mera",
       "thermoMaterialIds": [
+        "thermo-granite-blanco-mera",
         "thermo-granite"
+      ],
+      "dynamicsMaterialId": "dyn-granite-blanco-mera",
+      "dynamicsMaterialIds": [
+        "dyn-granite-blanco-mera",
+        "dyn-granite"
       ],
       "color": "#82786f",
       "sourceUrl": "https://link.springer.com/article/10.1007/s00603-023-03751-z",
@@ -690,9 +774,15 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-cotta-parallel-elastic"
       ],
-      "thermoMaterialId": "thermo-sandstone",
+      "thermoMaterialId": "thermo-sandstone-cotta",
       "thermoMaterialIds": [
+        "thermo-sandstone-cotta",
         "thermo-sandstone"
+      ],
+      "dynamicsMaterialId": "dyn-sandstone-cotta",
+      "dynamicsMaterialIds": [
+        "dyn-sandstone-cotta",
+        "dyn-sandstone"
       ],
       "color": "#ba8b60",
       "sourceUrl": "https://link.springer.com/article/10.1007/s00603-023-03751-z",
@@ -730,6 +820,10 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "thermoMaterialIds": [
         "thermo-marble"
       ],
+      "dynamicsMaterialId": "dyn-marble-limestone",
+      "dynamicsMaterialIds": [
+        "dyn-marble-limestone"
+      ],
       "color": "#a3a2ab",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -764,9 +858,13 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-limestone-wang2023-elastic",
         "blast-limestone-rht-zhang2025"
       ],
-      "thermoMaterialId": "thermo-marble",
+      "thermoMaterialId": "thermo-limestone",
       "thermoMaterialIds": [
-        "thermo-marble"
+        "thermo-limestone"
+      ],
+      "dynamicsMaterialId": "dyn-limestone",
+      "dynamicsMaterialIds": [
+        "dyn-limestone"
       ],
       "color": "#898e78",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
@@ -800,8 +898,14 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-reef-limestone-wang2023-elastic"
       ],
-      "thermoMaterialId": null,
-      "thermoMaterialIds": [],
+      "thermoMaterialId": "thermo-reef-limestone",
+      "thermoMaterialIds": [
+        "thermo-reef-limestone"
+      ],
+      "dynamicsMaterialId": "dyn-reef-limestone",
+      "dynamicsMaterialIds": [
+        "dyn-reef-limestone"
+      ],
       "color": "#b8a682",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -834,8 +938,14 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-gypsum-wang2023-elastic"
       ],
-      "thermoMaterialId": null,
-      "thermoMaterialIds": [],
+      "thermoMaterialId": "thermo-gypsum",
+      "thermoMaterialIds": [
+        "thermo-gypsum"
+      ],
+      "dynamicsMaterialId": "dyn-gypsum",
+      "dynamicsMaterialIds": [
+        "dyn-gypsum"
+      ],
       "color": "#a9a0a0",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -868,8 +978,14 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-dmc-printed-gypsum-elastic"
       ],
-      "thermoMaterialId": null,
-      "thermoMaterialIds": [],
+      "thermoMaterialId": "thermo-printed-gypsum",
+      "thermoMaterialIds": [
+        "thermo-printed-gypsum"
+      ],
+      "dynamicsMaterialId": "dyn-printed-gypsum",
+      "dynamicsMaterialIds": [
+        "dyn-printed-gypsum"
+      ],
       "color": "#d0c5a9",
       "sourceUrl": "https://arxiv.org/html/2403.18369",
       "sourceUrls": [
@@ -903,9 +1019,15 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "blastMaterialIds": [
         "blast-notched-concrete-beam-elastic"
       ],
-      "thermoMaterialId": "thermo-concrete-siliceous-ec2",
+      "thermoMaterialId": "thermo-notched-concrete",
       "thermoMaterialIds": [
+        "thermo-notched-concrete",
         "thermo-concrete-siliceous-ec2"
+      ],
+      "dynamicsMaterialId": "dyn-notched-concrete",
+      "dynamicsMaterialIds": [
+        "dyn-notched-concrete",
+        "dyn-concrete-c30"
       ],
       "color": "#7c8c95",
       "sourceUrl": "https://www.mdpi.com/1996-1944/14/8/1913",
@@ -942,8 +1064,14 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-eccentric-hole-mortar-elastic",
         "blast-mortar-rht-qiu2026"
       ],
-      "thermoMaterialId": null,
-      "thermoMaterialIds": [],
+      "thermoMaterialId": "thermo-cement-mortar",
+      "thermoMaterialIds": [
+        "thermo-cement-mortar"
+      ],
+      "dynamicsMaterialId": "dyn-mortar-masonry",
+      "dynamicsMaterialIds": [
+        "dyn-mortar-masonry"
+      ],
       "color": "#a39482",
       "sourceUrl": "https://www.mdpi.com/1996-1944/14/8/1913",
       "sourceUrls": [
@@ -979,8 +1107,16 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "blast-skb-bhk-backfill-elastic",
         "blast-skb-bhk-backfill-cdpm2"
       ],
-      "thermoMaterialId": null,
-      "thermoMaterialIds": [],
+      "thermoMaterialId": "thermo-backfill-concrete",
+      "thermoMaterialIds": [
+        "thermo-backfill-concrete",
+        "thermo-concrete-siliceous-ec2"
+      ],
+      "dynamicsMaterialId": "dyn-backfill-concrete",
+      "dynamicsMaterialIds": [
+        "dyn-backfill-concrete",
+        "dyn-concrete-c30"
+      ],
       "color": "#868e89",
       "sourceUrl": "https://www.skb.com/publication/2493324/R-19-12.pdf",
       "sourceUrls": [
@@ -1922,6 +2058,20 @@ window.PROJECT_MATERIAL_LIBRARY = {
       },
       "sourceUrl": "https://doi.org/10.11883/bzycj-2016-0333",
       "notes": "损伤变形“OpenCourant 显式准静态”路径使用的本构卡，参数与爆破库同名卡相同（准静态计算中应变率增强关闭）。Johnson–Cook（LAW2，/MAT/PLAS_JOHNS）：σy = (A + B·εpⁿ)(1 + C·ln ε̇*)(1 − T*ᵐ)；E、ν、ρ 取自所绑定的基础卡。参数取自郭子涛、高斌、郭钊、张伟（2018）《基于J-C模型的Q235钢的动态本构关系》，爆炸与冲击 38(4): 804–810，表 1：A = 293.8 MPa，B = 230.2 MPa，n = 0.578，C = 0.0652，ε̇0 = 2.1×10⁻³ s⁻¹，Tr = 293 K，Tm = 1795 K，cp = 469 J/(kg·K)，m = 0.706；用 Taylor 撞击试验验证。整理说明：论文推荐的修正温度项 (1 − m1·T*^m2)（m1 = 1.762，m2 = 1.278）无法用 LAW2 表示，本卡取同文按原始 J-C 形式拟合的 m = 0.706；ρCp 按基础卡密度 7850 kg/m³ × 469 J/(kg·K)；论文的塑性功热转换系数 χ = 0.9 无对应输入。论文未给失效应变，本卡不删除单元、不设拉伸截断。与“Q235钢-Johnson–Cook”（Su 等 2024，响应面标定）互为备选。"
+    },
+    {
+      "id": "def-316l",
+      "name": "316L不锈钢-J2塑性",
+      "card": {
+        "model": "plastic",
+        "yieldStress": 290000000,
+        "hardening": 2000000000,
+        "criticalPlasticStrain": 0.12,
+        "fractureEnergy": 3000,
+        "fractureLength": 0.1
+      },
+      "sourceUrl": "https://www.sciencedirect.com/science/article/abs/pii/S0020740306002499",
+      "notes": "奥氏体 316L 不锈钢室温 J2 弹塑性参考卡（σy = 290 MPa，与基础材料库名义屈服一致，强加工硬化斜率 H = 2.0 GPa，参考失效应变 0.12，仅作工程参考）。"
     }
   ],
   "blastMaterials": [
@@ -3006,6 +3156,33 @@ window.PROJECT_MATERIAL_LIBRARY = {
         }
       },
       "updatedAt": "2026-11-17T12:55:58.911Z"
+    },
+    {
+      "id": "blast-aisi-316l-stainless-elastic",
+      "name": "316L不锈钢-Johnson–Cook",
+      "sourceUrl": "https://www.sciencedirect.com/science/article/abs/pii/S0020740306002499",
+      "notes": "Johnson–Cook（LAW2，/MAT/PLAS_JOHNS）：Umbrello et al. (2007) Int. J. Mech. Sci. AISI 316L 参数（A = 305 MPa，B = 1161 MPa，n = 0.61，C = 0.010，ε̇0 = 1 s⁻¹，m = 0.517，Tm = 1673 K，Tr = 293 K，ρCp = 3.95 MJ/(m³·K)）；层裂拉伸截断参考奥氏体不锈钢取 2.1 GPa，失效应变 εp,max = 45%，供冲击与爆破参考。",
+      "card": {
+        "model": "jc",
+        "a": 305000000,
+        "b": 1161000000,
+        "n": 0.61,
+        "C": 0.01,
+        "rate0": 1,
+        "m": 0.517,
+        "tMelt": 1673,
+        "tRef": 293,
+        "rhoCp": 3950000,
+        "epsMax": 0.45,
+        "sigMax": 0,
+        "tension": 2100000000,
+        "failure": {
+          "enabled": false,
+          "strainStart": 0.0002,
+          "strainEnd": 0.001
+        }
+      },
+      "updatedAt": "2026-12-16T01:24:47.745Z"
     }
   ]
 };

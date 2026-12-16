@@ -9,7 +9,7 @@ function setPage(page) {
   closeShapeEditor();
   const previousPage = currentPageKey();
   if(typeof stopDeformationPlayback==='function')stopDeformationPlayback();
-  let nextPage = ["calculation", "results", "materials", "material-bindings", "blast-library", "blast", "blast-results", "deformation", "deformation-results", "deformation-library", "fsi", "fsi-results", "fsi-library", "dynamics", "dynamics-results", "thermo", "thermo-results", "thermo-library"].includes(page) ? page : "home";
+  let nextPage = ["calculation", "results", "materials", "material-bindings", "blast-library", "blast", "blast-results", "deformation", "deformation-results", "deformation-library", "fsi", "fsi-results", "fsi-library", "dynamics", "dynamics-results", "dynamics-library", "thermo", "thermo-results", "thermo-library"].includes(page) ? page : "home";
   if(nextPage.startsWith('deformation')&&!isProfessionalCalculationEnabled('deformation'))nextPage='calculation';
   if(nextPage.startsWith('fsi')&&!(typeof fsiEnabled!=='undefined'&&fsiEnabled))nextPage='calculation';
   if(nextPage.startsWith('dynamics')&&!(typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled))nextPage='calculation';
@@ -108,6 +108,7 @@ function setPage(page) {
   if(nextPage==='fsi-library')renderFsiLibrary();
   if(nextPage==='dynamics'&&!use3d)requestAnimationFrame(renderDynamicsSetup);
   if(nextPage==='dynamics-results'&&!use3d)requestAnimationFrame(()=>{renderDynamicsResults();renderDynamicsCurve();renderDynamicsProbe();});
+  if(nextPage==='dynamics-library')requestAnimationFrame(renderDynamicsLibrary);
   if(nextPage==='thermo'&&!use3d)requestAnimationFrame(renderThermoSetup);
   if(nextPage==='thermo-results'&&!use3d)requestAnimationFrame(()=>{renderThermoResults();renderThermoCurve();renderThermoProbe();});
   if(nextPage==='thermo-library')requestAnimationFrame(renderThermoLibrary);

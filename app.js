@@ -27,6 +27,7 @@ function wireEvents() {
   initializeFsi();
   initializeFsiResults();
   initializeFsiLibrary();
+  initializeDynamicsLibrary();
   initializeDynamics();
   initializeDynamicsResults();
   initializeThermoLibrary();

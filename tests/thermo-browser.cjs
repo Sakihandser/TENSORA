@@ -264,14 +264,29 @@ test('2D and 3D thermo-mechanical UI end-to-end with CalculiX 2.22, MFEM 4.10 an
   })()`);
   assert.equal(overrideCheck.kStripped,true,'Manual scalar k override should strip k column from tempTable');
   await cdp.waitFor('() => currentPageKey() === "thermo-results" && thermoResult?.solver === "CalculiX 2.22" && thermoFrame');
-  const res2dCcx=await cdp.evaluate(`(() => {
+  const res2dCcx=await cdp.evaluate(`(async () => {
     document.getElementById('thermoShowFluxArrows').checked = true;
     renderThermoResults();
+    const kpiCount = document.querySelectorAll('#thermoMetricsStrip .thermo-metric-card').length;
+    const stepRows = document.querySelectorAll('#thermoStepTable tbody tr').length;
+    const frameTitle = document.getElementById('thermoFrameTitle').textContent;
+    const curveHeading = document.getElementById('thermoCurveHeading').textContent;
+    // Click row 0 in step table and confirm frame jumps to 0 and activates row 0!
+    document.querySelector('#thermoStepTable tbody tr').click();
+    await new Promise(r => setTimeout(r, 120));
+    const jumpedIndex = thermoFrame.index;
+    const row0Active = document.querySelector('#thermoStepTable tbody tr').classList.contains('active');
+    // Pick node 0 probe directly and confirm multi-field probe pills appear!
+    const p0 = thermoCamera.project(thermoCamera.nodePosition(0));
+    const rect = document.getElementById('thermoCanvas').getBoundingClientRect();
+    await pickThermoProbe({ clientX: rect.left + p0[0], clientY: rect.top + p0[1] });
+    const probePills = document.querySelectorAll('#thermoProbeValues .thermo-probe-pill').length;
     return {
       solver: thermoResult.solver,
       frames: thermoResult.frames.length,
       curveCount: document.getElementById('thermoCurve').options.length,
       exportInpDisabled: document.getElementById('thermoExportInput').disabled,
+      kpiCount, stepRows, frameTitle, curveHeading, jumpedIndex, row0Active, probePills,
       tmin: thermoResult.frames.at(-1).stats.temp[0],
       tmax: thermoResult.frames.at(-1).stats.temp[1],
       umax: thermoResult.frames.at(-1).stats.umag[1]
@@ -280,6 +295,13 @@ test('2D and 3D thermo-mechanical UI end-to-end with CalculiX 2.22, MFEM 4.10 an
   assert.ok(res2dCcx.frames>=2,`steadyFrames=3 should produce multiple frames, got ${res2dCcx.frames}`);
   assert.ok(res2dCcx.curveCount>=3,`multi-frame steady should populate curves, got ${res2dCcx.curveCount}`);
   assert.equal(res2dCcx.exportInpDisabled,false,'Export solver input button should be enabled');
+  assert.ok(res2dCcx.kpiCount>=3,`KPI cards=${res2dCcx.kpiCount}`);
+  assert.equal(res2dCcx.stepRows,res2dCcx.frames,`step table rows=${res2dCcx.stepRows}`);
+  assert.equal(res2dCcx.frameTitle,'载荷步');
+  assert.equal(res2dCcx.curveHeading,'加载响应曲线');
+  assert.equal(res2dCcx.jumpedIndex,0,'Clicking row 0 in step table should jump to frame 0');
+  assert.equal(res2dCcx.row0Active,true,'Row 0 should have .active class');
+  assert.ok(res2dCcx.probePills>=4,`Multi-field probe pills=${res2dCcx.probePills}`);
   assert.ok(Math.abs(res2dCcx.tmin-res2dMfem.tmin)<1.5,`CalculiX vs MFEM Tmin: ${res2dCcx.tmin} vs ${res2dMfem.tmin}`);
   assert.ok(Math.abs(res2dCcx.umax-res2dMfem.umax)/res2dCcx.umax<0.05,`CalculiX vs MFEM umax: ${res2dCcx.umax} vs ${res2dMfem.umax}`);
 
@@ -326,7 +348,7 @@ test('2D and 3D thermo-mechanical UI end-to-end with CalculiX 2.22, MFEM 4.10 an
     snap.volumeMaterials = { [snap.mesh.volumes[0].id]: 'mat-q235-steel' };
     snap.conditions = [{ type: 'fixed', surface: surfs[0].id, axes: [true, true, true] }];
     snap.thermo3d = {
-      form: { solid3dThermoAnalysis: 'steady', solid3dThermoSolver: 'calculix', solid3dThermoOrder: 'linear' },
+      form: { solid3dThermoAnalysis: 'steady', solid3dThermoSolver: 'calculix', solid3dThermoOrder: 'linear', solid3dThermoSteadyFrames: '3' },
       faces: {
         [String(surfs[0].id)]: { kind: 'gaussianTemp', baseTemp: 20, deltaTemp: 100, centerX: 0, centerY: 0.1, centerZ: 0.1, radius: 1, axis: 'xyz' },
         [String(surfs[1].id)]: { kind: 'convection', coefficient: 50, ambient: 20 }
@@ -351,10 +373,14 @@ test('2D and 3D thermo-mechanical UI end-to-end with CalculiX 2.22, MFEM 4.10 an
     display: document.getElementById('solid3dDisplay').value,
     legend: document.getElementById('solid3dLegend').textContent,
     exportInpDisabled: document.getElementById('solid3dExportThermoInput').disabled,
+    exportCurveDisabled: document.getElementById('solid3dExportThermoCurve').disabled,
+    stepRows3d: document.querySelectorAll('#solid3dThermoStepTable tbody tr').length,
     bdrText: document.getElementById('solid3dThermoBoundaryList').textContent
   }))()`);
   assert.equal(res3d.display,'temp');
   assert.equal(res3d.exportInpDisabled,false,'3D Export solver input button should be enabled');
+  assert.equal(res3d.exportCurveDisabled,false,'3D Export curve CSV button should be enabled');
+  assert.ok(res3d.stepRows3d>=2,`3D step table rows=${res3d.stepRows3d}`);
   assert.match(res3d.bdrText,/局部高斯温度场/);
   assert.doesNotMatch(res3d.bdrText,/undefined/);
   assert.match(res3d.summary,/温度/);

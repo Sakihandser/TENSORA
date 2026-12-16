@@ -248,6 +248,7 @@
       if(legend[k]){g.textAlign='left';g.textBaseline='middle';const {x:lx,y:ly}=legend[k];g.fillRect(lx,ly-1,14,3);g.fillStyle='#476071';g.fillText(s.label,lx+18,ly);}
     });
     if(marker!=null&&Number.isFinite(marker)&&marker>=x0&&marker<=x1){g.strokeStyle='#d9480f';g.setLineDash([4,3]);g.beginPath();g.moveTo(X(marker),pad.t);g.lineTo(X(marker),h-pad.b);g.stroke();g.setLineDash([]);}
+    canvas._chartPlot={l:pad.l,r:w-pad.r,t:pad.t,b:h-pad.b,x0,x1};
   }
 
   function modeRows(summary){

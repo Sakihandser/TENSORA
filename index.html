@@ -140,6 +140,7 @@
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi-library" data-professional="fsi" hidden>流体材料库</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi" data-professional="fsi" hidden>流固耦合</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi-results" data-professional="fsi" hidden>流固耦合结果</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics-library" data-professional="dynamics" hidden>动力学材料库</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics" data-professional="dynamics" hidden>结构动力学</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics-results" data-professional="dynamics" hidden>动力学结果</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-library" data-professional="thermo" hidden>热力材料库</button>
@@ -834,7 +835,7 @@
 </section>
 </main>
     <main class="page-view blast-page dynamics-page" data-page="dynamics" hidden>
-<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 结构动力学</span><h1>结构动力学</h1><p>模态、谐响应、瞬态与碰撞冲击：隐式分析由 CalculiX 求解，显式碰撞由 OpenCourant 求解。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="dynamics-results">查看动力学结果 →</button><button id="startDynamics" class="blast-primary" type="button">运行动力学计算</button><button id="pauseDynamics" type="button" class="run-pause" data-pause-for="cancelDynamics" data-run-url="./api/dynamics-runs" data-run-key="2d" data-status="dynStatus" disabled>暂停</button><button id="cancelDynamics" type="button" disabled>取消计算</button></div></header>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 结构动力学</span><h1>结构动力学</h1><p>模态、谐响应、瞬态与碰撞冲击：隐式分析由 CalculiX 求解，显式碰撞由 OpenCourant 求解。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="dynamics-library">动力学材料库</button><button type="button" data-open-page="dynamics-results">查看动力学结果 →</button><button id="startDynamics" class="blast-primary" type="button">运行动力学计算</button><button id="pauseDynamics" type="button" class="run-pause" data-pause-for="cancelDynamics" data-run-url="./api/dynamics-runs" data-run-key="2d" data-status="dynStatus" disabled>暂停</button><button id="cancelDynamics" type="button" disabled>取消计算</button></div></header>
 <section id="dynProgressPanel" class="deformation-progress-panel" hidden aria-label="动力学计算进度">
 <div class="deformation-progress-heading"><strong id="dynProgressPhase">准备模型</strong><span><span>完成比例</span> <strong id="dynProgressPercent">0.0%</strong></span></div>
 <progress id="dynProgress" max="1" value="0" aria-label="动力学计算进度"></progress>
@@ -865,7 +866,9 @@
 <label class="number-field"><span>相邻固有频率间的频率点数</span><input id="dynFreqPoints" type="number" min="2" max="200" step="1" value="20" /></label>
 <label class="number-field"><span>模态阻尼比 ζ</span><input id="dynDamping" type="number" min="0" max="0.99" step="any" value="0.02" /></label>
 <label class="number-field"><span>参与叠加的模态数</span><input id="dynHarmonicModes" type="number" min="1" max="200" step="1" value="20" /></label>
-</div><p class="blast-note">结构中的点载荷、分布力和体力作为简谐力幅值 F·sin(2πft)。CalculiX 先求模态，再在每段相邻固有频率之间按偏向共振峰的方式取点，求稳态位移幅值、相位和应力幅值。叠加的模态应覆盖到扫频终点以上。</p></section>
+</div>
+<div id="dynHarmonicDampingBar" class="dyn-damping-bar" hidden><span id="dynHarmonicDampingInfo"></span><button id="dynApplyHarmonicDamping" type="button">代入材料卡阻尼</button></div>
+<p class="blast-note">结构中的点载荷、分布力和体力作为简谐力幅值 F·sin(2πft)。CalculiX 先求模态，再在每段相邻固有频率之间按偏向共振峰的方式取点，求稳态位移幅值、相位和应力幅值。叠加的模态应覆盖到扫频终点以上。</p></section>
 <section class="blast-card" data-dyn-analysis="transient"><h2><span class="blast-step">02</span>时间积分与阻尼</h2><div class="blast-form-grid">
 <label class="blast-select-field"><span>求解方法</span><select id="dynTransientMethod"><option value="modal">模态叠加法（推荐，线性结构快速）</option><option value="direct">直接积分 α 法（完整矩阵）</option></select></label>
 <label class="number-field" data-dyn-method="modal"><span>参与叠加的模态数</span><input id="dynTransientModes" type="number" min="1" max="200" step="1" value="30" /></label>
@@ -881,6 +884,7 @@
 <label class="number-field"><span>频率 f₂ (Hz)</span><input id="dynZetaF2" type="number" min="0" step="any" value="200" /></label>
 <div class="fsi-inline-action"><button id="dynRayleighApply" type="button">计算并填入 α、β</button></div>
 </div></details>
+<div id="dynTransientDampingBar" class="dyn-damping-bar" hidden><span id="dynTransientDampingInfo"></span><button id="dynApplyTransientDamping" type="button">代入材料卡瑞利阻尼</button></div>
 <p class="blast-note">模态叠加法先求固有模态，再积分各阶模态方程，速度快，适合线弹性结构；参与叠加的模态应覆盖载荷频谱。直接积分用 α 法（无条件稳定）逐步求解完整方程。时间步宜不大于所关心最高频率周期的 1/20；可先做模态分析确定频率。</p></section>
 <section class="blast-card" data-dyn-analysis="explicit"><h2><span class="blast-step">02</span>时间积分与接触</h2><div class="blast-form-grid">
 <label class="number-field"><span>计算时长 (s)</span><input id="dynExplicitEnd" type="number" min="0" step="any" value="0.005" /></label>
@@ -927,8 +931,9 @@
 <div id="dynParts" class="dyn-part-list"></div>
 <p class="blast-note">在右侧预览中按颜色区分部件。初速度施加在部件全部节点上，例如两球以相反速度对撞、车体以 15 m/s 驶向刚性墙。</p></section>
 <section class="blast-card" data-dyn-analysis="explicit"><h2><span class="blast-step">05</span>材料本构</h2>
+<div class="explosive-actions"><button type="button" data-open-page="dynamics-library">编辑动力学材料库</button><button type="button" data-open-page="material-bindings">管理材料绑定</button></div>
 <div id="dynMaterials" class="dyn-material-list"></div>
-<p class="blast-note">E、ν、ρ 取自基础材料。双线性弹塑性写为 OpenCourant /MAT/PLAS_JOHNS（n = 1，不计应变率与温度）；也可使用在“材料绑定”页为该材料激活的爆破材料卡（Johnson–Cook、Drucker–Prager 等）。</p></section>
+<p class="blast-note">E、ν、ρ 取自基础材料。支持直接调用“动力学材料库”中的线弹性、双线性弹塑性与 Johnson–Cook 率相关冲击本构（OpenCourant /MAT/PLAS_JOHNS LAW2），也可切换为“材料绑定”中激活的爆破材料卡。</p></section>
 <section class="blast-card" data-dyn-analysis="explicit"><h2><span class="blast-step">06</span>刚性墙</h2>
 <div id="dynWalls" class="dyn-wall-list"></div>
 <div class="explosive-actions"><button id="dynAddWall" type="button">添加刚性墙</button></div>
@@ -969,6 +974,66 @@
 <section class="blast-card"><h2>测点</h2><p id="dynProbeInfo" class="blast-note">单击云图中的位置选择最近节点，显示该节点所选结果场随时间、频率或模态的变化。</p><div class="explosive-actions"><button id="dynProbeClear" type="button" disabled>清除测点</button></div><canvas id="dynProbeCanvas" class="dyn-curve-canvas" aria-label="测点曲线" hidden></canvas></section>
 <section class="blast-card"><h2>计算信息</h2><p id="dynRunInfo" class="fsi-preline"></p></section>
 </div>
+</main>
+<main id="dynamicsLibraryPage" class="page-view blast-library-page dyn-library-page" data-page="dynamics-library" hidden>
+<aside class="material-library-panel" aria-label="动力学材料列表">
+<div class="library-heading"><div><span>专业参数库</span><h2>动力学材料库</h2></div><strong id="dynamicsLibraryCount">0</strong></div>
+<label class="material-field"><span>材料类别</span><select id="dynamicsLibraryCategory"><option value="all">全部动力学材料</option><option value="steel">钢材与合金钢</option><option value="nonferrous">轻合金与有色金属</option><option value="concrete">混凝土与砌体结构</option><option value="rock">岩石与地质体</option><option value="damping">减振橡胶、复材与高分子</option></select></label>
+<label class="material-field"><span>搜索材料</span><input id="dynamicsLibrarySearch" type="search" placeholder="按名称、标准或备注筛选" /></label>
+<div id="dynamicsLibraryList" class="material-list"></div>
+<button id="dynamicsLibraryNew" type="button">新建动力学材料</button>
+<button id="dynamicsLibraryReload" type="button">重新读取动力学材料库</button>
+</aside>
+<section class="material-editor-panel" aria-label="动力学材料参数编辑">
+<form id="dynamicsLibraryForm" class="material-form">
+<div class="form-heading"><div><span>结构动力学专业材料卡</span><h2 id="dynamicsLibraryTitle">新建动力学材料</h2></div><div class="blast-heading-actions"><button type="button" data-open-page="material-bindings">管理材料绑定 →</button><button type="button" data-open-page="dynamics">返回结构动力学设置</button></div></div>
+<p class="blast-note">结构动力学专业材料库独立保存在项目的 dynamics/library.json，供二维与三维结构动力学共用：谐响应与瞬态分析可一键代入阻尼比 ζ 与瑞利阻尼 α、β，显式碰撞冲击直接调用 OpenCourant LAW1 / LAW2（双线性弹塑性与 Johnson–Cook 率相关本构）。</p>
+<p id="dynamicsLibraryStorage" class="blast-note" hidden></p>
+<p id="dynamicsLibraryBoundInfo" class="dyn-bound-info"></p>
+<div class="material-form-grid">
+<label class="material-field wide"><span>动力学材料名称</span><input id="dynamicsLibraryName" type="text" maxlength="160" required /></label>
+<label class="material-field"><span>材料类别</span><select id="dynamicsLibraryCategoryField"><option value="steel">钢材与合金钢</option><option value="nonferrous">轻合金与有色金属</option><option value="concrete">混凝土与砌体结构</option><option value="rock">岩石与地质体</option><option value="damping">减振橡胶、复材与高分子</option></select></label>
+<label class="material-field"><span>冲击本构模型</span><select id="dynamicsLibraryModel"><option value="elastic">线弹性（模态 / 谐响应 / 瞬态 / 弹性碰撞）</option><option value="plastic">双线性弹塑性（屈服 + 线性硬化 + 失效）</option><option value="jc">Johnson–Cook 率相关冲击弹塑性（OpenCourant LAW2）</option></select></label>
+<label class="material-field"><span>显示颜色</span><input id="dynamicsLibraryColor" type="color" value="#4f6f8f" /></label>
+</div>
+<p id="dynamicsLibraryModelHelp" class="blast-note"></p>
+<div class="material-form-grid">
+<label class="material-field"><span>模态阻尼比 ζ (0–0.99)</span><input id="dynamicsLibrary-dampingRatio" type="number" min="0" max="0.989" step="any" required /></label>
+<label class="material-field"><span>瑞利参考频率 f₁ (Hz)</span><input id="dynamicsLibrary-refFreq1" type="number" min="0.001" step="any" required /></label>
+<label class="material-field"><span>瑞利参考频率 f₂ (Hz)</span><input id="dynamicsLibrary-refFreq2" type="number" min="0.002" step="any" required /></label>
+<label class="material-field"><span>参考动摩擦系数 μ (可选)</span><input id="dynamicsLibrary-friction" type="number" min="0" max="2" step="any" /></label>
+<label class="material-field"><span>参考密度 ρ (kg/m³，可选)</span><input id="dynamicsLibrary-density" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>参考弹性模量 E (GPa，可选)</span><input id="dynamicsLibrary-elasticModulus" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>参考泊松比 ν (可选)</span><input id="dynamicsLibrary-poissonRatio" type="number" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="plastic jc"><span>屈服强度 σy / A (MPa)</span><input id="dynamicsLibrary-yieldStress" type="number" min="0" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="plastic"><span>切线模量 Et (MPa)</span><input id="dynamicsLibrary-tangentModulus" type="number" min="0" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>JC 硬化系数 B (MPa)</span><input id="dynamicsLibrary-hardeningCoeff" type="number" min="0" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>JC 硬化指数 n (0–1]</span><input id="dynamicsLibrary-hardeningExp" type="number" min="0.001" max="1" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>JC 应变率系数 C</span><input id="dynamicsLibrary-rateCoeff" type="number" min="0" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>参考应变率 ε̇₀ (1/s)</span><input id="dynamicsLibrary-refStrainRate" type="number" min="0.0001" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>温度软化指数 m</span><input id="dynamicsLibrary-thermalExp" type="number" min="0.01" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>参考温度 Tr (K)</span><input id="dynamicsLibrary-refTemp" type="number" min="1" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>熔化温度 Tm (K)</span><input id="dynamicsLibrary-meltTemp" type="number" min="1" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="jc"><span>体积比热 ρCp (MJ/(m³·K))</span><input id="dynamicsLibrary-volSpecificHeat" type="number" min="0" step="any" /></label>
+<label class="material-field" data-dyn-lib-model="plastic jc"><span>失效塑性应变 εp,f（0 不删除）</span><input id="dynamicsLibrary-failureStrain" type="number" min="0" step="any" /></label>
+</div>
+<div id="dynamicsLibraryComputed" class="dyn-computed-strip"></div>
+<div class="dyn-lib-curves">
+<canvas id="dynamicsLibraryDampingCanvas" class="dyn-lib-curve" aria-label="瑞利阻尼比随频率变化曲线"></canvas>
+<canvas id="dynamicsLibraryStressCanvas" class="dyn-lib-curve" aria-label="动态冲击应力应变曲线预览"></canvas>
+</div>
+<div class="material-form-grid">
+<label class="material-field wide"><span>参数来源与标准</span><input id="dynamicsLibrarySource" type="text" maxlength="2000" /></label>
+<label class="material-field wide"><span>工程备注</span><textarea id="dynamicsLibraryNotes" rows="3"></textarea></label>
+</div>
+<div class="form-actions blast-library-actions">
+<button id="dynamicsLibrarySave" type="submit" class="primary-action">保存动力学材料</button>
+<button id="dynamicsLibraryCopy" type="button">另存为新材料</button>
+<button id="dynamicsLibraryDelete" type="button">删除所选材料</button>
+</div>
+<output id="dynamicsLibraryStatus" class="blast-status" role="status"></output>
+</form>
+</section>
 </main>
 <main class="page-view blast-page thermo-page" data-page="thermo" hidden>
 <header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 热力耦合</span><h1>热力耦合</h1><p>稳态 / 瞬态传热与热应力耦合：直接调用随包 CalculiX 2.22 与 MFEM 4.10 开源求解器。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="thermo-library">热力材料库</button><button type="button" data-open-page="thermo-results">查看热力结果 →</button><button id="startThermo" class="blast-primary" type="button">运行稳态热力耦合</button><button id="pauseThermo" type="button" class="run-pause" data-pause-for="cancelThermo" data-run-url="./api/thermo-runs" data-run-key="2d" data-status="thermoStatus" disabled>暂停</button><button id="cancelThermo" type="button" disabled>取消计算</button></div></header>
@@ -1057,23 +1122,25 @@
 <main class="page-view blast-page thermo-page" data-page="thermo-results" hidden>
 <header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 热力耦合结果</span><h1>热力结果</h1><p>查看温度场、温升、热流密度矢量、热膨胀变形、热应力与热应变，以及瞬态演化与测点曲线。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="thermo">返回热力设置</button><button id="thermoExport" type="button" disabled>导出结果 JSON</button><button id="thermoExportInput" type="button" disabled>导出求解输入</button><button id="thermoExportCurve" type="button" disabled>导出曲线 CSV</button></div></header>
 <p id="thermoResultNotice" class="deformation-partial-notice" role="alert" hidden></p>
+<div id="thermoMetricsStrip" class="thermo-metrics-strip" hidden></div>
 <section class="blast-card"><div class="blast-form-grid fsi-result-controls">
 <label class="blast-select-field"><span>结果场</span><select id="thermoField"></select></label>
 <label class="number-field"><span>变形显示倍率</span><input id="thermoScale" type="number" min="0" step="any" value="1" /></label>
 <div class="fsi-inline-action"><button id="thermoAutoScale" type="button">自动倍率</button></div>
 </div>
-<div class="deformation-playback-controls"><label class="thermo-frame-label"><span>时间帧</span> <input id="thermoFrame" type="range" min="0" max="0" value="0" /></label><output id="thermoFrameLabel"></output>
+<div class="deformation-playback-controls"><label class="thermo-frame-label"><span id="thermoFrameTitle">时间帧</span> <input id="thermoFrame" type="range" min="0" max="0" value="0" /></label><output id="thermoFrameLabel"></output>
 <button id="thermoPrevious" type="button">上一帧</button><button id="thermoNext" type="button">下一帧</button><button id="thermoPlay" type="button" disabled>播放</button>
 <label>回放速度 <select id="thermoSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
 <label><input id="thermoLoop" type="checkbox" checked /> 循环播放</label></div>
-<div class="deformation-playback-controls"><label><input id="thermoShowMesh" type="checkbox" /> 显示网格线</label><label><input id="thermoShowUndeformed" type="checkbox" checked /> 显示未变形轮廓</label><label><input id="thermoShowFluxArrows" type="checkbox" /> 显示热流矢量</label><label><input id="thermoFixedColor" type="checkbox" checked /> 全过程统一色标</label></div>
-<div class="deformation-view-actions"><button id="thermoZoomIn" type="button">放大</button><button id="thermoZoomOut" type="button">缩小</button><button id="thermoFit" type="button">适应窗口</button><output id="thermoZoomReadout">100%</output><span>滚轮缩放，拖动平移；单击节点查看测点数值与曲线；双击适应窗口。</span></div>
+<div class="deformation-playback-controls"><label><input id="thermoShowMesh" type="checkbox" /> 显示网格线</label><label><input id="thermoShowUndeformed" type="checkbox" checked /> 显示未变形轮廓</label><label><input id="thermoShowFluxArrows" type="checkbox" /> 显示热流矢量</label><label><input id="thermoFixedColor" type="checkbox" checked /> <span id="thermoRangeTitle">全过程统一色标</span></label></div>
+<div class="deformation-view-actions"><button id="thermoZoomIn" type="button">放大</button><button id="thermoZoomOut" type="button">缩小</button><button id="thermoFit" type="button">适应窗口</button><output id="thermoZoomReadout">100%</output><span>滚轮缩放，拖动平移；单击节点查看测点数值与曲线；双击适应窗口；←/→ 切帧，空格播放。</span></div>
 <canvas id="thermoCanvas" aria-label="热力耦合结果云图" title="滚轮缩放，拖动平移；单击节点查看测点数值与曲线；双击适应窗口。"></canvas>
 <div id="thermoLegend" class="deformation-legend"></div>
 <p id="thermoResultStatus" role="status">请先在热力耦合设置页运行计算。</p></section>
 <div class="blast-settings-grid thermo-result-grid">
-<section class="blast-card"><h2>瞬态演化曲线</h2><label class="blast-select-field"><span>曲线</span><select id="thermoCurve"></select></label><canvas id="thermoCurveCanvas" class="thermo-curve-canvas" aria-label="热力耦合曲线"></canvas></section>
-<section class="blast-card"><h2>测点</h2><p id="thermoProbeInfo" class="blast-note">单击云图中的位置选择最近节点，查看该节点的温度、热流或应力数值与变化曲线。</p><div class="explosive-actions"><button id="thermoProbeClear" type="button" disabled>清除测点</button></div><canvas id="thermoProbeCanvas" class="thermo-curve-canvas" aria-label="热力耦合测点曲线" hidden></canvas></section>
+<section id="thermoStepCard" class="blast-card blast-card-wide" hidden><h2>结果步汇总表</h2><div class="dyn-table-wrap"><table id="thermoStepTable" class="dyn-mode-table thermo-step-table"><thead></thead><tbody></tbody></table></div><p class="blast-note">单击任意行可直接跳转至对应时间帧或载荷步。</p></section>
+<section class="blast-card"><h2 id="thermoCurveHeading">瞬态演化曲线</h2><label class="blast-select-field"><span>曲线</span><select id="thermoCurve"></select></label><canvas id="thermoCurveCanvas" class="thermo-curve-canvas clickable" aria-label="热力耦合曲线" title="单击曲线跳转到最近帧"></canvas><p class="blast-note">单击曲线区域可直接跳转至最近帧。</p></section>
+<section class="blast-card"><h2>测点</h2><p id="thermoProbeInfo" class="blast-note">单击云图中的位置选择最近节点，查看该节点的温度、热流或应力数值与变化曲线。</p><div id="thermoProbeValues" class="thermo-probe-values" hidden></div><div class="explosive-actions"><button id="thermoProbeClear" type="button" disabled>清除测点</button></div><canvas id="thermoProbeCanvas" class="thermo-curve-canvas clickable" aria-label="热力耦合测点曲线" title="单击曲线跳转到最近帧" hidden></canvas></section>
 <section class="blast-card"><h2>计算信息</h2><p id="thermoRunInfo" class="fsi-preline"></p></section>
 </div>
 </main>
@@ -1549,6 +1616,7 @@
           <p>沿用三维计算页的网格、体域材料、约束与载荷。网格中互不相连的部分是独立“部件”。</p>
           <div class="solid3d-actions">
             <button type="button" data-open-page="calculation">网格、材料与边界条件</button>
+            <button type="button" data-open-page="dynamics-library">动力学材料库</button>
             <button type="button" data-open-page="material-bindings">材料绑定</button>
           </div>
           <label>分析类型<select id="solid3dDynAnalysis"><option value="modal">模态分析</option><option value="harmonic">谐响应 · 机械振动</option><option value="transient">瞬态动力学（隐式）</option><option value="explicit">显式碰撞冲击</option></select></label>
@@ -1560,6 +1628,8 @@
             <label>扫频终点 (Hz)<input id="solid3dDynFreqMax" type="number" min="0" step="any" value="500" /></label>
             <label>相邻固有频率间的频率点数<input id="solid3dDynFreqPoints" type="number" min="2" max="200" step="1" value="20" /></label>
             <label>模态阻尼比 ζ<input id="solid3dDynDamping" type="number" min="0" max="0.99" step="any" value="0.02" /></label>
+            <button id="solid3dDynApplyHarmonicDamping" type="button" hidden>代入绑定材料卡阻尼</button>
+            <p id="solid3dDynHarmonicDampingNote" hidden></p>
             <label>参与叠加的模态数<input id="solid3dDynHarmonicModes" type="number" min="1" max="200" step="1" value="20" /></label>
             <p>模型中的载荷作为简谐力幅值 F·sin(2πft)。</p>
           </div>
@@ -1577,6 +1647,8 @@
               <label>频率 f₂ (Hz)<input id="solid3dDynZetaF2" type="number" min="0" step="any" value="200" /></label>
               <button id="solid3dDynRayleighApply" type="button">计算并填入 α、β</button>
             </details>
+            <button id="solid3dDynApplyTransientDamping" type="button" hidden>代入绑定材料卡瑞利阻尼</button>
+            <p id="solid3dDynTransientDampingNote" hidden></p>
           </div>
           <div data-dyn3="explicit" hidden>
             <label>计算时长 (s)<input id="solid3dDynExplicitEnd" type="number" min="0" step="any" value="0.005" /></label>
@@ -1729,23 +1801,27 @@
         </div>
         <div class="solid3d-stage" data-solid3d-stage="thermo-results" hidden>
           <div id="solid3dThermoSummary">请在三维热力耦合设置页运行计算。</div>
-          <label>时间帧<input id="solid3dThermoFrame" type="range" min="0" max="0" value="0" disabled /></label>
+          <label><span id="solid3dThermoFrameTitle">时间帧</span><input id="solid3dThermoFrame" type="range" min="0" max="0" value="0" disabled /></label>
           <div class="solid3d-actions">
             <button id="solid3dThermoPrevious" type="button" disabled>上一帧</button><button id="solid3dThermoNext" type="button" disabled>下一帧</button>
             <button id="solid3dPlayThermo" type="button" disabled>播放 / 暂停</button>
           </div>
           <label>回放速度 <select id="solid3dThermoSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label><label><input id="solid3dThermoLoop" type="checkbox" checked /> 循环播放</label>
-          <label><input id="solid3dThermoFixedColor" type="checkbox" checked /> 全过程统一色标</label>
+          <label><input id="solid3dThermoFixedColor" type="checkbox" checked /> <span id="solid3dThermoRangeTitle">全过程统一色标</span></label>
           <label>变形显示倍率<input id="solid3dThermoScale" type="number" min="0" step="any" value="1" /></label>
           <div class="solid3d-actions">
             <button id="solid3dThermoAutoScale" type="button">自动倍率</button>
             <button type="button" data-open-page="thermo">返回热力设置</button>
             <button id="solid3dExportThermo" type="button" disabled>导出结果 JSON</button>
             <button id="solid3dExportThermoInput" type="button" disabled>导出求解输入</button>
+            <button id="solid3dExportThermoCurve" type="button" disabled>导出曲线 CSV</button>
+          </div>
+          <div id="solid3dThermoStepsWrap" class="solid3d-dyn-modes" hidden>
+            <table id="solid3dThermoStepTable" class="dyn-mode-table thermo-step-table"><thead></thead><tbody></tbody></table>
           </div>
           <div id="solid3dThermoCurveWrap" hidden>
             <label>曲线<select id="solid3dThermoCurveSelect"></select></label>
-            <canvas id="solid3dThermoCurve" aria-label="三维热力耦合曲线"></canvas>
+            <canvas id="solid3dThermoCurve" class="clickable" aria-label="三维热力耦合曲线" title="单击曲线跳转到最近帧"></canvas>
           </div>
           <p id="solid3dThermoRunInfo" class="solid3d-preline"></p>
         </div>
@@ -2353,9 +2429,12 @@
     <script src="./src/core/fsi-video.js"></script>
     <script src="./src/pages/fsi-results.js"></script>
     <script src="./src/pages/fsi-library.js"></script>
+    <script src="./dynamics/library.js"></script>
+    <script src="./dynamics-library.js"></script>
     <script src="./dynamics-settings.js"></script>
     <script src="./src/core/dynamics-cycle.js"></script>
     <script src="./src/core/dynamics-common.js"></script>
+    <script src="./src/pages/dynamics-library.js"></script>
     <script src="./src/pages/dynamics.js"></script>
     <script src="./src/pages/dynamics-results.js"></script>
     <script src="./thermals/library.js"></script>

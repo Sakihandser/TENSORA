@@ -375,9 +375,39 @@ export function createThermoPanel(ctx){
     slider.value=String(Math.max(0,start));
     const curve=$('solid3dThermoCurveSelect');curve.replaceChildren();
     for(const c of UI.curves(summary))curve.add(new Option(c.label,c.key));
+    renderStepTable();
     updateResultControls();
     if(start>=0)await showFrame(start);
     else{$('solid3dThermoSummary').textContent=summary.termination?.message||'';ctx.draw();}
+  }
+  function renderStepTable(){
+    const wrap=$('solid3dThermoStepsWrap'),table=$('solid3dThermoStepTable');
+    if(!wrap||!table)return;
+    const rows=UI.stepRows(run);
+    wrap.hidden=rows.length<2;
+    if(rows.length<2){table.tHead.replaceChildren();table.tBodies[0].replaceChildren();return;}
+    const hasVm=run.fields.includes('vm'),hasU=run.fields.includes('umag');
+    const headers=['帧',run.transient?'时间 (s)':'步 / 阶段','Tmin (°C)','Tmax (°C)'];
+    if(hasVm)headers.push('σ_vm (MPa)');
+    else if(hasU)headers.push('|u| (m)');
+    const hr=document.createElement('tr');
+    for(const h of headers){const th=document.createElement('th');th.textContent=h;hr.append(th);}
+    table.tHead.replaceChildren(hr);
+    table.tBodies[0].replaceChildren(...rows.map(row=>{
+      const tr=document.createElement('tr');tr.dataset.frame=String(row.index);
+      const cells=[String(row.index+1),run.transient?UI.fmt(row.value,4):row.label,UI.fmt(row.tmin,4),UI.fmt(row.tmax,4)];
+      if(hasVm)cells.push(Number.isFinite(row.vmmax)?UI.fmt(row.vmmax/1e6,4):'—');
+      else if(hasU)cells.push(UI.fmt(row.umax,4));
+      for(const text of cells){const td=document.createElement('td');td.textContent=text;tr.append(td);}
+      tr.addEventListener('click',()=>{stopPlayback();showFrame(row.index).catch(err=>ctx.status(err.message));});
+      return tr;
+    }));
+  }
+  function syncStepSelection(){
+    const table=$('solid3dThermoStepTable');
+    if(!table)return;
+    const idx=frame?.index??-1;
+    for(const tr of table.tBodies[0]?.rows||[])tr.classList.toggle('active',Number(tr.dataset.frame)===idx);
   }
   async function loadFrame(summary,index){
     const data=await UI.loadFrame(summary,index,cache);
@@ -412,7 +442,7 @@ export function createThermoPanel(ctx){
       f.stats.umag?`最大位移 ${UI.fmt(f.stats.umag[1],4)} m`:'',
       run.completed===false?run.termination?.message:''
     ].filter(Boolean).join(' · ');
-    updateFrameButtons();drawCurve();ctx.draw();
+    updateFrameButtons();syncStepSelection();drawCurve();ctx.draw();
   }
   function drawCurve(){
     const canvas=$('solid3dThermoCurve');
@@ -430,6 +460,8 @@ export function createThermoPanel(ctx){
     const slider=$('solid3dThermoFrame'),many=Boolean(run)&&run.frames.length>1;
     slider.disabled=!many;
     $('solid3dThermoFixedColor').parentElement.hidden=!many;
+    if($('solid3dThermoFrameTitle'))$('solid3dThermoFrameTitle').textContent=UI.frameTitle(run);
+    if($('solid3dThermoRangeTitle'))$('solid3dThermoRangeTitle').textContent=UI.rangeTitle(run);
     $('solid3dThermoPrevious').disabled=!many||slider.value==='0';
     $('solid3dThermoNext').disabled=!many||slider.value===slider.max;
     $('solid3dPlayThermo').disabled=!many;
@@ -439,6 +471,7 @@ export function createThermoPanel(ctx){
     const has=Boolean(run);
     $('solid3dExportThermo').disabled=!has;
     if($('solid3dExportThermoInput'))$('solid3dExportThermoInput').disabled=!has;
+    if($('solid3dExportThermoCurve'))$('solid3dExportThermoCurve').disabled=!has||!UI.curves(run).length;
     if(!has)$('solid3dThermoSummary').textContent='请在三维热力耦合设置页运行计算。';
     $('solid3dThermoRunInfo').textContent=UI.runInfo(run);
     $('solid3dThermoCurveWrap').hidden=!has||!UI.curves(run).length;
@@ -459,8 +492,9 @@ export function createThermoPanel(ctx){
       try{await showFrame(next);}catch(error){if(token===playbackToken){ctx.status(error.message);stopPlayback();}return;}
       if(token!==playbackToken||playback===null)return;
       if(next===Number(slider.max)&&!$('solid3dThermoLoop').checked){stopPlayback();return;}
+      const prev=next;
       next=(next+1)%(Number(slider.max)+1);
-      playback=setTimeout(step,Math.max(40,180/(Number($('solid3dThermoSpeed').value)||1)));
+      playback=setTimeout(step,UI.frameDelay(run,prev,next,180,Number($('solid3dThermoSpeed').value)||1));
     };
     playback=setTimeout(step,0);updateFrameButtons();
   }
@@ -543,10 +577,18 @@ export function createThermoPanel(ctx){
   $('solid3dThermoAutoScale').addEventListener('click',()=>{$('solid3dThermoScale').value=String(autoScale());ctx.draw();});
   $('solid3dThermoFixedColor').addEventListener('change',()=>ctx.draw());
   $('solid3dThermoCurveSelect').addEventListener('change',drawCurve);
+  $('solid3dThermoCurve')?.addEventListener('click',guard(e=>{
+    const idx=UI.nearestFrameForClick(e.currentTarget,e,run);
+    if(idx>=0){stopPlayback();return showFrame(idx);}
+  }));
   $('solid3dExportThermo').addEventListener('click',guard(exportRun));
   $('solid3dExportThermoInput')?.addEventListener('click',guard(async()=>{
     const name=await UI.exportInput(run);
     if(name)ctx.status(`求解器输入文件已导出：${name}`);
+  }));
+  $('solid3dExportThermoCurve')?.addEventListener('click',guard(async()=>{
+    const ok=await UI.exportCurveCsv(run,$('solid3dThermoCurveSelect').value,null,null);
+    if(ok)ctx.status('三维热力耦合曲线 CSV 已导出。');
   }));
   window.addEventListener('tensora-thermo-materials-changed',()=>renderLists());
 
@@ -559,7 +601,7 @@ export function createThermoPanel(ctx){
     currentIndex:()=>frame?.index??-1,displayScale,drawCurve,
     goToFrame:index=>{stopPlayback();return showFrame(index);},
     stopPlayback,abort:()=>{request?.abort();stopPlayback();},
-    meshChanged:()=>{run=null;frame=null;cache.clear();faces={};heatSources={};stopPlayback();renderLists();updateResultControls();},
+    meshChanged:()=>{run=null;frame=null;cache.clear();faces={};heatSources={};stopPlayback();renderStepTable();renderLists();updateResultControls();},
     context:()=>({faces,heatSources,cards,materials:materials()})
   };
 }

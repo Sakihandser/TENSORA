@@ -27,8 +27,9 @@ function normalizeDynamicsSceneSettings(raw){
   if(typeof raw.loadTable==='string')out.loadTable=raw.loadTable.slice(0,20000);
   if(Array.isArray(raw.gravity))out.gravity=[0,1,2].map(i=>Number(raw.gravity[i])||0);
   for(const [key,v] of Object.entries(raw.partVelocities||{}))if(Array.isArray(v))out.partVelocities[String(key)]=[0,1,2].map(i=>Number(v[i])||0);
-  for(const [key,card] of Object.entries(raw.cards||{}))if(card&&typeof card==='object'&&['elastic','plastic','linked'].includes(card.model)){
+  for(const [key,card] of Object.entries(raw.cards||{}))if(card&&typeof card==='object'&&['elastic','plastic','linked','dynlib'].includes(card.model)){
     const entry={model:card.model};
+    if(card.dynCardId)entry.dynCardId=String(card.dynCardId);
     if(card.yieldStress!=null&&Number.isFinite(Number(card.yieldStress)))entry.yieldStress=Number(card.yieldStress);
     if(card.tangentModulus!=null&&Number.isFinite(Number(card.tangentModulus)))entry.tangentModulus=Number(card.tangentModulus);
     if(card.failureStrain!=null&&Number.isFinite(Number(card.failureStrain)))entry.failureStrain=Number(card.failureStrain);
@@ -110,6 +111,39 @@ function linkedBlastCard(material){
   const cards=typeof blastMaterialLibrary!=='undefined'?blastMaterialLibrary:(window.PROJECT_MATERIAL_LIBRARY?.blastMaterials||[]);
   return material?.blastMaterialId?cards.find(card=>card.id===material.blastMaterialId)||null:null;
 }
+function linkedDynamicsCard(material){
+  return window.tensoraDynamicsMaterials&&material?.id?window.tensoraDynamicsMaterials.linked(material.id):null;
+}
+function primaryDynamicsCard(){
+  for(const mat of dynamicsMaterials()){
+    const chosen=dynamicsState().cards[mat.id];
+    if(chosen?.model==='dynlib'&&chosen.dynCardId){
+      const rec=window.tensoraDynamicsMaterials?.byId(chosen.dynCardId);
+      if(rec)return {material:mat,record:rec};
+    }
+    const linked=linkedDynamicsCard(mat);
+    if(linked)return {material:mat,record:linked};
+  }
+  return null;
+}
+function updateDynamicsDampingHints(){
+  const hit=primaryDynamicsCard();
+  const hBar=$dyn('dynHarmonicDampingBar'),tBar=$dyn('dynTransientDampingBar');
+  if(hBar){
+    hBar.hidden=!hit;
+    if(hit){
+      const c=hit.record.card;
+      $dyn('dynHarmonicDampingInfo').textContent=`已绑定动力学材料卡（${hit.record.name}）：推荐模态阻尼比 ζ = ${c.dampingRatio}`;
+    }
+  }
+  if(tBar){
+    tBar.hidden=!hit;
+    if(hit){
+      const c=hit.record.card,r=DynamicsLibrary.rayleigh(hit.record);
+      $dyn('dynTransientDampingInfo').textContent=`已绑定动力学材料卡（${hit.record.name}）：ζ = ${c.dampingRatio}（${c.refFreq1}–${c.refFreq2} Hz → α = ${DynamicsUI.fmt(r.alpha,4)}，β = ${DynamicsUI.fmt(r.beta,4)}）`;
+    }
+  }
+}
 
 // ------------------------------------------------------------ view
 function syncDynamicsForm(){
@@ -155,18 +189,38 @@ function renderDynamicsParts(){
 function renderDynamicsMaterials(){
   const host=$dyn('dynMaterials');host.replaceChildren();
   const state=dynamicsState(),materials=dynamicsMaterials();
+  updateDynamicsDampingHints();
   if(!materials.length){const p=document.createElement('p');p.className='blast-note';p.textContent='请先在结构绘制中为区域分配材料。';host.append(p);return;}
+  const dynLib=window.tensoraDynamicsMaterials?window.tensoraDynamicsMaterials.list():[];
   for(const material of materials){
-    const card=state.cards[material.id]||{model:'elastic'};
     const linked=linkedBlastCard(material);
+    const linkedDyn=linkedDynamicsCard(material);
+    const stored=state.cards[material.id];
+    const card=stored||(linkedDyn?{model:'dynlib',dynCardId:linkedDyn.id}:{model:'elastic'});
     const box=document.createElement('div');box.className='deformation-material-card';
     const title=document.createElement('h3');title.textContent=`${material.name} · E ${DynamicsUI.fmt(Number(material.elasticModulus),4)} GPa · ρ ${material.density||'—'} kg/m³`;
     const select=document.createElement('select');
     select.add(new Option('线弹性','elastic'));select.add(new Option('双线性弹塑性（屈服 + 线性硬化）','plastic'));
+    if(linkedDyn)select.add(new Option(`关联动力学材料卡：${linkedDyn.name}`,`dynlib:${linkedDyn.id}`));
     if(linked)select.add(new Option(`关联爆破材料卡：${linked.name}`,'linked'));
-    select.value=card.model==='linked'&&!linked?'elastic':card.model;
+    if(window.DynamicsLibrary&&dynLib.length){
+      for(const cat of window.DynamicsLibrary.CATEGORIES){
+        const items=dynLib.filter(item=>item.category===cat.id&&item.id!==linkedDyn?.id);
+        if(!items.length)continue;
+        const grp=document.createElement('optgroup');grp.label=`动力学库 · ${cat.name}`;
+        for(const item of items)grp.append(new Option(item.name,`dynlib:${item.id}`));
+        select.append(grp);
+      }
+    }
+    let initVal=card.model;
+    if(card.model==='dynlib'){
+      const id=card.dynCardId||linkedDyn?.id;
+      initVal=id&&window.tensoraDynamicsMaterials?.byId(id)?`dynlib:${id}`:'elastic';
+    }else if(card.model==='linked'&&!linked){initVal='elastic';}
+    select.value=initVal;
     const model=document.createElement('label');model.className='blast-select-field';const span=document.createElement('span');span.textContent='本构';model.append(span,select);
     const grid=document.createElement('div');grid.className='blast-form-grid';grid.append(model);
+    const badge=document.createElement('p');badge.className='blast-note dyn-card-badge';badge.hidden=true;
     const fields=[['yieldStress','屈服应力 σy (MPa)',1e6,Number(material.yieldStrength)||235],['tangentModulus','切线模量 Et (MPa)',1e6,Math.max(1,Number(material.elasticModulus)*10)],['failureStrain','失效塑性应变（0 不删除单元）',1,0]];
     const inputs=fields.map(([key,label,scale,fallback])=>{
       const field=document.createElement('label');field.className='number-field';field.dataset.plastic='1';
@@ -177,14 +231,25 @@ function renderDynamicsMaterials(){
       field.append(text,input);grid.append(field);return {key,scale,input,field};
     });
     const save=()=>{
-      const next={model:select.value};
-      for(const {key,scale,input} of inputs)next[key]=(Number(input.value)||0)*scale;
-      state.cards[material.id]=next;
-      for(const {field} of inputs)field.hidden=select.value!=='plastic';
+      const val=select.value;
+      if(val.startsWith('dynlib:')){
+        const dynCardId=val.slice(7);
+        state.cards[material.id]={model:'dynlib',dynCardId};
+        const rec=window.tensoraDynamicsMaterials?.byId(dynCardId);
+        badge.textContent=rec?`动力学材料卡：${DynamicsLibrary.describe(rec)}`:'';
+        badge.hidden=!badge.textContent;
+      }else{
+        const next={model:val};
+        for(const {key,scale,input} of inputs)next[key]=(Number(input.value)||0)*scale;
+        state.cards[material.id]=next;
+        badge.hidden=true;
+      }
+      for(const {field} of inputs)field.hidden=val!=='plastic';
+      updateDynamicsDampingHints();
     };
     select.addEventListener('change',save);
     save();
-    box.append(title,grid);host.append(box);
+    box.append(title,grid,badge);host.append(box);
   }
 }
 function renderDynamicsWalls(){
@@ -316,9 +381,18 @@ function buildDynamicsRequest(){
       if(target>=0)settings.bodies[String(target+1)]={velocity:[velocity[0]||0,velocity[1]||0,0]};
     });
     for(const material of dynamicsMaterials()){
-      const card=state.cards[material.id];if(!card)continue;
-      if(card.model==='linked'){const linked=linkedBlastCard(material);if(linked)settings.cards[material.id]={model:'linked',card:linked.card,name:linked.name};}
-      else settings.cards[material.id]=card;
+      const card=state.cards[material.id];
+      if(!card){
+        const linkedDyn=linkedDynamicsCard(material);
+        if(linkedDyn&&window.DynamicsLibrary)settings.cards[material.id]=window.DynamicsLibrary.toExplicitCard(linkedDyn);
+        continue;
+      }
+      if(card.model==='dynlib'){
+        const rec=(card.dynCardId?window.tensoraDynamicsMaterials?.byId(card.dynCardId):null)||linkedDynamicsCard(material);
+        if(rec&&window.DynamicsLibrary)settings.cards[material.id]=window.DynamicsLibrary.toExplicitCard(rec);
+      }else if(card.model==='linked'){
+        const linked=linkedBlastCard(material);if(linked)settings.cards[material.id]={model:'linked',card:linked.card,name:linked.name};
+      }else settings.cards[material.id]=card;
     }
     settings.walls=state.walls.map(w=>({point:[w.point[0],w.point[1],0],normal:[w.normal[0],w.normal[1],0],friction:w.friction}));
   }
@@ -369,7 +443,7 @@ function setDynamicsEnabled(enabled){
   if(!dynamicsEnabled){
     dynamicsController?.abort();
     window.dispatchEvent(new Event('tensora-dynamics-disabled'));
-    if(['dynamics','dynamics-results'].includes(currentPageKey()))setPage('calculation');
+    if(['dynamics','dynamics-results','dynamics-library'].includes(currentPageKey()))setPage('calculation');
   }
 }
 function clearDynamicsState(){
@@ -391,6 +465,19 @@ function initializeDynamics(){
       $dyn('dynAlpha').value=String(Number(r.alpha.toPrecision(6)));$dyn('dynBeta').value=String(Number(r.beta.toPrecision(6)));changed();
     }catch(error){$dyn('dynStatus').textContent=error.message;}
   });
+  $dyn('dynApplyHarmonicDamping')?.addEventListener('click',()=>{
+    const hit=primaryDynamicsCard();if(!hit)return;
+    $dyn('dynDamping').value=String(hit.record.card.dampingRatio);changed();
+    $dyn('dynStatus').textContent=`已从动力学材料卡“${hit.record.name}”填入模态阻尼比 ζ = ${hit.record.card.dampingRatio}。`;
+  });
+  $dyn('dynApplyTransientDamping')?.addEventListener('click',()=>{
+    const hit=primaryDynamicsCard();if(!hit)return;
+    const c=hit.record.card,r=DynamicsLibrary.rayleigh(hit.record);
+    $dyn('dynZeta').value=String(c.dampingRatio);$dyn('dynZetaF1').value=String(c.refFreq1);$dyn('dynZetaF2').value=String(c.refFreq2);
+    $dyn('dynAlpha').value=String(Number(r.alpha.toPrecision(6)));$dyn('dynBeta').value=String(Number(r.beta.toPrecision(6)));changed();
+    $dyn('dynStatus').textContent=`已从动力学材料卡“${hit.record.name}”填入瑞利阻尼 α、β。`;
+  });
+  window.addEventListener('tensora-dynamics-materials-changed',()=>{if(currentPageKey()==='dynamics')renderDynamicsSetup();});
   $dyn('dynUseStableStep').addEventListener('click',()=>{
     const estimate=dynamicsStableStep();
     if(!(estimate?.step>0)){$dyn('dynStatus').textContent=DynamicsUI.stableStepText(null);return;}

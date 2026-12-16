@@ -205,6 +205,12 @@ async function writeThermoLibraryJs(payload){
   const header="/* 自动生成的热力耦合材料库镜像文件，数据来源 thermals/library.json */\n";
   await writeMaterialFile(path.join(THERMALS_DIR,"library.js"),`${header}window.THERMO_MATERIAL_LIBRARY = ${JSON.stringify(payload,null,2)};\n`);
 }
+const DYNAMICS_DIR=path.join(ROOT,"dynamics");
+const dynamicsStore=require("./explosive-store").createParameterStore(DYNAMICS_DIR,require("./dynamics-library").normalize);
+async function writeDynamicsLibraryJs(payload){
+  const header="/* 自动生成的结构动力学材料库镜像文件，数据来源 dynamics/library.json */\n";
+  await writeMaterialFile(path.join(DYNAMICS_DIR,"library.js"),`${header}window.DYNAMICS_MATERIAL_LIBRARY = ${JSON.stringify(payload,null,2)};\n`);
+}
 const MATERIALS_DIR = path.join(ROOT, "materials");
 const MATERIALS_JSON = path.join(MATERIALS_DIR, "materials.json");
 const MATERIALS_JS = path.join(MATERIALS_DIR, "materials.js");
@@ -318,6 +324,7 @@ async function ensureMaterialFiles() {
   const payload = await readMaterialPayload();
   await writeMaterialScript(payload);
   await thermoStore.read().then(writeThermoLibraryJs).catch(()=>{});
+  await dynamicsStore.read().then(writeDynamicsLibraryJs).catch(()=>{});
 }
 
 // 用户主动导出或开启“额外生成计算 TXT”时，覆盖写入兼容格式输入文件。
@@ -649,6 +656,8 @@ function normalizeMaterial(raw = {}, index = 0) {
     blastMaterialIds: bindingIds(raw.blastMaterialIds,raw.blastMaterialId),
     thermoMaterialId: String(raw.thermoMaterialId??'').trim() || null,
     thermoMaterialIds: bindingIds(raw.thermoMaterialIds,raw.thermoMaterialId),
+    dynamicsMaterialId: String(raw.dynamicsMaterialId??'').trim() || null,
+    dynamicsMaterialIds: bindingIds(raw.dynamicsMaterialIds,raw.dynamicsMaterialId),
     color: normalizeColor(raw.color),
     sourceUrl: String(raw.sourceUrl || "").trim(),
     sourceUrls: Array.isArray(raw.sourceUrls) ? raw.sourceUrls.map((url) => String(url).trim()).filter(Boolean) : [],
@@ -672,6 +681,7 @@ const MATERIAL_BINDING_LIBRARIES={
   deformation:{cards:'deformationMaterials',list:'deformationMaterialIds',active:'deformationMaterialId',missing:'找不到所选损伤变形材料卡。'},
   blast:{cards:'blastMaterials',list:'blastMaterialIds',active:'blastMaterialId',missing:'找不到所选爆破材料卡。'},
   thermo:{cards:'thermoMaterials',list:'thermoMaterialIds',active:'thermoMaterialId',missing:'找不到所选热力耦合材料卡。'},
+  dynamics:{cards:'dynamicsMaterials',list:'dynamicsMaterialIds',active:'dynamicsMaterialId',missing:'找不到所选结构动力学材料卡。'},
 };
 
 // bind / unbind / activate / deactivate one base-material ↔ specialty-card pair.
@@ -874,6 +884,31 @@ async function handleRequest(request, response) {
     } catch(error){if(!response.headersSent&&!response.destroyed)sendJson(response,400,{ok:false,error:error.message});}
     return;
   }
+  if(requestUrl.pathname==="/api/dynamics-materials"){
+    try{
+      if(request.method==="GET"){
+        sendJson(response,200,await dynamicsStore.read());
+      }else if(request.method==="POST"){
+        const saved=await dynamicsStore.save(JSON.parse(await readRequestBody(request)));
+        await writeDynamicsLibraryJs(saved).catch(()=>{});
+        const validIds=new Set(saved.materials.map(m=>m.id));
+        await updateMaterialPayload(current=>{
+          let changed=false;
+          for(const mat of current.materials){
+            const prevIds=mat.dynamicsMaterialIds||[];
+            const nextIds=prevIds.filter(id=>validIds.has(id));
+            const nextActive=mat.dynamicsMaterialId&&validIds.has(mat.dynamicsMaterialId)?mat.dynamicsMaterialId:null;
+            if(nextIds.length!==prevIds.length||nextActive!==mat.dynamicsMaterialId){
+              mat.dynamicsMaterialIds=nextIds;mat.dynamicsMaterialId=nextActive;changed=true;
+            }
+          }
+          return changed?{...current,updatedAt:new Date().toISOString()}:current;
+        }).catch(()=>{});
+        sendJson(response,200,saved);
+      }else sendJson(response,405,{error:"Method not allowed"});
+    }catch(error){sendJson(response,error.statusCode || 400,{error:error.message});}
+    return;
+  }
   if(requestUrl.pathname==="/api/thermo-materials"){
     try{
       if(request.method==="GET"){
@@ -921,7 +956,7 @@ async function handleRequest(request, response) {
       const payload = await updateMaterialPayload(current=>{
         const previous=new Map(current.materials.map(m=>[m.id,m]));
         const keep=(m,key)=>Object.hasOwn(m,key)?m:{...m,[key]:previous.get(String(m.id))?.[key]};
-        const materials=materialRows(incoming).map(m=>['deformationMaterialId','deformationMaterialIds','blastMaterialId','blastMaterialIds','thermoMaterialId','thermoMaterialIds'].reduce(keep,m));
+        const materials=materialRows(incoming).map(m=>['deformationMaterialId','deformationMaterialIds','blastMaterialId','blastMaterialIds','thermoMaterialId','thermoMaterialIds','dynamicsMaterialId','dynamicsMaterialIds'].reduce(keep,m));
         return {...current,materials,updatedAt:new Date().toISOString()};
       });
       sendJson(response, 200, payload);
@@ -998,14 +1033,20 @@ async function handleRequest(request, response) {
     try{
       const body=JSON.parse(await readRequestBody(request));
       const operations=Array.isArray(body.operations)?body.operations:[body];
-      let thermoCards=null;
+      let thermoCards=null,dynamicsCards=null;
       if(operations.some(op=>op?.library==='thermo')){
         try{thermoCards=(await thermoStore.read()).materials;}catch{thermoCards=[];}
       }
+      if(operations.some(op=>op?.library==='dynamics')){
+        try{dynamicsCards=(await dynamicsStore.read()).materials;}catch{dynamicsCards=[];}
+      }
       const payload=await updateMaterialPayload(current=>{
-        const enriched=thermoCards?{...current,thermoMaterials:thermoCards}:current;
+        let enriched={...current};
+        if(thermoCards)enriched.thermoMaterials=thermoCards;
+        if(dynamicsCards)enriched.dynamicsMaterials=dynamicsCards;
         const next=operations.reduce(applyMaterialBinding,enriched);
         delete next.thermoMaterials;
+        delete next.dynamicsMaterials;
         return next;
       });
       sendJson(response,200,payload);

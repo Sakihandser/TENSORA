@@ -21,6 +21,9 @@ function syncThermoFrameControls(){
   const r=thermoResult,slider=$th('thermoFrame');
   const has=Boolean(r),many=has&&r.frames.length>1;
   $th('thermoFixedColor').parentElement.hidden=!many;
+  if($th('thermoFrameTitle'))$th('thermoFrameTitle').textContent=ThermoUI.frameTitle(r);
+  if($th('thermoRangeTitle'))$th('thermoRangeTitle').textContent=ThermoUI.rangeTitle(r);
+  if($th('thermoCurveHeading'))$th('thermoCurveHeading').textContent=ThermoUI.curveHeading(r);
   $th('thermoExport').disabled=!has;
   if($th('thermoExportInput'))$th('thermoExportInput').disabled=!has;
   $th('thermoExportCurve').disabled=!has||(!ThermoUI.curves(r).length&&!thermoProbe?.series);
@@ -35,6 +38,86 @@ function syncThermoFrameControls(){
   $th('thermoAutoScale').disabled=!hasDisp;
   $th('thermoShowUndeformed').disabled=!hasDisp;
   $th('thermoShowFluxArrows').disabled=!has||!r.fields.includes('qx');
+}
+
+function renderThermoMetrics(){
+  const strip=$th('thermoMetricsStrip');
+  if(!strip)return;
+  const r=thermoResult,frame=thermoFrame;
+  if(!r||!frame){strip.hidden=true;strip.replaceChildren();return;}
+  const f=r.frames[frame.index],s=f?.stats||{};
+  const items=[];
+  if(s.temp){
+    items.push({label:'温度范围',value:`${ThermoUI.fmt(s.temp[0],4)} ~ ${ThermoUI.fmt(s.temp[1],4)} °C`,
+      sub:s.dtemp?`温升 ΔT: ${ThermoUI.fmt(s.dtemp[0],3)} ~ ${ThermoUI.fmt(s.dtemp[1],3)} °C`:ThermoUI.frameLabel(r,frame.index)});
+  }
+  if(s.qmag){
+    items.push({label:'最大热流密度 |q|',value:`${ThermoUI.fmt(s.qmag[1],4)} W/m²`,sub:`最小 ${ThermoUI.fmt(s.qmag[0],3)} W/m²`});
+  }
+  if(s.umag){
+    items.push({label:'最大位移 |u|',value:`${ThermoUI.fmt(s.umag[1],4)} m`,sub:s.eth?`最大热应变 ${ThermoUI.fmt(s.eth[1],3)}`:''});
+  }
+  if(s.vm){
+    items.push({label:'最大 von Mises 热应力',value:`${ThermoUI.fmt(s.vm[1]/1e6,4)} MPa`,sub:`${ThermoUI.fmt(s.vm[1],4)} Pa`});
+  }
+  if(s.peeq&&(s.peeq[1]>0||r.frames.some(fr=>(fr.stats?.peeq?.[1]||0)>0))){
+    items.push({label:'最大等效塑性应变 PEEQ',value:ThermoUI.fmt(s.peeq[1],4),sub:'J2 塑性累积'});
+  }
+  if(Array.isArray(f?.reactionLoaded)&&f.reactionLoaded.some(v=>Math.abs(v)>1e-9)){
+    items.push({label:'加载端合反力 |R|',value:`${ThermoUI.fmt(Math.hypot(...f.reactionLoaded),4)} N`,sub:`Rx ${ThermoUI.fmt(f.reactionLoaded[0],3)} · Ry ${ThermoUI.fmt(f.reactionLoaded[1],3)} N`});
+  }
+  strip.hidden=!items.length;
+  strip.replaceChildren(...items.map(it=>{
+    const card=document.createElement('div');card.className='thermo-metric-card';
+    const lbl=document.createElement('span');lbl.textContent=it.label;
+    const val=document.createElement('strong');val.textContent=it.value;
+    card.append(lbl,val);
+    if(it.sub){const sm=document.createElement('small');sm.textContent=it.sub;card.append(sm);}
+    return card;
+  }));
+}
+
+function renderThermoStepTable(){
+  const card=$th('thermoStepCard'),table=$th('thermoStepTable');
+  if(!card||!table)return;
+  const r=thermoResult,rows=ThermoUI.stepRows(r);
+  card.hidden=!rows.length;
+  if(!rows.length){table.tHead.replaceChildren();table.tBodies[0].replaceChildren();return;}
+  const hasQ=r.fields.includes('qmag'),hasU=r.fields.includes('umag'),hasVm=r.fields.includes('vm');
+  const hasPeeq=r.fields.includes('peeq')&&rows.some(row=>Number.isFinite(row.peeqmax)&&row.peeqmax>0);
+  const hasR=rows.some(row=>Number.isFinite(row.rmag));
+  const headers=['帧',r.transient?'时间 (s)':'步 / 阶段','Tmin (°C)','Tmax (°C)'];
+  if(hasQ)headers.push('最大 |q| (W/m²)');
+  if(hasU)headers.push('最大 |u| (m)');
+  if(hasVm)headers.push('最大 σ_vm (MPa)');
+  if(hasPeeq)headers.push('最大 PEEQ');
+  if(hasR)headers.push('合反力 |R| (N)');
+  const hr=document.createElement('tr');
+  for(const h of headers){const th=document.createElement('th');th.textContent=h;hr.append(th);}
+  table.tHead.replaceChildren(hr);
+  table.tBodies[0].replaceChildren(...rows.map(row=>{
+    const tr=document.createElement('tr');
+    tr.dataset.frame=String(row.index);
+    const cells=[String(row.index+1),r.transient?ThermoUI.fmt(row.value,4):row.label,ThermoUI.fmt(row.tmin,4),ThermoUI.fmt(row.tmax,4)];
+    if(hasQ)cells.push(ThermoUI.fmt(row.qmax,4));
+    if(hasU)cells.push(ThermoUI.fmt(row.umax,4));
+    if(hasVm)cells.push(Number.isFinite(row.vmmax)?ThermoUI.fmt(row.vmmax/1e6,4):'—');
+    if(hasPeeq)cells.push(ThermoUI.fmt(row.peeqmax,4));
+    if(hasR)cells.push(ThermoUI.fmt(row.rmag,4));
+    for(const text of cells){const td=document.createElement('td');td.textContent=text;tr.append(td);}
+    tr.addEventListener('click',()=>{
+      stopThermoPlayback();
+      showThermoFrame(row.index).catch(err=>{$th('thermoResultStatus').textContent=err.message;});
+    });
+    return tr;
+  }));
+  syncThermoStepSelection();
+}
+function syncThermoStepSelection(){
+  const table=$th('thermoStepTable');
+  if(!table)return;
+  const idx=thermoFrame?.index??-1;
+  for(const tr of table.tBodies[0]?.rows||[])tr.classList.toggle('active',Number(tr.dataset.frame)===idx);
 }
 
 async function setThermoResult(summary){
@@ -57,9 +140,11 @@ async function setThermoResult(summary){
   $th('thermoRunInfo').textContent=ThermoUI.runInfo(summary);
   const notice=$th('thermoResultNotice');notice.textContent=summary.termination?.message||'';notice.hidden=!notice.textContent;
   $th('thermoProbeClear').disabled=true;$th('thermoProbeCanvas').hidden=true;
+  if($th('thermoProbeValues')){$th('thermoProbeValues').hidden=true;$th('thermoProbeValues').replaceChildren();}
   $th('thermoProbeInfo').textContent='单击云图中的位置选择最近节点，查看该节点的温度、热流或应力数值与变化曲线。';
+  renderThermoStepTable();
   if(start>=0)await showThermoFrame(start);
-  else{syncThermoFrameControls();renderThermoResults();renderThermoCurve();}
+  else{syncThermoFrameControls();renderThermoMetrics();renderThermoResults();renderThermoCurve();}
 }
 
 function clearThermoResult(){
@@ -67,6 +152,8 @@ function clearThermoResult(){
   stopThermoPlayback();thermoTicket++;thermoResult=null;thermoFrame=null;thermoProbe=null;thermoFrameCache.clear();
   $th('thermoField').replaceChildren();$th('thermoCurve').replaceChildren();$th('thermoRunInfo').textContent='';
   $th('thermoResultNotice').hidden=true;
+  if($th('thermoProbeValues')){$th('thermoProbeValues').hidden=true;$th('thermoProbeValues').replaceChildren();}
+  renderThermoMetrics();renderThermoStepTable();
   syncThermoFrameControls();renderThermoResults();
 }
 
@@ -76,8 +163,8 @@ async function showThermoFrame(index){
   if(ticket!==thermoTicket)return;
   thermoFrame=data;
   $th('thermoFrame').value=String(index);
-  syncThermoFrameControls();
-  renderThermoResults();renderThermoCurve();renderThermoProbe();
+  syncThermoFrameControls();syncThermoStepSelection();
+  renderThermoMetrics();renderThermoResults();renderThermoCurve();renderThermoProbe();
 }
 
 function renderThermoResults(){
@@ -200,12 +287,24 @@ function renderThermoCurve(){
 }
 
 function renderThermoProbe(){
-  const r=thermoResult,canvas=$th('thermoProbeCanvas');
+  const r=thermoResult,canvas=$th('thermoProbeCanvas'),valsHost=$th('thermoProbeValues');
   if(!r||!thermoProbe||currentPageKey()!=='thermo-results')return;
   const key=$th('thermoField').value,p=r.geometry.nodes[thermoProbe.node];
   const nodeLabel=r.geometry.nodeNo?.[thermoProbe.node]??thermoProbe.node+1;
   const curVal=thermoFrame?.fields[key]?.[thermoProbe.node];
   $th('thermoProbeInfo').textContent=`节点 ${nodeLabel} · (${ThermoUI.fmt(p[0],5)}, ${ThermoUI.fmt(p[1],5)}) m · ${ThermoUI.fieldLabel(key)} = ${ThermoUI.fmt(curVal,5)} ${ThermoUI.UNITS[key]||''}`;
+  if(valsHost&&thermoFrame?.fields){
+    const summaryKeys=['temp','dtemp','qmag','umag','vm','eth','peeq'].filter(k=>thermoFrame.fields[k]);
+    valsHost.hidden=!summaryKeys.length;
+    valsHost.replaceChildren(...summaryKeys.map(k=>{
+      const pill=document.createElement('div');pill.className='thermo-probe-pill';
+      const lbl=document.createElement('span');lbl.textContent=ThermoUI.fieldLabel(k);
+      const val=document.createElement('strong');
+      const v=thermoFrame.fields[k][thermoProbe.node];
+      val.textContent=k==='vm'?`${ThermoUI.fmt(v/1e6,4)} MPa`:`${ThermoUI.fmt(v,4)}${ThermoUI.UNITS[k]?' '+ThermoUI.UNITS[k]:''}`;
+      pill.append(lbl,val);return pill;
+    }));
+  }
   if(!thermoProbe.series||r.frames.length<2){canvas.hidden=true;return;}
   const values=thermoProbe.series.values[key];if(!values){canvas.hidden=true;return;}
   canvas.hidden=false;
@@ -253,9 +352,10 @@ function playThermo(){
     if(token!==thermoPlaybackToken||thermoPlayback===null)return;
     if(currentPageKey()!=='thermo-results'){stopThermoPlayback();return;}
     if(next===Number(slider.max)&&!$th('thermoLoop').checked){stopThermoPlayback();return;}
+    const prev=next;
     next=(next+1)%(Number(slider.max)+1);
     const speed=Number($th('thermoSpeed').value)||1;
-    thermoPlayback=setTimeout(step,Math.max(40,180/speed));
+    thermoPlayback=setTimeout(step,ThermoUI.frameDelay(r,prev,next,180,speed));
   };
   thermoPlayback=setTimeout(step,0);syncThermoFrameControls();
 }
@@ -277,23 +377,8 @@ async function exportThermoResult(){
 }
 
 async function exportThermoCurve(){
-  const r=thermoResult;if(!r)return;
-  const curve=ThermoUI.curves(r).find(c=>c.key===$th('thermoCurve').value);
-  const series=curve?(curve.multi||[curve]).map(s=>({...s,unit:curve.unit})):[];
-  if(thermoProbe?.series){
-    const key=$th('thermoField').value,node=r.geometry.nodeNo?.[thermoProbe.node]??thermoProbe.node+1;
-    series.push({label:`节点 ${node} ${ThermoUI.fieldLabel(key)}`,unit:ThermoUI.UNITS[key],
-      x:thermoProbe.series.axis,y:thermoProbe.series.values[key].map(v=>v[0])});
-  }
-  if(!series.length)throw Error('没有可导出的曲线。');
-  const lines=[];
-  for(const s of series){
-    lines.push(`# ${uiText(s.label)}`,`${uiText(ThermoUI.axisLabel(r))},${uiText(s.label)}${s.unit?' ('+s.unit+')':''}`);
-    s.x.forEach((x,i)=>lines.push(`${x},${s.y[i]}`));lines.push('');
-  }
-  const handle=await chooseExportFile(uiText('TENSORA-热力耦合曲线.csv'),'text/csv','.csv');
-  if(!handle)return;
-  await writeExportFile(handle,writer=>writer.write('\ufeff'+lines.join('\n')));
+  const ok=await ThermoUI.exportCurveCsv(thermoResult,$th('thermoCurve').value,$th('thermoField').value,thermoProbe);
+  if(ok)$th('thermoResultStatus').textContent='热力耦合曲线 CSV 已导出。';
 }
 
 function zoomThermoView(factor,point){
@@ -328,8 +413,27 @@ function initializeThermoResults(){
   $th('thermoExportCurve').addEventListener('click',guard(exportThermoCurve));
   $th('thermoProbeClear').addEventListener('click',()=>{
     thermoProbe=null;$th('thermoProbeCanvas').hidden=true;$th('thermoProbeClear').disabled=true;
+    if($th('thermoProbeValues')){$th('thermoProbeValues').hidden=true;$th('thermoProbeValues').replaceChildren();}
     $th('thermoProbeInfo').textContent='单击云图中的位置选择最近节点，查看该节点的温度、热流或应力数值与变化曲线。';
     syncThermoFrameControls();renderThermoResults();
+  });
+  for(const cid of ['thermoCurveCanvas','thermoProbeCanvas']){
+    $th(cid)?.addEventListener('click',guard(e=>{
+      const idx=ThermoUI.nearestFrameForClick(e.currentTarget,e,thermoResult);
+      if(idx>=0){stopThermoPlayback();return showThermoFrame(idx);}
+    }));
+  }
+  window.addEventListener('keydown',e=>{
+    if(currentPageKey()!=='thermo-results'||!thermoResult||thermoResult.frames.length<2)return;
+    const tag=document.activeElement?.tagName;
+    if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||tag==='BUTTON')return;
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.preventDefault();stopThermoPlayback();
+      const s=$th('thermoFrame');s.stepUp(e.key==='ArrowRight'?1:-1);
+      showThermoFrame(Number(s.value)).catch(err=>{$th('thermoResultStatus').textContent=err.message;});
+    }else if(e.key===' '){
+      e.preventDefault();playThermo();
+    }
   });
   const canvas=$th('thermoCanvas'),point=e=>{const b=canvas.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top};};
   canvas.addEventListener('wheel',e=>{if(!thermoResult)return;e.preventDefault();zoomThermoView(Math.exp(-e.deltaY*.0012),point(e));},{passive:false});

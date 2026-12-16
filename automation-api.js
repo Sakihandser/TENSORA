@@ -27,7 +27,7 @@ const operations = [
   ['blast3dFrame','GET','/api/blast3d-runs/{runId}/frames/{index}'], ['blast3dProbe','GET','/api/blast3d-runs/{runId}/probe?nodes={nodes}'],
   ['fsiStatus','GET','/api/fsi-status'], ['fsi','POST','/api/fsi-runs'],
   ['fsiSummary','GET','/api/fsi-runs/{runId}'], ['fsiFrame','GET','/api/fsi-runs/{runId}/frames/{index}'],
-  ['dynamics','POST','/api/dynamics-runs'], ['solverStatus','GET','/api/dynamics-status'],
+  ['dynamics','POST','/api/dynamics-runs'], ['solverStatus','GET','/api/dynamics-status'], ['dynamicsMaterials','GET','/api/dynamics-materials'],
   ['dynamicsSummary','GET','/api/dynamics-runs/{runId}'], ['dynamicsFrame','GET','/api/dynamics-runs/{runId}/frames/{index}'],
   ['dynamicsProbe','GET','/api/dynamics-runs/{runId}/probe?nodes={nodes}'],
   ['thermoStatus','GET','/api/thermo-status'], ['thermoMaterials','GET','/api/thermo-materials'], ['thermo','POST','/api/thermo-runs'],

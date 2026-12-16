@@ -53,6 +53,41 @@
     return `t = ${fmt(f.value,4)} s`;
   }
   function axisLabel(summary){return summary?.transient?'时间 (s)':(summary?.frames?.length>1?'载荷系数':'稳态步');}
+  function frameTitle(summary){return summary?.transient?'时间帧':(summary?.frames?.length>1?'载荷步':'稳态步');}
+  function rangeTitle(summary){return summary?.transient?'全过程统一色标':'多步统一色标';}
+  function curveHeading(summary){return summary?.transient?'瞬态演化曲线':(summary?.frames?.length>1?'加载响应曲线':'响应曲线');}
+  function frameDelay(run,index,next,base,speed){
+    const frames=run?.frames||[];
+    if(frames.length<2)return Math.max(16,base/(speed||1));
+    const span=frames.at(-1).value-frames[0].value;
+    const dt=next>index?frames[next].value-frames[index].value:0;
+    const relative=dt>0&&span>0?dt*(frames.length-1)/span:1;
+    return Math.max(16,Math.min(1200,relative*base/(speed||1)));
+  }
+  function stepRows(summary){
+    if(!summary?.frames?.length)return [];
+    return summary.frames.map((f,index)=>{
+      const s=f.stats||{};
+      const rMag=Array.isArray(f.reactionLoaded)&&f.reactionLoaded.some(v=>Math.abs(v)>1e-9)?Math.hypot(...f.reactionLoaded):NaN;
+      return {
+        index,label:frameLabel(summary,index),value:f.value,stage:f.stage||null,
+        tmin:s.temp?.[0]??NaN,tmax:s.temp?.[1]??NaN,
+        qmax:s.qmag?.[1]??NaN,umax:s.umag?.[1]??NaN,
+        vmmax:s.vm?.[1]??NaN,peeqmax:s.peeq?.[1]??NaN,rmag:rMag
+      };
+    });
+  }
+  function nearestFrameForClick(canvas,event,summary){
+    const plot=canvas?._chartPlot;
+    if(!plot||!summary?.frames?.length||summary.frames.length<2)return -1;
+    const box=canvas.getBoundingClientRect();
+    const x=event.clientX-box.left,y=event.clientY-box.top;
+    if(x<plot.l||x>plot.r||y<plot.t||y>plot.b||!(plot.r>plot.l))return -1;
+    const target=plot.x0+(x-plot.l)/(plot.r-plot.l)*(plot.x1-plot.x0);
+    let best=0,dist=Infinity;
+    summary.frames.forEach((f,i)=>{const d=Math.abs(f.value-target);if(d<dist){dist=d;best=i;}});
+    return best;
+  }
 
   async function readStream(response,onProgress){
     if(!response.ok&&!response.headers.get('content-type')?.includes('ndjson')){
@@ -172,6 +207,32 @@
     return out;
   }
 
+  async function exportCurveCsv(summary,curveKey,probeFieldKey,probe){
+    if(!summary)throw Error('没有可导出的曲线。');
+    const curve=curves(summary).find(c=>c.key===curveKey)||curves(summary)[0];
+    const series=curve?(curve.multi||[curve]).map(s=>({...s,unit:curve.unit})):[];
+    if(probe?.series&&probeFieldKey&&probe.series.values?.[probeFieldKey]){
+      const node=summary.geometry?.nodeNo?.[probe.node]??probe.node+1;
+      series.push({
+        label:`节点 ${node} ${fieldLabel(probeFieldKey)}`,unit:UNITS[probeFieldKey]||'',
+        x:probe.series.axis,y:probe.series.values[probeFieldKey].map(v=>v[0])
+      });
+    }
+    if(!series.length)throw Error('没有可导出的曲线。');
+    const t=typeof root.uiText==='function'?root.uiText:(s=>s);
+    const lines=[];
+    for(const s of series){
+      lines.push(`# ${t(s.label)}`,`${t(axisLabel(summary))},${t(s.label)}${s.unit?' ('+s.unit+')':''}`);
+      s.x.forEach((x,i)=>lines.push(`${x},${s.y[i]}`));
+      lines.push('');
+    }
+    const defaultName=summary.dimension===3?t('TENSORA-三维热力耦合曲线.csv'):t('TENSORA-热力耦合曲线.csv');
+    const handle=await root.chooseExportFile(defaultName,'text/csv','.csv');
+    if(!handle)return false;
+    await root.writeExportFile(handle,writer=>writer.write('\ufeff'+lines.join('\n')));
+    return true;
+  }
+
   async function exportInput(summary){
     if(!summary?.runId)throw Error('没有可导出的求解器输入文件。');
     const response=await fetch(`./api/thermo-runs/${summary.runId}/input`,{cache:'no-store'});
@@ -225,7 +286,8 @@
 
   root.ThermoUI={
     FIELD_LABELS,UNITS,ANALYSIS_NAMES,KIND_LABELS,KIND_COLORS,PHASES,LOAD_SHAPES,
-    fmt,visibleFields,fieldLabel,fieldRange,frameLabel,axisLabel,readStream,
+    fmt,visibleFields,fieldLabel,fieldRange,frameLabel,axisLabel,frameTitle,rangeTitle,curveHeading,
+    frameDelay,stepRows,nearestFrameForClick,exportCurveCsv,readStream,
     progressValue,progressText,loadFrame,loadProbe,curves,exportInput,runInfo
   };
 })(typeof window!=='undefined'?window:globalThis);

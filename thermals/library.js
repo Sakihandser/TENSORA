@@ -1,8 +1,8 @@
 /* 自动生成的热力耦合材料库镜像文件，数据来源 thermals/library.json */
 window.THERMO_MATERIAL_LIBRARY = {
   "version": 1,
-  "revision": 0,
-  "updatedAt": "2026-12-15T11:00:00.000Z",
+  "revision": 1,
+  "updatedAt": "2026-12-16T01:24:47.745Z",
   "materials": [
     {
       "id": "thermo-q235-ec3",
@@ -127,7 +127,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "EN 1993-1-2:2005 (Eurocode 3 结构抗火设计) Section 3；GB 51249-2017 建筑钢结构防火技术规范",
       "notes": "低碳结构钢（含 Q235 / A36 典型值）。导热系数随温度升高线性下降至 800 °C 后趋稳；比热容在 735 °C 附近因奥氏体相变出现峰值；400 °C 以上屈服强度与弹性模量显著退化。",
-      "updatedAt": "2026-12-15T12:46:01.672Z"
+      "updatedAt": "2026-12-16T01:24:47.752Z"
     },
     {
       "id": "thermo-45-steel",
@@ -212,7 +212,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "ASME BPVC Section II Part D (Carbon Steel Group)；ASM Metals Handbook Vol. 1；GB/T 699",
       "notes": "典型机械轴类、齿轮与紧固件用中碳钢（AISI 1045）。中高温下导热系数随温度单调降低，500 °C 后显著软化。",
-      "updatedAt": "2026-12-15T12:46:01.672Z"
+      "updatedAt": "2026-12-16T01:24:47.752Z"
     },
     {
       "id": "thermo-304-ec3",
@@ -297,7 +297,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "EN 1993-1-2:2005 Informative Annex C (EN 1.4301 / AISI 304)；ASME BPVC Section II Part D",
       "notes": "奥氏体不锈钢导热系数随温度升高而增大，无碳钢相变吸热峰，线膨胀系数显著高于碳钢，高温强度保持率优于普通碳钢。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.752Z"
     },
     {
       "id": "thermo-316l-scu",
@@ -372,7 +372,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "EN 1993-1-2 Annex C (EN 1.4404 / AISI 316L)；ASME BPVC Section II Part D；四川大学热力耦合拉伸算例参数",
       "notes": "含钼奥氏体耐热耐蚀不锈钢。20–400 °C 力学参数精确匹配工程实践标准（E: 200→160 GPa，σy: 290→180 MPa，k0=16 W/(m·K)，cp0=500 J/(kg·K)，α=16×10⁻⁶/°C），并按 EN 1993-1-2 延拓至 800 °C。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.755Z"
     },
     {
       "id": "thermo-inconel-718",
@@ -457,7 +457,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Special Metals INCONEL alloy 718 Datasheet (SMC-045)；VDM Alloy 718；MMPDS",
       "notes": "航空发动机涡轮盘与高温紧固件典型镍基高温合金。650 °C 以下屈服强度保持在 900 MPa 以上，700 °C 后强化相粗化导致快速软化。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.755Z"
     },
     {
       "id": "thermo-ti6al4v",
@@ -542,7 +542,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "ASM Materials Properties Handbook: Titanium Alloys；MMPDS-15；NIST",
       "notes": "低导热、低膨胀、高比强度钛合金。导热系数仅约 6.7 W/(m·K)（易形成显著局部温度梯度），400 °C 以上高温屈服强度线性衰减。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-al6061-t6",
@@ -627,7 +627,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "ASM Handbook Vol. 2；MMPDS (MIL-HDBK-5)；EN 1999-1-2 铝合金结构抗火设计",
       "notes": "高导热、高热膨胀轻质合金。150 °C 以上时效析出相过时效导致屈服强度急剧下降（300 °C 仅剩约 15%），适合散热器与轻量化热应力分析。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-copper-c11000",
@@ -702,7 +702,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "CRC Handbook of Chemistry and Physics；NIST Monograph 177；Copper Development Association",
       "notes": "极高导热率（约 391 W/(m·K)）与较低屈服强度，广泛用于电子封装散热基板、感应线圈及热沉部件。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-brass-c28000",
@@ -767,7 +767,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "ASM Specialty Handbook: Copper and Copper Alloys；AZoM C28000",
       "notes": "铜锌合金（Muntz 金属），热膨胀系数偏高（约 20.8×10⁻⁶/K），适用于冷凝器管板与热阀门组件。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-cast-iron-qt450",
@@ -832,7 +832,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "ASM Specialty Handbook: Cast Irons；GB/T 1348",
       "notes": "适用于汽车制动盘、发动机缸体与耐热壳体的热疲劳与热力耦合评估。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-concrete-siliceous-ec2",
@@ -910,7 +910,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "EN 1992-1-2:2004 (Eurocode 2 混凝土结构抗火设计) Section 3.3",
       "notes": "采用 Eurocode 2 硅质骨料混凝土导热系数下限曲线、干态比热容及高温割线模量退化规律，适用于 C30/C40 混凝土结构火灾与大体积水化热应力计算。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-concrete-calcareous-ec2",
@@ -980,7 +980,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "EN 1992-1-2:2004 Section 3.3 (Calcareous aggregate concrete)",
       "notes": "石灰岩等钙质骨料混凝土热膨胀明显低于硅质混凝土，高温强度与刚度保持率更优。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-granite",
@@ -1042,7 +1042,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Heuze (1983) Int. J. Rock Mech. Min. Sci. 20:3–10；Miao et al. (2020) 花岗岩高温力学与热物性",
       "notes": "干热岩地热开发与核废料深地质处置典型结晶岩。接近 573 °C 石英 α–β 相变时热膨胀激增且热微裂纹导致模量剧烈劣化。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-sandstone",
@@ -1096,11 +1096,11 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Robertson (1988) USGS Open-File Report 88-441；Sun et al. (2016) 砂岩高温热力学特性",
       "notes": "多孔沉积岩，导热系数低于花岗岩，400 °C 以上胶结物脱水与热微裂纹扩展引起模量退化。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-marble",
-      "name": "大理岩 / 石灰岩（碳酸盐岩 · 20–600 °C）",
+      "name": "大理岩（碳酸盐岩高温热力 · 20–600 °C）",
       "category": "rock",
       "color": "#b8b0a4",
       "card": {
@@ -1150,7 +1150,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Robertson (1988) USGS 88-441；Brotóns et al. (2013) Eng. Geol. 167:117–128",
       "notes": "方解石热膨胀各向异性在 300 °C 以上即诱发晶界微裂纹，弹性模量显著下降；600 °C 以上开始发生碳酸钙分解。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-alumina-99",
@@ -1212,7 +1212,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "NIST Structural Ceramics Database；Accuratus Aluminum Oxide Datasheet",
       "notes": "典型氧化物工程陶瓷，室温导热约 30 W/(m·K)，随温度按 1/T 声子散射规律大幅下降，高温下兼具高刚度与良好隔热性。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-sic",
@@ -1274,7 +1274,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "NIST Structural Ceramics Database；Munro (1997) J. Phys. Chem. Ref. Data 26:1195",
       "notes": "兼具高导热、超低膨胀系数（约 4.0×10⁻⁶/K）和极高高温刚度保持率，抗热震性能优异，广泛用于热交换器、航天防热与功率芯片基板。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-fused-silica",
@@ -1336,7 +1336,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Heraeus Quarzglas Datasheet；Corning HPFS 7980；NIST",
       "notes": "非晶二氧化硅，热膨胀系数低至 0.55×10⁻⁶/K，与晶体相反其导热系数和弹性模量在中高温区随温度略有上升。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-silicon-wafer",
@@ -1398,7 +1398,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Glassbrenner & Slack (1964) Phys. Rev. 134:A1058；Hopcroft et al. (2010) JMEMS；NIST",
       "notes": "微电子芯片与 MEMS 器件热应力仿真常用等效各向同性硅参数。导热系数随温度升高显著衰减，CTE 远低于铜与封装树脂，是封装热失配应力的主要来源。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-peek",
@@ -1473,7 +1473,7 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Victrex PEEK 450G Properties Guide；AZoM PEEK",
       "notes": "半结晶耐高温特种工程塑料。跨过玻璃化转变温度 Tg ≈ 143 °C 后弹性模量与屈服强度大幅跌落，线膨胀系数由 ~47×10⁻⁶/K 跃升至 ~115×10⁻⁶/K。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
     },
     {
       "id": "thermo-aerogel-blanket",
@@ -1535,7 +1535,816 @@ window.THERMO_MATERIAL_LIBRARY = {
       },
       "source": "Aspen Aerogels Pyrogel XTE Technical Datasheet；ASTM C177",
       "notes": "纳米多孔超级绝热材料，室温导热仅 0.020 W/(m·K)（低于静止空气），高温下因热辐射传热占比增大导热系数逐渐上升，适用于多材料隔热层/热防护系统耦合建模。",
-      "updatedAt": "2026-12-15T12:46:01.673Z"
+      "updatedAt": "2026-12-16T01:24:47.756Z"
+    },
+    {
+      "id": "thermo-a36-steel",
+      "name": "A36 结构碳钢（ASTM A36 温变弹塑性 · 20–800 °C）",
+      "category": "metal",
+      "color": "#4e6c85",
+      "card": {
+        "model": "plastic",
+        "thermalConductivity": 51.9,
+        "specificHeat": 486,
+        "thermalExpansion": 0.0000117,
+        "emissivity": 0.7,
+        "maxTemp": 900,
+        "density": 7850,
+        "elasticModulus": 200000000000,
+        "poissonRatio": 0.26,
+        "yieldStress": 250000000,
+        "tangentModulus": 1500000000,
+        "inelasticHeatFraction": 0.9,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 51.9,
+            "specificHeat": 486,
+            "thermalExpansion": 0.0000117,
+            "elasticModulus": 200000000000,
+            "poissonRatio": 0.26,
+            "yieldStress": 250000000,
+            "tangentModulus": 1500000000
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 50.2,
+            "specificHeat": 502,
+            "thermalExpansion": 0.0000122,
+            "elasticModulus": 198000000000,
+            "poissonRatio": 0.26,
+            "yieldStress": 250000000,
+            "tangentModulus": 1450000000
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 47,
+            "specificHeat": 530,
+            "thermalExpansion": 0.0000128,
+            "elasticModulus": 180000000000,
+            "poissonRatio": 0.27,
+            "yieldStress": 250000000,
+            "tangentModulus": 1350000000
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 40.5,
+            "specificHeat": 606,
+            "thermalExpansion": 0.0000137,
+            "elasticModulus": 140000000000,
+            "poissonRatio": 0.28,
+            "yieldStress": 250000000,
+            "tangentModulus": 1000000000
+          },
+          {
+            "temp": 500,
+            "thermalConductivity": 37.2,
+            "specificHeat": 667,
+            "thermalExpansion": 0.0000141,
+            "elasticModulus": 120000000000,
+            "poissonRatio": 0.29,
+            "yieldStress": 195000000,
+            "tangentModulus": 800000000
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 33.8,
+            "specificHeat": 760,
+            "thermalExpansion": 0.0000145,
+            "elasticModulus": 62000000000,
+            "poissonRatio": 0.3,
+            "yieldStress": 117500000,
+            "tangentModulus": 500000000
+          },
+          {
+            "temp": 700,
+            "thermalConductivity": 30.5,
+            "specificHeat": 1008,
+            "thermalExpansion": 0.0000149,
+            "elasticModulus": 26000000000,
+            "poissonRatio": 0.31,
+            "yieldStress": 57500000,
+            "tangentModulus": 250000000
+          },
+          {
+            "temp": 800,
+            "thermalConductivity": 27.3,
+            "specificHeat": 803,
+            "thermalExpansion": 0.0000141,
+            "elasticModulus": 18000000000,
+            "poissonRatio": 0.32,
+            "yieldStress": 27500000,
+            "tangentModulus": 150000000
+          }
+        ]
+      },
+      "source": "ASTM A36；EN 1993-1-2:2005 碳钢高温折减系数；ASME BPVC II-D",
+      "notes": "美标低碳结构钢参考卡（σy0 = 250 MPa，E0 = 200 GPa，k0 = 51.9 W/(m·K)），温变软化规律参考 Eurocode 3 碳钢标准。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-c30-concrete",
+      "name": "C30 普通混凝土（EN 1992-1-2 硅质热力 · 20–800 °C）",
+      "category": "concrete",
+      "color": "#8f9aa4",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 1.4,
+        "specificHeat": 880,
+        "thermalExpansion": 0.00001,
+        "emissivity": 0.85,
+        "maxTemp": 900,
+        "density": 2500,
+        "elasticModulus": 32837000000,
+        "poissonRatio": 0.2,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 1.4,
+            "specificHeat": 880,
+            "thermalExpansion": 0.00001,
+            "elasticModulus": 32837000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 1.29,
+            "specificHeat": 900,
+            "thermalExpansion": 0.0000105,
+            "elasticModulus": 29500000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 1.18,
+            "specificHeat": 1000,
+            "thermalExpansion": 0.0000114,
+            "elasticModulus": 24000000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 0.98,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.0000138,
+            "elasticModulus": 15000000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 0.81,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.0000175,
+            "elasticModulus": 7500000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 800,
+            "thermalConductivity": 0.7,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.000018,
+            "elasticModulus": 2800000000,
+            "poissonRatio": 0.2
+          }
+        ]
+      },
+      "source": "GB 50010 C30 弹性模量；EN 1992-1-2:2004 普通硅质骨料混凝土热物性参考曲线",
+      "notes": "与基础材料库 C30 混凝土匹配的专用热力卡（E0 = 32.837 GPa，k0 = 1.4 W/(m·K)，cp0 = 880 J/(kg·K)），高温弹性模量与导热系数按规范衰减。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-c40-concrete",
+      "name": "C40 结构混凝土（EN 1992-1-2 硅质热力 · 20–800 °C）",
+      "category": "concrete",
+      "color": "#7c8894",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 1.5,
+        "specificHeat": 880,
+        "thermalExpansion": 0.00001,
+        "emissivity": 0.85,
+        "maxTemp": 900,
+        "density": 2500,
+        "elasticModulus": 35220000000,
+        "poissonRatio": 0.2,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 1.5,
+            "specificHeat": 880,
+            "thermalExpansion": 0.00001,
+            "elasticModulus": 35220000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 1.38,
+            "specificHeat": 900,
+            "thermalExpansion": 0.0000105,
+            "elasticModulus": 31700000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 1.25,
+            "specificHeat": 1000,
+            "thermalExpansion": 0.0000115,
+            "elasticModulus": 25800000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 1.03,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.0000138,
+            "elasticModulus": 16000000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 0.84,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.0000175,
+            "elasticModulus": 8000000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 800,
+            "thermalConductivity": 0.72,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.000018,
+            "elasticModulus": 3000000000,
+            "poissonRatio": 0.2
+          }
+        ]
+      },
+      "source": "GB 50010 C40 弹性模量；EN 1992-1-2:2004 高强/普通混凝土热工参数参考",
+      "notes": "与基础材料库 C40 混凝土匹配的专用热力卡（E0 = 35.22 GPa，k0 = 1.5 W/(m·K)），适用于桥梁箱梁、核电安全壳与高层剪力墙热应力分析。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-ht200-cast-iron",
+      "name": "HT200 灰铸铁（高导热热弹性 · 20–600 °C）",
+      "category": "metal",
+      "color": "#636c74",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 46,
+        "specificHeat": 460,
+        "thermalExpansion": 0.0000108,
+        "emissivity": 0.8,
+        "maxTemp": 600,
+        "density": 7150,
+        "elasticModulus": 100000000000,
+        "poissonRatio": 0.26,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 46,
+            "specificHeat": 460,
+            "thermalExpansion": 0.0000108,
+            "elasticModulus": 100000000000,
+            "poissonRatio": 0.26
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 43,
+            "specificHeat": 505,
+            "thermalExpansion": 0.0000116,
+            "elasticModulus": 94000000000,
+            "poissonRatio": 0.26
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 39,
+            "specificHeat": 560,
+            "thermalExpansion": 0.0000126,
+            "elasticModulus": 84000000000,
+            "poissonRatio": 0.27
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 35,
+            "specificHeat": 640,
+            "thermalExpansion": 0.0000134,
+            "elasticModulus": 68000000000,
+            "poissonRatio": 0.28
+          }
+        ]
+      },
+      "source": "GB/T 9439 灰铸铁件；ASM Specialty Handbook: Cast Irons（片状石墨灰铁导热与模量参考）",
+      "notes": "片状石墨使灰铸铁常温导热率高于球墨铸铁（k0 = 46 W/(m·K)），适用于制动盘、缸体与炉排热应力分析；呈脆性断裂特征，采用热弹性本构。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-granite-blanco-mera",
+      "name": "花岗岩（Pérez-Rey 2024 · 高温劣化 20–600 °C）",
+      "category": "rock",
+      "color": "#8e7d70",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 2.9,
+        "specificHeat": 790,
+        "thermalExpansion": 0.0000079,
+        "emissivity": 0.88,
+        "maxTemp": 650,
+        "density": 2590,
+        "elasticModulus": 52400000000,
+        "poissonRatio": 0.28,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 2.9,
+            "specificHeat": 790,
+            "thermalExpansion": 0.0000079,
+            "elasticModulus": 52400000000,
+            "poissonRatio": 0.28
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 2.65,
+            "specificHeat": 845,
+            "thermalExpansion": 0.0000088,
+            "elasticModulus": 49500000000,
+            "poissonRatio": 0.28
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 2.4,
+            "specificHeat": 910,
+            "thermalExpansion": 0.0000102,
+            "elasticModulus": 44000000000,
+            "poissonRatio": 0.29
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 2.02,
+            "specificHeat": 1005,
+            "thermalExpansion": 0.0000135,
+            "elasticModulus": 31800000000,
+            "poissonRatio": 0.3
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 1.75,
+            "specificHeat": 1080,
+            "thermalExpansion": 0.000016,
+            "elasticModulus": 16500000000,
+            "poissonRatio": 0.32
+          }
+        ]
+      },
+      "source": "Blanco Mera 花岗岩常温参数（Pérez-Rey 2024）；Heuze (1983) 花岗岩高温热物性参考趋势",
+      "notes": "对应基础库花岗岩（Pérez-Rey 2024，E0 = 52.4 GPa，ν = 0.28，ρ = 2590 kg/m³），500–600 °C 受石英 α–β 相变影响显著软化。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-sandstone-cotta",
+      "name": "砂岩（Cotta 平行层理 · 20–600 °C）",
+      "category": "rock",
+      "color": "#b49a79",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 2,
+        "specificHeat": 820,
+        "thermalExpansion": 0.0000105,
+        "emissivity": 0.88,
+        "maxTemp": 650,
+        "density": 2060,
+        "elasticModulus": 10800000000,
+        "poissonRatio": 0.18,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 2,
+            "specificHeat": 820,
+            "thermalExpansion": 0.0000105,
+            "elasticModulus": 10800000000,
+            "poissonRatio": 0.18
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 1.75,
+            "specificHeat": 910,
+            "thermalExpansion": 0.0000118,
+            "elasticModulus": 9800000000,
+            "poissonRatio": 0.19
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 1.5,
+            "specificHeat": 990,
+            "thermalExpansion": 0.0000135,
+            "elasticModulus": 8100000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 1.32,
+            "specificHeat": 1060,
+            "thermalExpansion": 0.0000152,
+            "elasticModulus": 5400000000,
+            "poissonRatio": 0.22
+          }
+        ]
+      },
+      "source": "Cotta 砂岩常温参数；Ranjith et al. (2012) 多孔砂岩高温热力学劣化参考曲线",
+      "notes": "对应基础库低模量多孔砂岩（E0 = 10.8 GPa，ρ = 2060 kg/m³，k0 = 2.0 W/(m·K)），适用于储层注热与岩石高温裂化参考计算。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-limestone",
+      "name": "石灰岩（碳酸盐岩高温热力 · 20–600 °C）",
+      "category": "rock",
+      "color": "#aba396",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 2.2,
+        "specificHeat": 840,
+        "thermalExpansion": 0.000008,
+        "emissivity": 0.9,
+        "maxTemp": 650,
+        "density": 2760,
+        "elasticModulus": 56300000000,
+        "poissonRatio": 0.2,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 2.2,
+            "specificHeat": 840,
+            "thermalExpansion": 0.000008,
+            "elasticModulus": 56300000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 1.88,
+            "specificHeat": 930,
+            "thermalExpansion": 0.0000094,
+            "elasticModulus": 48000000000,
+            "poissonRatio": 0.21
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 1.56,
+            "specificHeat": 1020,
+            "thermalExpansion": 0.0000112,
+            "elasticModulus": 35500000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 1.32,
+            "specificHeat": 1090,
+            "thermalExpansion": 0.0000128,
+            "elasticModulus": 21000000000,
+            "poissonRatio": 0.24
+          }
+        ]
+      },
+      "source": "Wang et al. (2023) 石灰岩常温参数；Brotóns et al. (2013) 碳酸盐岩高温热物性参考",
+      "notes": "对应基础库石灰岩（E0 = 56.3 GPa，ν = 0.20，ρ = 2760 kg/m³，k0 = 2.2 W/(m·K)），300 °C 以上微裂纹扩展导致模量逐步下降。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-reef-limestone",
+      "name": "珊瑚礁灰岩（高孔隙低导热 · 20–400 °C）",
+      "category": "rock",
+      "color": "#c2b69d",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 1.3,
+        "specificHeat": 840,
+        "thermalExpansion": 0.000008,
+        "emissivity": 0.9,
+        "maxTemp": 450,
+        "density": 980,
+        "elasticModulus": 5930000000,
+        "poissonRatio": 0.25,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 1.3,
+            "specificHeat": 840,
+            "thermalExpansion": 0.000008,
+            "elasticModulus": 5930000000,
+            "poissonRatio": 0.25
+          },
+          {
+            "temp": 150,
+            "thermalConductivity": 1.15,
+            "specificHeat": 900,
+            "thermalExpansion": 0.0000088,
+            "elasticModulus": 5100000000,
+            "poissonRatio": 0.25
+          },
+          {
+            "temp": 300,
+            "thermalConductivity": 1,
+            "specificHeat": 960,
+            "thermalExpansion": 0.0000098,
+            "elasticModulus": 3900000000,
+            "poissonRatio": 0.26
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 0.9,
+            "specificHeat": 1010,
+            "thermalExpansion": 0.0000105,
+            "elasticModulus": 3100000000,
+            "poissonRatio": 0.27
+          }
+        ]
+      },
+      "source": "Wang et al. (2023) 珊瑚礁灰岩常温参数；多孔生物碳酸盐岩热导率与热软化参考",
+      "notes": "高孔隙、低密度（980 kg/m³）珊瑚礁灰岩热力参考卡，孔隙空气显著降低有效导热系数（k0 = 1.3 W/(m·K)）。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-gypsum",
+      "name": "石膏（结晶脱水热力参考 · 20–300 °C）",
+      "category": "concrete",
+      "color": "#c8c4bc",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 0.5,
+        "specificHeat": 1090,
+        "thermalExpansion": 0.000016,
+        "emissivity": 0.88,
+        "maxTemp": 300,
+        "density": 1140,
+        "elasticModulus": 9440000000,
+        "poissonRatio": 0.3,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 0.5,
+            "specificHeat": 1090,
+            "thermalExpansion": 0.000016,
+            "elasticModulus": 9440000000,
+            "poissonRatio": 0.3
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 0.44,
+            "specificHeat": 1200,
+            "thermalExpansion": 0.0000165,
+            "elasticModulus": 7800000000,
+            "poissonRatio": 0.3
+          },
+          {
+            "temp": 160,
+            "thermalConductivity": 0.32,
+            "specificHeat": 2400,
+            "thermalExpansion": 0.000015,
+            "elasticModulus": 4500000000,
+            "poissonRatio": 0.3
+          },
+          {
+            "temp": 300,
+            "thermalConductivity": 0.28,
+            "specificHeat": 1050,
+            "thermalExpansion": 0.000013,
+            "elasticModulus": 2500000000,
+            "poissonRatio": 0.3
+          }
+        ]
+      },
+      "source": "Wang et al. (2023) 石膏常温参数；EN 1995 / NIST 石膏板高温脱水热工参数参考",
+      "notes": "建筑及岩石力学相似试验石膏参考卡（E0 = 9.44 GPa，k0 = 0.50 W/(m·K)）；120–160 °C 区间结晶水吸热脱水使等效比热容升高、弹性模量显著下降。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-printed-gypsum",
+      "name": "3D 打印石膏（多孔低模量热力 · 20–200 °C）",
+      "category": "concrete",
+      "color": "#d4cfc5",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 0.45,
+        "specificHeat": 1090,
+        "thermalExpansion": 0.000016,
+        "emissivity": 0.88,
+        "maxTemp": 200,
+        "density": 1290,
+        "elasticModulus": 600000000,
+        "poissonRatio": 0.2,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 0.45,
+            "specificHeat": 1090,
+            "thermalExpansion": 0.000016,
+            "elasticModulus": 600000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 0.4,
+            "specificHeat": 1180,
+            "thermalExpansion": 0.0000165,
+            "elasticModulus": 500000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 0.3,
+            "specificHeat": 1350,
+            "thermalExpansion": 0.0000145,
+            "elasticModulus": 300000000,
+            "poissonRatio": 0.2
+          }
+        ]
+      },
+      "source": "DMC 3D 打印石膏试件常温参数；多孔粘结剂喷射石膏热物性参考",
+      "notes": "对应基础库 3D 打印石膏（E0 = 0.60 GPa，ρ = 1290 kg/m³，k0 = 0.45 W/(m·K)），适用于室内温差与低温热致变形试验对照。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-notched-concrete",
+      "name": "素混凝土梁（常规硅质热力参考 · 20–800 °C）",
+      "category": "concrete",
+      "color": "#88929b",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 1.4,
+        "specificHeat": 880,
+        "thermalExpansion": 0.00001,
+        "emissivity": 0.85,
+        "maxTemp": 900,
+        "density": 2400,
+        "elasticModulus": 35000000000,
+        "poissonRatio": 0.2,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 1.4,
+            "specificHeat": 880,
+            "thermalExpansion": 0.00001,
+            "elasticModulus": 35000000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 1.28,
+            "specificHeat": 900,
+            "thermalExpansion": 0.0000105,
+            "elasticModulus": 31500000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 1.18,
+            "specificHeat": 1000,
+            "thermalExpansion": 0.0000114,
+            "elasticModulus": 25500000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 0.98,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.0000138,
+            "elasticModulus": 15800000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 0.81,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.0000175,
+            "elasticModulus": 7900000000,
+            "poissonRatio": 0.2
+          },
+          {
+            "temp": 800,
+            "thermalConductivity": 0.7,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.000018,
+            "elasticModulus": 3000000000,
+            "poissonRatio": 0.2
+          }
+        ]
+      },
+      "source": "缺口混凝土梁基准参数（E0 = 35 GPa）；EN 1992-1-2 硅质骨料混凝土高温衰减规律",
+      "notes": "对应基础库“混凝土”试件（E0 = 35 GPa，ρ = 2400 kg/m³，k0 = 1.4 W/(m·K)），提供温度场与热致开裂前热弹性应力参考。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-cement-mortar",
+      "name": "水泥砂浆（砌筑/试件热力耦合 · 20–600 °C）",
+      "category": "concrete",
+      "color": "#9ca5ad",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 1.2,
+        "specificHeat": 840,
+        "thermalExpansion": 0.000011,
+        "emissivity": 0.86,
+        "maxTemp": 650,
+        "density": 2140,
+        "elasticModulus": 5982000000,
+        "poissonRatio": 0.22,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 1.2,
+            "specificHeat": 840,
+            "thermalExpansion": 0.000011,
+            "elasticModulus": 5982000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 1.02,
+            "specificHeat": 940,
+            "thermalExpansion": 0.0000122,
+            "elasticModulus": 4600000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 0.85,
+            "specificHeat": 1030,
+            "thermalExpansion": 0.000014,
+            "elasticModulus": 3100000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 0.72,
+            "specificHeat": 1080,
+            "thermalExpansion": 0.0000158,
+            "elasticModulus": 1600000000,
+            "poissonRatio": 0.22
+          }
+        ]
+      },
+      "source": "偏心孔砂浆试件常温参数；水泥砂浆高温导热与模量退化文献参考",
+      "notes": "对应基础库水泥砂浆（E0 = 5.982 GPa，ρ = 2140 kg/m³，k0 = 1.2 W/(m·K)，α0 = 11×10⁻⁶/K），适用于砂浆层热胀与水化温升参考分析。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-backfill-concrete",
+      "name": "地下工程回填混凝土（SKB/BHK 热力 · 20–600 °C）",
+      "category": "concrete",
+      "color": "#76838d",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 1.6,
+        "specificHeat": 880,
+        "thermalExpansion": 0.00001,
+        "emissivity": 0.85,
+        "maxTemp": 650,
+        "density": 2400,
+        "elasticModulus": 42600000000,
+        "poissonRatio": 0.22,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 1.6,
+            "specificHeat": 880,
+            "thermalExpansion": 0.00001,
+            "elasticModulus": 42600000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 1.48,
+            "specificHeat": 905,
+            "thermalExpansion": 0.0000105,
+            "elasticModulus": 38800000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 1.34,
+            "specificHeat": 980,
+            "thermalExpansion": 0.0000114,
+            "elasticModulus": 32500000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 1.12,
+            "specificHeat": 1080,
+            "thermalExpansion": 0.0000135,
+            "elasticModulus": 21000000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 0.92,
+            "specificHeat": 1100,
+            "thermalExpansion": 0.0000162,
+            "elasticModulus": 11000000000,
+            "poissonRatio": 0.22
+          }
+        ]
+      },
+      "source": "SKB BHK 低碱密实回填混凝土常温参数（E0 = 42.6 GPa）；地下处置库热工参考",
+      "notes": "对应基础库回填混凝土（E0 = 42.6 GPa，ν = 0.22，k0 = 1.6 W/(m·K)），适用于核废料/地下洞室回填结构长期热力耦合参考分析。",
+      "updatedAt": "2026-12-16T01:24:47.745Z"
     }
   ]
 };

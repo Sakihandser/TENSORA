@@ -68,6 +68,39 @@ export function createDynamicsPanel(ctx){
     const list=typeof blastMaterialLibrary!=='undefined'?blastMaterialLibrary:(window.PROJECT_MATERIAL_LIBRARY?.blastMaterials||[]);
     return material?.blastMaterialId?list.find(card=>card.id===material.blastMaterialId)||null:null;
   }
+  function linkedDynamicsCard(material){
+    return window.tensoraDynamicsMaterials&&material?.id?window.tensoraDynamicsMaterials.linked(material.id):null;
+  }
+  function primaryDynamicsCard(){
+    for(const mat of materials()){
+      const chosen=cards[mat.id];
+      if(chosen?.model==='dynlib'&&chosen.dynCardId){
+        const rec=window.tensoraDynamicsMaterials?.byId(chosen.dynCardId);
+        if(rec)return {material:mat,record:rec};
+      }
+      const linked=linkedDynamicsCard(mat);
+      if(linked)return {material:mat,record:linked};
+    }
+    return null;
+  }
+  function updateDampingHints(){
+    const hit=primaryDynamicsCard();
+    const hBtn=$('solid3dDynApplyHarmonicDamping'),hNote=$('solid3dDynHarmonicDampingNote');
+    const tBtn=$('solid3dDynApplyTransientDamping'),tNote=$('solid3dDynTransientDampingNote');
+    if(hBtn)hBtn.hidden=!hit;
+    if(hNote){
+      hNote.hidden=!hit;
+      if(hit)hNote.textContent=`绑定材料卡（${hit.record.name}）：推荐 ζ = ${hit.record.card.dampingRatio}`;
+    }
+    if(tBtn)tBtn.hidden=!hit;
+    if(tNote){
+      tNote.hidden=!hit;
+      if(hit){
+        const c=hit.record.card,r=window.DynamicsLibrary.rayleigh(hit.record);
+        tNote.textContent=`绑定材料卡（${hit.record.name}）：ζ = ${c.dampingRatio}（${c.refFreq1}–${c.refFreq2} Hz → α=${UI.fmt(r.alpha,4)}, β=${UI.fmt(r.beta,4)}）`;
+      }
+    }
+  }
 
   // ------------------------------------------------------------ settings
   function readSettings(){
@@ -87,9 +120,18 @@ export function createDynamicsPanel(ctx){
     if(p)p.list.forEach(part=>{const v=velocities[String(part.part)];if(v)s.bodies[String(part.part)]={velocity:v};});
     s.cards={};
     for(const material of materials()){
-      const card=cards[material.id];if(!card)continue;
-      if(card.model==='linked'){const linked=linkedCard(material);if(linked)s.cards[material.id]={model:'linked',card:linked.card,name:linked.name};}
-      else s.cards[material.id]=card;
+      const card=cards[material.id];
+      if(!card){
+        const linkedDyn=linkedDynamicsCard(material);
+        if(linkedDyn&&window.DynamicsLibrary)s.cards[material.id]=window.DynamicsLibrary.toExplicitCard(linkedDyn);
+        continue;
+      }
+      if(card.model==='dynlib'){
+        const rec=(card.dynCardId?window.tensoraDynamicsMaterials?.byId(card.dynCardId):null)||linkedDynamicsCard(material);
+        if(rec&&window.DynamicsLibrary)s.cards[material.id]=window.DynamicsLibrary.toExplicitCard(rec);
+      }else if(card.model==='linked'){
+        const linked=linkedCard(material);if(linked)s.cards[material.id]={model:'linked',card:linked.card,name:linked.name};
+      }else s.cards[material.id]=card;
     }
     s.walls=walls.map(w=>({point:[...w.point],normal:[...w.normal],friction:w.friction}));
     return DS.normalize(s);
@@ -114,7 +156,7 @@ export function createDynamicsPanel(ctx){
       if($(id).type==='checkbox')$(id).checked=Boolean(value);else if(typeof value==='string')$(id).value=value;
     }
     velocities={};for(const [k,v] of Object.entries(data.velocities||{}))if(Array.isArray(v))velocities[k]=[0,1,2].map(i=>Number(v[i])||0);
-    cards={};for(const [k,c] of Object.entries(data.cards||{}))if(c&&['elastic','plastic','linked'].includes(c.model))cards[k]={...c};
+    cards={};for(const [k,c] of Object.entries(data.cards||{}))if(c&&['elastic','plastic','linked','dynlib'].includes(c.model))cards[k]={...c};
     walls=(Array.isArray(data.walls)?data.walls:[]).slice(0,8).map(w=>({point:[0,1,2].map(i=>Number(w?.point?.[i])||0),normal:[0,1,2].map(i=>Number(w?.normal?.[i])||0),friction:Math.max(0,Number(w?.friction)||0)}));
     syncForm();renderLists();
   }
@@ -156,26 +198,60 @@ export function createDynamicsPanel(ctx){
     }
     const mats=$('solid3dDynMaterials');mats.replaceChildren();
     const list=materials();
+    updateDampingHints();
+    const dynLib=window.tensoraDynamicsMaterials?window.tensoraDynamicsMaterials.list():[];
     if(!list.length){const li=document.createElement('li');li.textContent='生成网格并为体域分配材料后显示。';mats.append(li);}
     for(const material of list){
       const li=document.createElement('li');
       const title=document.createElement('strong');title.textContent=`${material.name} · E ${UI.fmt(Number(material.elasticModulus),4)} GPa · ρ ${material.density||'—'} kg/m³`;
       const select=document.createElement('select');
       select.add(new Option('线弹性','elastic'));select.add(new Option('双线性弹塑性（屈服 + 线性硬化）','plastic'));
+      const linkedDyn=linkedDynamicsCard(material);
+      if(linkedDyn)select.add(new Option(`关联动力学材料卡：${linkedDyn.name}`,`dynlib:${linkedDyn.id}`));
       const linked=linkedCard(material);if(linked)select.add(new Option(`关联爆破材料卡：${linked.name}`,'linked'));
-      const card=cards[material.id]||{model:'elastic'};
-      select.value=card.model==='linked'&&!linked?'elastic':card.model;
+      if(window.DynamicsLibrary&&dynLib.length){
+        for(const cat of window.DynamicsLibrary.CATEGORIES){
+          const items=dynLib.filter(item=>item.category===cat.id&&item.id!==linkedDyn?.id);
+          if(!items.length)continue;
+          const grp=document.createElement('optgroup');grp.label=`动力学库 · ${cat.name}`;
+          for(const item of items)grp.append(new Option(item.name,`dynlib:${item.id}`));
+          select.append(grp);
+        }
+      }
+      const stored=cards[material.id];
+      const card=stored||(linkedDyn?{model:'dynlib',dynCardId:linkedDyn.id}:{model:'elastic'});
+      let initVal=card.model;
+      if(card.model==='dynlib'){
+        const id=card.dynCardId||linkedDyn?.id;
+        initVal=id&&window.tensoraDynamicsMaterials?.byId(id)?`dynlib:${id}`:'elastic';
+      }else if(card.model==='linked'&&!linked){initVal='elastic';}
+      select.value=initVal;
       const values={
         yieldStress:card.yieldStress!=null&&card.yieldStress>0?card.yieldStress/1e6:Number(material.yieldStrength)||235,
         tangentModulus:card.tangentModulus!=null&&card.tangentModulus>=0?card.tangentModulus/1e6:Math.max(1,Number(material.elasticModulus)*10),
         failureStrain:card.failureStrain!=null&&card.failureStrain>=0?card.failureStrain:0
       };
       const row=document.createElement('div');row.className='solid3d-section-coordinates';
-      const save=()=>{cards[material.id]={model:select.value,yieldStress:values.yieldStress*1e6,tangentModulus:values.tangentModulus*1e6,failureStrain:values.failureStrain};row.hidden=select.value!=='plastic';};
+      const badge=document.createElement('small');badge.className='dyn-card-badge';badge.hidden=true;
+      const save=()=>{
+        const val=select.value;
+        if(val.startsWith('dynlib:')){
+          const dynCardId=val.slice(7);
+          cards[material.id]={model:'dynlib',dynCardId};
+          const rec=window.tensoraDynamicsMaterials?.byId(dynCardId);
+          badge.textContent=rec?window.DynamicsLibrary.describe(rec):'';
+          badge.hidden=!badge.textContent;
+        }else{
+          cards[material.id]={model:val,yieldStress:values.yieldStress*1e6,tangentModulus:values.tangentModulus*1e6,failureStrain:values.failureStrain};
+          badge.hidden=true;
+        }
+        row.hidden=val!=='plastic';
+        updateDampingHints();
+      };
       row.append(field('σy (MPa)',input(values.yieldStress,v=>{values.yieldStress=v;save();})),field('Et (MPa)',input(values.tangentModulus,v=>{values.tangentModulus=v;save();})),
         field('失效塑性应变',input(values.failureStrain,v=>{values.failureStrain=v;save();})));
       select.addEventListener('change',save);save();
-      li.append(title,field('本构',select),row);mats.append(li);
+      li.append(title,field('本构',select),badge,row);mats.append(li);
     }
     const wallHost=$('solid3dDynWalls');wallHost.replaceChildren();
     if(!walls.length){const li=document.createElement('li');li.textContent='未设置刚性墙。';wallHost.append(li);}
@@ -453,6 +529,19 @@ export function createDynamicsPanel(ctx){
     const r=DS.rayleighFromRatio(Number($('solid3dDynZeta').value),Number($('solid3dDynZetaF1').value),Number($('solid3dDynZetaF2').value));
     $('solid3dDynAlpha').value=String(Number(r.alpha.toPrecision(6)));$('solid3dDynBeta').value=String(Number(r.beta.toPrecision(6)));persist();
   }));
+  $('solid3dDynApplyHarmonicDamping')?.addEventListener('click',guard(()=>{
+    const hit=primaryDynamicsCard();if(!hit)return;
+    $('solid3dDynDamping').value=String(hit.record.card.dampingRatio);persist();
+    ctx.status(`已从动力学材料卡“${hit.record.name}”填入模态阻尼比 ζ = ${hit.record.card.dampingRatio}。`);
+  }));
+  $('solid3dDynApplyTransientDamping')?.addEventListener('click',guard(()=>{
+    const hit=primaryDynamicsCard();if(!hit)return;
+    const c=hit.record.card,r=window.DynamicsLibrary.rayleigh(hit.record);
+    $('solid3dDynZeta').value=String(c.dampingRatio);$('solid3dDynZetaF1').value=String(c.refFreq1);$('solid3dDynZetaF2').value=String(c.refFreq2);
+    $('solid3dDynAlpha').value=String(Number(r.alpha.toPrecision(6)));$('solid3dDynBeta').value=String(Number(r.beta.toPrecision(6)));persist();
+    ctx.status(`已从动力学材料卡“${hit.record.name}”填入瑞利阻尼 α、β。`);
+  }));
+  window.addEventListener('tensora-dynamics-materials-changed',()=>renderLists());
   $('solid3dDynUseStableStep').addEventListener('click',guard(()=>{
     const estimate=stableStep();
     if(!(estimate?.step>0))throw Error(UI.stableStepText(null));

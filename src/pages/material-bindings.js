@@ -12,6 +12,8 @@ const MATERIAL_BINDING_LIBRARIES={
     cards:()=>blastMaterialLibrary,list:'blastMaterialIds',active:'blastMaterialId'},
   thermo:{label:'热力耦合材料库',page:'thermo-library',module:'thermo',
     cards:()=>typeof thermoMaterialLibrary!=='undefined'?thermoMaterialLibrary:[],list:'thermoMaterialIds',active:'thermoMaterialId'},
+  dynamics:{label:'结构动力学材料库',page:'dynamics-library',module:'dynamics',
+    cards:()=>typeof dynamicsMaterialLibrary!=='undefined'?dynamicsMaterialLibrary:[],list:'dynamicsMaterialIds',active:'dynamicsMaterialId'},
 };
 const DEFORMATION_MODEL_NAMES={
   plastic:'J2 塑性 · 各向同性硬化',elastic:'弹性 · 可启用几何非线性',neoHooke:'Neo-Hooke',mooneyRivlin:'Mooney–Rivlin',
@@ -36,6 +38,7 @@ function materialBindingIdsOf(material,spec=materialBindingSpec()){return materi
 function materialBindingCardLabel(key,entry){
   if(key==='blast')return Blast3dCards.describe(entry.card);
   if(key==='thermo')return typeof ThermoLibrary!=='undefined'?ThermoLibrary.describe(entry):'';
+  if(key==='dynamics')return typeof DynamicsLibrary!=='undefined'?DynamicsLibrary.describe(entry):'';
   if(entry.card?.model==='opencourant')return `OpenCourant · ${Blast3dCards.describe(entry.card.oc)}`;
   return DEFORMATION_MODEL_NAMES[entry.card?.model]||entry.card?.model||'';
 }
@@ -305,6 +308,10 @@ function syncMaterialBindingConsumers(){
     window.dispatchEvent(new Event('tensora-thermo-materials-changed'));
     if(typeof renderThermoSetup==='function'&&currentPageKey()==='thermo')renderThermoSetup();
     if(typeof renderThermoLibrary==='function'&&currentPageKey()==='thermo-library')renderThermoLibrary();
+  }else if(materialBindingState.library==='dynamics'){
+    window.dispatchEvent(new Event('tensora-dynamics-materials-changed'));
+    if(typeof renderDynamicsSetup==='function'&&currentPageKey()==='dynamics')renderDynamicsSetup();
+    if(typeof renderDynamicsLibrary==='function'&&currentPageKey()==='dynamics-library')renderDynamicsLibrary();
   }else window.dispatchEvent(new Event('tensora-deformation-materials-changed'));
   if(typeof renderDeformationMaterials==='function'&&currentPageKey()==='deformation')renderDeformationMaterials();
 }

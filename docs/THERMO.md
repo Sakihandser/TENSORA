@@ -22,16 +22,16 @@
 ## 热力耦合专业材料库与单位
 
 - 单位：长度 `m`、力 `N`、应力 `Pa`、质量 `kg`、时间 `s`、温度 `°C`、功率 `W`。
-- **独立专业材料库（`thermals/library.json` + 离线镜像 `thermals/library.js`）**：内置 21 种工程材料（金属与高温合金、混凝土与水泥基、岩石与地质、陶瓷与半导体、高分子与隔热材料），涵盖 Q235（EN 1993-1-2）、45 钢、304/316L 不锈钢、Inconel 718、Ti-6Al-4V、6061-T6 铝合金、C11000 紫铜、C28000 黄铜、QT450 球墨铸铁、硅质/钙质混凝土（EN 1992-1-2）、花岗岩/砂岩/大理岩、氧化铝、碳化硅、熔融石英、单晶硅、PEEK 与气凝胶隔热毡。
+- **独立专业材料库（`thermals/library.json` + 离线镜像 `thermals/library.js`）**：内置 34 种工程材料（金属与高温合金、混凝土与水泥基、岩石与地质、陶瓷与半导体、高分子与隔热材料），全面覆盖基础材料库中全部 25 种材料的 1 对 1 专属温变卡，并额外提供 Inconel 718、氧化铝、碳化硅、熔融石英、单晶硅、PEEK 与气凝胶隔热毡等扩展预设。
 - 每张热力材料卡可定义常温参考物性（$k_0, c_{p0}, \alpha_0$、表面发射率 $\varepsilon$、最高适用温度 $T_{\max}$、热弹性 / J2 热弹塑性参数与塑性生热系数 $\beta$）以及**完整多温度点温变表** $k(T), c_p(T), \alpha(T), E(T), \nu(T), \sigma_y(T), E_t(T)$；CalculiX 2.22 自动写出多温度 `*CONDUCTIVITY`、`*SPECIFIC HEAT`、`*EXPANSION`、`*ELASTIC` 与 `*PLASTIC` 卡片并做线性插值，MFEM 4.10 自动使用常温参考热物性。
-- 支持在“**材料绑定**”页将基础材料与多张热力材料卡关联并激活一张（20 种常用基础材料已预绑定默认热力材料卡），也可在 2D/3D 热力设置页直接切换预设或临时覆盖。
+- 支持在“**材料绑定**”页将基础材料与多张热力材料卡关联并激活一张（25 种基础材料已全部预绑定专属默认热力材料卡），也可在 2D/3D 热力设置页直接切换预设或临时覆盖。
 - 辐射换热在 CalculiX 中自动设置 `*PHYSICAL CONSTANTS, ABSOLUTE ZERO=-273.15, STEFAN BOLTZMANN=5.670374419e-8`。
 
 ## 接口与文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `thermo-library.js`、`thermals/library.json`、`thermals/library.js` | 独立的热力耦合专业材料库规范化校验、21 种温变材料预设与离线镜像 |
+| `thermo-library.js`、`thermals/library.json`、`thermals/library.js` | 独立的热力耦合专业材料库规范化校验、34 种温变材料预设与离线镜像 |
 | `thermo-settings.js` | 浏览器与 Node 共用的参数规范化、高斯温度场、位移加载、默认值与热载荷时程（`window.ThermoSettings`） |
 | `thermo-model.js` | 将二维直接模型（含外边界曲线边集）或三维四面体网格 + CAD 表面整理为中性热力模型 |
 | `thermo-calculix.js` | CalculiX 2.22 输入卡片生成（含多温度物性表、两步准静态与支反力提取）、进程调度、单线程重算与 `.frd`/`.sta` 读取 |
@@ -41,8 +41,8 @@
 | `scripts/build-mfem-thermo.ps1` | 从随包 MFEM 4.10 源码静态编译 `mfem_thermo.exe` 的脚本 |
 | `src/core/thermo-common.js` | 二维与三维共用的场名、单位、进度流、帧读取、曲线与运行信息 |
 | `src/pages/thermo-library.js` | 热力材料库独立管理页（分类筛选、搜索、多温度点表编辑与归一化曲线实时预览） |
-| `src/pages/thermo.js`、`thermo-results.js` | 二维热力耦合设置页与结果页（含热力材料卡自动关联/切换、热流密度矢量与节点测点） |
-| `src/pages/solid3d-thermo.js` | 三维工作区的热力耦合设置与结果阶段（复用三维剖面与测点） |
+| `src/pages/thermo.js`、`thermo-results.js` | 二维热力耦合设置页与结果页（含热力材料卡自动关联/切换、KPI 指标条、交互式结果步汇总表、热流密度矢量、多场测点、曲线点击跳帧与 CSV 导出） |
+| `src/pages/solid3d-thermo.js` | 三维工作区的热力耦合设置与结果阶段（复用三维剖面与测点，含交互式步汇总表与曲线 CSV 导出） |
 
 HTTP 接口：`GET /api/thermo-status`、`GET/POST /api/thermo-materials`、`POST /api/material-bindings`（支持 `library: "thermo"`）、`POST /api/thermo-runs`（支持等待、NDJSON 流式进度、后台分离及 `/api/specialty-runs` 暂停/继续/取消）、`GET /api/thermo-runs/<runId>`、`GET /api/thermo-runs/<runId>/frames/<index>`、`GET /api/thermo-runs/<runId>/probe?nodes=<ids>`、`GET /api/thermo-runs/<runId>/input`。
 

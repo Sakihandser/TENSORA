@@ -72,3 +72,20 @@ test("thermo specialty material cards bind, activate and unbind like other solid
   assert.deepEqual(next.materials[0].thermoMaterialIds, ["thermo-granite", "thermo-sandstone"]);
   assert.throws(() => applyMaterialBinding(next, { library: "thermo", materialId: "rock", cardId: "missing-card", action: "bind" }), /找不到所选热力耦合材料卡/);
 });
+
+test("dynamics specialty material cards bind, activate and unbind like other solid libraries", () => {
+  const base = {
+    ...library(),
+    dynamicsMaterials: [
+      { id: "dyn-granite", name: "花岗岩动力" },
+      { id: "dyn-sandstone", name: "砂岩动力" },
+    ],
+  };
+  let next = applyMaterialBinding(base, { library: "dynamics", materialId: "rock", cardId: "dyn-granite", action: "bind" });
+  assert.equal(next.materials[0].dynamicsMaterialId, "dyn-granite");
+  assert.deepEqual(next.materials[0].dynamicsMaterialIds, ["dyn-granite"]);
+  next = applyMaterialBinding(next, { library: "dynamics", materialId: "rock", cardId: "dyn-sandstone", action: "activate" });
+  assert.equal(next.materials[0].dynamicsMaterialId, "dyn-sandstone");
+  assert.deepEqual(next.materials[0].dynamicsMaterialIds, ["dyn-granite", "dyn-sandstone"]);
+  assert.throws(() => applyMaterialBinding(next, { library: "dynamics", materialId: "rock", cardId: "missing-card", action: "bind" }), /找不到所选结构动力学材料卡/);
+});

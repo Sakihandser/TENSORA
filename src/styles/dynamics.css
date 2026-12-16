@@ -46,5 +46,18 @@
 .solid3d-dyn-cards li strong { font-size: 12px; }
 #solid3dDynCurve { display: block; width: 100%; height: 200px; border: 1px solid #e5edf2; border-radius: 7px; background: #fff; }
 .solid3d-dyn-modes { max-height: 220px; overflow: auto; border: 1px solid #e5edf2; border-radius: 7px; }
-@media (max-width: 1200px) { .dyn-analysis-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Dynamics specialty material library */
+.dyn-library-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; text-align: left; }
+.dyn-library-item .fsi-swatch { grid-row: span 2; }
+.dyn-bound-info { margin: 0 0 12px; padding: 8px 12px; border-radius: 7px; background: #eef7f8; color: #294451; font-size: 12.5px; border: 1px solid #cde4e7; }
+.dyn-computed-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 12px 0; }
+.dyn-computed-item { padding: 8px 11px; border: 1px solid #dce7ed; border-radius: 8px; background: #f6fafb; display: flex; flex-direction: column; gap: 3px; }
+.dyn-computed-item span { font-size: 11px; color: #607787; }
+.dyn-computed-item strong { font-size: 13.5px; color: #1f4e5f; font-variant-numeric: tabular-nums; }
+.dyn-lib-curves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
+.dyn-lib-curve { display: block; width: 100%; height: 185px; border: 1px solid #dde7ee; border-radius: 7px; background: #f8fbfc; }
+.dyn-damping-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 6px; padding: 8px 11px; border-radius: 7px; background: #f2f9fa; border: 1px solid #d2e7ea; font-size: 12px; color: #294451; }
+.dyn-damping-bar span { flex: 1 1 220px; }
+.dyn-card-badge { color: #007c89; font-weight: 600; font-size: 12px; }
+@media (max-width: 1200px) { .dyn-analysis-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dyn-lib-curves { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .dyn-analysis-cards, .dyn-form-row { grid-template-columns: minmax(0, 1fr); } .dyn-wall-row { grid-template-columns: minmax(0, 1fr); } }
