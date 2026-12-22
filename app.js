@@ -35,6 +35,7 @@ function wireEvents() {
   initializeThermoResults();
   initializeMaterialBindings();
   initializePreflightPages();
+  window.tensoraMultiphysics?.wire();
   document.getElementById("undoDrawing").addEventListener("click", undoDrawing);
   document.getElementById("constructionMode").addEventListener("change", (event) => setConstructionMode(event.target.checked));
   document.getElementById("convertConstruction").addEventListener("click", () => {
@@ -67,6 +68,8 @@ function wireEvents() {
   selectedLoadEndMagnitude?.addEventListener("input", applySelectedLoadEditor);
   selectedLoadAngle.addEventListener("input", applySelectedLoadEditor);
   materialUi.form.addEventListener("submit", saveMaterialFromForm);
+  materialUi.categoryFilter?.addEventListener("change", () => renderMaterialLibrary());
+  materialUi.localSearch?.addEventListener("input", () => renderMaterialLibrary());
   materialUi.strengthCriterion?.addEventListener("change", updateMaterialCriterionHint);
   materialUi.newButton.addEventListener("click", resetMaterialForm);
   materialUi.color.addEventListener("input", () => applyMaterialColor(materialUi.color.value));

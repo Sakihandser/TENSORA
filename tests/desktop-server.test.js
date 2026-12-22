@@ -175,3 +175,66 @@ test('strict-port rejects occupied port, CLI --port overrides PORT env, and heal
   app.child.stdin.end();
   assert.equal((await within(app.closed))[0], 0, app.errors());
 });
+
+test('port-file lifecycle, CLI --instance/--strict-port parity across APIs, CORS run-control headers and malformed URL safety', async t => {
+  const {parseServerCliArgs} = require('../server');
+  const {detect} = require('../automation-api');
+  const cli = parseServerCliArgs(['--port=0', '--strict-port', '--instance=batch_2', '--port-file', 'out.port'], {});
+  assert.equal(cli.port, 0);
+  assert.equal(cli.strictPort, true);
+  assert.equal(cli.instance, 'batch_2');
+  assert.equal(cli.portFile, 'out.port');
+  assert.throws(() => parseServerCliArgs(['--instance', '../bad'], {}), /实例名无效/);
+  assert.throws(() => parseServerCliArgs(['--port-file', ''], {}), /不能为空/);
+  await assert.rejects(detect({url: 'https://127.0.0.1:5173/'}), /仅支持 http/);
+
+  const directory = await fixture(t);
+  // Invalid CLI args exit cleanly with code 2 (no raw uncaught stack trace).
+  const bad = spawn(process.execPath, [path.join(directory, 'server.js'), '--port=abc'], {
+    cwd: directory, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let badErr = '';
+  bad.stderr.on('data', d => { badErr += d; });
+  const [badCode] = await within(once(bad, 'exit'));
+  assert.equal(badCode, 2);
+  assert.match(badErr, /启动参数错误/);
+
+  // Launch with --port-file, --strict-port and --instance (without env TENSORA_STRICT_PORT).
+  const portFile = path.join(directory, 'runtime', 'bound.port');
+  const app = launch(t, directory, 0, {
+    args: ['--port', '0', '--strict-port', '--instance', 'ci_worker', '--port-file', portFile],
+    env: {TENSORA_STRICT_PORT: '', TENSORA_INSTANCE: ''}
+  });
+  const ready = await app.ready;
+  // Port file is written atomically with the actual bound port.
+  assert.equal(Number((await fs.readFile(portFile, 'utf8')).trim()), ready.port);
+
+  // /api/server-info and /api/automation agree on strictPort, instance, requestedPort & portFallbackUsed.
+  const info = await (await fetch(ready.url + 'api/server-info')).json();
+  const auto = await (await fetch(ready.url + 'api/automation')).json();
+  assert.equal(info.strictPort, true);
+  assert.equal(auto.strictPort, true);
+  assert.equal(info.instance, 'ci_worker');
+  assert.equal(auto.instance, 'ci_worker');
+  assert.equal(info.requestedPort, 0);
+  assert.equal(info.portFallbackUsed, false);
+  assert.equal(auto.requestedPort, 0);
+  assert.equal(auto.portFallbackUsed, false);
+  const opNames = new Set(auto.operations.map(o => o.name));
+  assert.ok(opNames.has('saveDynamicsMaterials') && opNames.has('saveThermoMaterials'));
+
+  // Malformed percent-encoding does not return 500 or crash the server.
+  const badUri = await fetch(ready.url + '%E0%A4%A');
+  assert.ok([400, 403, 404].includes(badUri.status), `unexpected status ${badUri.status}`);
+
+  // CORS preflight advertises DELETE and run-control headers.
+  const opt = await fetch(ready.url + 'api/specialty-runs', {method: 'OPTIONS'});
+  assert.equal(opt.status, 204);
+  assert.match(opt.headers.get('access-control-allow-methods') || '', /DELETE/);
+  assert.match(opt.headers.get('access-control-allow-headers') || '', /X-Tensora-Detach/);
+
+  // Graceful shutdown deletes the port file automatically.
+  app.child.stdin.end();
+  assert.equal((await within(app.closed))[0], 0, app.errors());
+  await assert.rejects(fs.access(portFile), {code: 'ENOENT'});
+});

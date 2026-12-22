@@ -125,7 +125,7 @@ async function serveSpecialtyRun(request,response,requestUrl,module,execute,{res
     entry=openSpecialtyRun({module,plan,controller,mode,response});
     response.setHeader('X-Specialty-Run-Id',entry.id);
     if(mode==='stream'){
-      response.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
+      response.writeHead(200,{...CORS_HEADERS,'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
       response.flushHeaders();
     }else if(mode==='detached')sendJson(response,202,{ok:true,...specialtyRunLinks(entry.id),...specialtyRunInfo(entry)});
     if(plan.resume)entry.emit({type:'run-state',state:'running',continuedFrom:plan.resume.time});
@@ -232,14 +232,16 @@ const LOCAL_HOST = "127.0.0.1";
 const HEADLESS_SERVICE = Boolean(process.env.TENSORA_HEADLESS_PROFILE);
 const CORS_HEADERS = HEADLESS_SERVICE ? {} : {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type,X-Tensora-Detach,X-Tensora-Resume,X-Tensora-Run-Label",
+  "Access-Control-Expose-Headers": "X-Specialty-Run-Id,X-Dynamics-Cycle-Fields",
   "Access-Control-Allow-Private-Network": "true",
 };
 
+const INSTANCE_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/;
 // 解析命令行与环境变量端口控制参数：CLI > 环境变量 > 默认值。
 function parseServerCliArgs(argv = [], env = process.env) {
-  const opts = { port: null, strictPort: false, maxPortAttempts: null, openBrowser: null, showHelp: false };
+  const opts = { port: null, strictPort: false, maxPortAttempts: null, openBrowser: null, portFile: null, instance: null, showHelp: false };
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i], inline = null;
     const eq = arg.indexOf("=");
@@ -260,35 +262,66 @@ function parseServerCliArgs(argv = [], env = process.env) {
       const raw = next(arg), n = Number(raw);
       if (!Number.isInteger(n) || n < 0 || n > 1000) throw new Error(`端口尝试范围无效：${raw}（允许 0–1000）`);
       opts.maxPortAttempts = n;
+    } else if (arg === "--port-file") {
+      const raw = next(arg).trim();
+      if (!raw) throw new Error("参数 --port-file 不能为空");
+      opts.portFile = raw;
+    } else if (arg === "--instance") {
+      const raw = next(arg).trim();
+      if (!INSTANCE_NAME_RE.test(raw)) throw new Error(`实例名无效：${raw}（仅允许 1–32 位字母、数字、-、_）`);
+      opts.instance = raw;
     } else {
       throw new Error(`未知服务参数：${argv[i]}`);
     }
   }
-  const envPort = env.PORT !== undefined && String(env.PORT).trim() !== "" ? Number(env.PORT) : null;
-  const resolvedPort = opts.port !== null ? opts.port
-    : (envPort !== null && Number.isInteger(envPort) && envPort >= 0 && envPort <= 65535 ? envPort : 5173);
-  const envAttempts = env.TENSORA_PORT_ATTEMPTS !== undefined && String(env.TENSORA_PORT_ATTEMPTS).trim() !== "" ? Number(env.TENSORA_PORT_ATTEMPTS) : null;
+  const envStrict = env.TENSORA_STRICT_PORT === "1" || /^(true|yes)$/i.test(String(env.TENSORA_STRICT_PORT || "").trim());
+  const rawEnvPort = env.PORT !== undefined ? String(env.PORT).trim() : "";
+  let envPort = null;
+  if (rawEnvPort !== "") {
+    const p = Number(rawEnvPort);
+    if (Number.isInteger(p) && p >= 0 && p <= 65535) envPort = p;
+    else if (opts.port === null && envStrict) throw new Error(`环境变量 PORT 无效：${rawEnvPort}（允许 0–65535）`);
+    else if (opts.port === null) console.warn(`警告：环境变量 PORT="${rawEnvPort}" 无效，已回退到默认端口 5173。`);
+  }
+  const resolvedPort = opts.port !== null ? opts.port : (envPort !== null ? envPort : 5173);
+  const rawEnvAttempts = env.TENSORA_PORT_ATTEMPTS !== undefined ? String(env.TENSORA_PORT_ATTEMPTS).trim() : "";
+  const envAttempts = rawEnvAttempts !== "" ? Number(rawEnvAttempts) : null;
   const resolvedAttempts = opts.maxPortAttempts !== null ? opts.maxPortAttempts
     : (envAttempts !== null && Number.isInteger(envAttempts) && envAttempts >= 0 && envAttempts <= 1000 ? envAttempts : 20);
-  const resolvedStrict = opts.strictPort || env.TENSORA_STRICT_PORT === "1" || resolvedAttempts === 0;
+  const resolvedStrict = opts.strictPort || envStrict || resolvedAttempts === 0;
   const resolvedOpen = opts.openBrowser !== null ? opts.openBrowser : env.FEM_OPEN_BROWSER !== "0";
+  const resolvedPortFile = opts.portFile || (String(env.TENSORA_PORT_FILE || "").trim() || null);
+  const resolvedInstance = opts.instance || (String(env.TENSORA_INSTANCE || "").trim() || null);
   return {
     port: resolvedPort,
     strictPort: resolvedStrict,
     maxPortAttempts: resolvedStrict ? 0 : resolvedAttempts,
     openBrowser: resolvedOpen,
+    portFile: resolvedPortFile,
+    instance: resolvedInstance,
     showHelp: opts.showHelp,
   };
 }
 
-const SERVER_CLI = require.main === module ? parseServerCliArgs(process.argv.slice(2), process.env) : parseServerCliArgs([], process.env);
+let SERVER_CLI;
+try {
+  SERVER_CLI = require.main === module ? parseServerCliArgs(process.argv.slice(2), process.env) : parseServerCliArgs([], process.env);
+} catch (error) {
+  console.error(`启动参数错误：${error.message}`);
+  console.error("运行 node server.js --help 查看支持的端口控制参数。");
+  process.exit(2);
+}
 const DEFAULT_PORT = SERVER_CLI.port;
 const STRICT_PORT = SERVER_CLI.strictPort;
 const MAX_PORT_ATTEMPTS = SERVER_CLI.maxPortAttempts;
+const PORT_FILE = SERVER_CLI.portFile;
+const SERVER_INSTANCE = SERVER_CLI.instance || (HEADLESS_SERVICE ? "default" : "desktop");
 const DESKTOP_MODE = process.env.FEM_DESKTOP === "1";
 const SHOULD_OPEN_BROWSER = SERVER_CLI.openBrowser;
 const SERVER_STARTED_AT = Date.now();
 let actualBoundPort = null;
+let activeHttpServer = null;
+let wrotePortFile = null;
 let lastCalculationBundle = null;
 
 // 静态文件 MIME 类型映射。浏览器依赖这些类型正确解析 HTML/CSS/JS/JSON。
@@ -633,11 +666,25 @@ function materialRows(payload){
 }
 
 // 单条材料记录归一化：字符串去空格，数值转 number/null，颜色限定为十六进制。
+const BASE_MATERIAL_CATEGORIES = new Set(["steel", "nonferrous", "concrete", "rock", "ceramic", "polymer", "heatsink"]);
+function inferBaseMaterialCategory(raw) {
+  if (BASE_MATERIAL_CATEGORIES.has(raw?.category)) return raw.category;
+  const label = String(raw?.name || "");
+  if (/散热|导热|AlN|氮化铝|FR-?4|硅片|单晶硅|石墨|TIM/i.test(label)) return "heatsink";
+  if (/钢|铸铁|球墨|steel|iron/i.test(label)) return "steel";
+  if (/铝|铜|黄铜|钛|镁|镍|合金|alumin|copper|brass|titan/i.test(label)) return "nonferrous";
+  if (/混凝土|砂浆|水泥|石膏|concrete|mortar|gypsum/i.test(label)) return "concrete";
+  if (/岩|花岗|砂岩|大理|灰岩|granite|sandstone|marble|limestone/i.test(label)) return "rock";
+  if (/陶瓷|玻璃|石英|氧化铝|碳化硅|ceramic|glass|silica/i.test(label)) return "ceramic";
+  if (/橡胶|塑料|高分子|聚|环氧|气凝胶|隔热|rubber|polymer|peek/i.test(label)) return "polymer";
+  return "steel";
+}
 function normalizeMaterial(raw = {}, index = 0) {
   const now = new Date().toISOString();
   return {
     id: String(raw.id || `mat-${index + 1}`),
     name: String(raw.name || "").trim(),
+    category: inferBaseMaterialCategory(raw),
     elasticModulus: nullableNumber(raw.elasticModulus),
     poissonRatio: nullableNumber(raw.poissonRatio),
     density: nullableNumber(raw.density),
@@ -765,7 +812,12 @@ async function readRequestBody(request, limitBytes = REQUEST_BODY_LIMIT_BYTES) {
 
 // 将 URL 路径映射到项目内文件，并用 path.relative 检查是否越过 ROOT。
 function safeFilePath(requestPath) {
-  const pathname = decodeURIComponent(requestPath.split("?")[0]);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(String(requestPath || "/").split("?")[0]);
+  } catch {
+    return null;
+  }
   const relativePath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const filePath = path.normalize(path.join(ROOT, relativePath));
   const relativeFromRoot = path.relative(ROOT, filePath);
@@ -807,9 +859,21 @@ async function handleRequest(request, response) {
       sendJson(response,403,{ok:false,error:'local_client_required'}); return;
     }
   }
-  const requestUrl = new URL(request.url || "/", "http://localhost");
+  let requestUrl;
+  try {
+    requestUrl = new URL(request.url || "/", "http://localhost");
+  } catch {
+    sendJson(response, 400, { ok: false, error: "Invalid request URL" });
+    return;
+  }
   if(requestUrl.pathname==='/api/automation'||requestUrl.pathname==='/api/automation/session'){
-    await require('./automation-api').discovery(request,response,requestUrl.pathname);
+    await require('./automation-api').discovery(request,response,requestUrl.pathname,{
+      strictPort: STRICT_PORT,
+      maxPortAttempts: MAX_PORT_ATTEMPTS,
+      requestedPort: DEFAULT_PORT,
+      instance: SERVER_INSTANCE,
+      portFile: PORT_FILE,
+    });
     return;
   }
   if (request.method === "OPTIONS") {
@@ -827,10 +891,13 @@ async function handleRequest(request, response) {
     const port = actualBoundPort ?? request.socket.localPort;
     sendJson(response, 200, {
       ok: true, application: "TENSORA", pid: process.pid, host: LOCAL_HOST, port,
+      requestedPort: DEFAULT_PORT,
+      portFallbackUsed: DEFAULT_PORT !== 0 && port !== DEFAULT_PORT,
       serviceUrl: `http://${LOCAL_HOST}:${port}/`,
       headless: HEADLESS_SERVICE, desktop: DESKTOP_MODE,
-      instance: process.env.TENSORA_INSTANCE || (HEADLESS_SERVICE ? "default" : "desktop"),
+      instance: SERVER_INSTANCE,
       strictPort: STRICT_PORT, maxPortAttempts: MAX_PORT_ATTEMPTS,
+      ...(PORT_FILE ? { portFile: PORT_FILE } : {}),
       uptimeSec: Math.round((Date.now() - SERVER_STARTED_AT) / 1000),
       activeRuns: { ...runningByModule, total: activeSpecialtyRuns.size,
         streaming: [...activeSpecialtyRuns.values()].filter(entry=>entry.mode==='stream').length,
@@ -1096,7 +1163,7 @@ async function handleRequest(request, response) {
     if(action==='cancel'){
       // An explicit cancel also discards the run's pause checkpoint.
       if(entry&&!entry.final){entry.run.discarded=true;entry.controller.abort(Error('计算已取消。'));}
-      response.writeHead(204).end();
+      sendNoContent(response);
       return;
     }
     if(!entry){sendJson(response,404,{ok:false,error:'计算任务已结束或不存在。'});return;}
@@ -1121,7 +1188,7 @@ async function handleRequest(request, response) {
     if(request.method!=='DELETE'){sendJson(response,405,{ok:false,error:'Method not allowed'});return;}
     if(RunControl.inUse(checkpointEntry[1])){sendJson(response,409,{ok:false,error:'该检查点正被一个计算使用，请先结束该计算。'});return;}
     await RunControl.dropCheckpoint(checkpointEntry[1],{removeWork:true});
-    response.writeHead(204).end();
+    sendNoContent(response);
     return;
   }
   if (requestUrl.pathname === '/api/deformation-runs') {
@@ -1311,32 +1378,73 @@ function openBrowser(url) {
   }
 }
 
-// 启动 HTTP 服务；如果端口被占用且未启用严格端口模式，最多向后顺延尝试 MAX_PORT_ATTEMPTS 个端口。
+function cleanupPortFileSync() {
+  if (!wrotePortFile) return;
+  const target = wrotePortFile;
+  wrotePortFile = null;
+  try { require("node:fs").rmSync(target, { force: true }); } catch { /* ignore */ }
+}
+
+function gracefulShutdown(server, exitCode = 0) {
+  if (gracefulShutdown._stopping) return;
+  gracefulShutdown._stopping = true;
+  cleanupPortFileSync();
+  try { require("./automation-api").closeEngine?.(); } catch { /* ignore */ }
+  const done = () => process.exit(exitCode);
+  if (server) {
+    try {
+      server.close(done);
+      server.closeAllConnections();
+    } catch {
+      done();
+    }
+    setTimeout(done, 1500).unref();
+  } else {
+    done();
+  }
+}
+
+// 启动 HTTP 服务；如果端口被占用或被系统保留且未启用严格端口模式，最多向后顺延尝试 MAX_PORT_ATTEMPTS 个端口。
 async function startServer(port, attempt = 0) {
-  await ensureMaterialFiles();
+  if (attempt === 0) await ensureMaterialFiles();
   const server = http.createServer((request, response) => {
     handleRequest(request, response).catch((error) => {
+      if (response.destroyed || response.writableEnded) return;
+      if (response.headersSent) { response.end(); return; }
       sendJson(response, 500, { error: error.message });
     });
   });
   server.on("error", (error) => {
-    if (error.code === "EADDRINUSE") {
+    if (error.code === "EADDRINUSE" || error.code === "EACCES") {
       if (port !== 0 && !STRICT_PORT && attempt < MAX_PORT_ATTEMPTS && port < 65535) {
         startServer(port + 1, attempt + 1).catch((failure) => { console.error(failure); process.exit(1); });
         return;
       }
+      const kind = error.code === "EACCES" ? "无权限监听或处于系统保留端口范围" : "已被占用";
       const reason = STRICT_PORT
-        ? `端口 ${port} 已被占用（已启用严格端口模式 --strict-port）。`
-        : `端口 ${port} 已被占用（已尝试 ${attempt + 1} 个连续端口）。`;
+        ? `端口 ${port} ${kind}（已启用严格端口模式 --strict-port）。`
+        : `端口 ${port} ${kind}（已尝试 ${attempt + 1} 个连续端口）。`;
       console.error(reason);
       process.exit(1);
     }
-    throw error;
+    console.error(`HTTP 服务启动失败：${error.message}`);
+    process.exit(1);
   });
-  server.listen(port, LOCAL_HOST, () => {
+  server.listen(port, LOCAL_HOST, async () => {
+    activeHttpServer = server;
     if (DESKTOP_MODE) bindDesktopOwner(server);
     const actualPort = server.address().port;
     actualBoundPort = actualPort;
+    if (PORT_FILE) {
+      try {
+        const target = path.resolve(PORT_FILE);
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await writeMaterialFile(target, `${actualPort}\n`);
+        wrotePortFile = target;
+      } catch (err) {
+        console.warn(`写入端口文件失败（${PORT_FILE}）：${err.message}`);
+      }
+    }
     const url = `http://${LOCAL_HOST}:${actualPort}/`;
     if (DESKTOP_MODE) console.log("FEM_DESKTOP_READY " + JSON.stringify({ url, port: actualPort, pid: process.pid }));
     console.log(`二维有限元程序已启动：${url}`);
@@ -1348,16 +1456,7 @@ async function startServer(port, attempt = 0) {
 }
 
 function bindDesktopOwner(server) {
-  let stopping = false;
-  const stop = () => {
-    if (stopping) return;
-    stopping = true;
-    // The EXE owns stdin. EOF also covers a launcher crash; its Windows job
-    // removes solver descendants even when an HTTP calculation is still busy.
-    server.close(() => process.exit(0));
-    server.closeAllConnections();
-    setTimeout(() => process.exit(0), 1500).unref();
-  };
+  const stop = () => gracefulShutdown(server, 0);
   process.stdin.resume();
   process.stdin.once("end", stop);
   process.stdin.once("error", stop);
@@ -1366,14 +1465,22 @@ function bindDesktopOwner(server) {
 
 // 程序入口：从默认或指定端口启动，启动失败时打印错误并退出。
 if (require.main === module) {
+  process.once("exit", cleanupPortFileSync);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK"]) {
+    try {
+      process.on(sig, () => gracefulShutdown(activeHttpServer, 0));
+    } catch { /* signal unsupported on platform */ }
+  }
   if (SERVER_CLI.showHelp) {
     console.log([
       "用法: node server.js [选项]",
       "  --port <N>, -p <N>          监听端口（0 为系统自动分配，默认 5173）",
       "  --strict-port               端口被占用时直接失败退出，不自动顺延",
       "  --port-range <N>            端口冲突时最多向后顺延尝试 N 个端口（0–1000，默认 20）",
+      "  --port-file <路径>          监听成功后将实际端口号原子写入该文件，退出时自动清理",
+      "  --instance <名称>           设置实例标识（1–32 位字母/数字/-/_）",
       "  --no-open                   启动后不自动打开系统浏览器",
-      "环境变量: PORT, TENSORA_STRICT_PORT=1, TENSORA_PORT_ATTEMPTS=<N>, FEM_OPEN_BROWSER=0",
+      "环境变量: PORT, TENSORA_STRICT_PORT=1, TENSORA_PORT_ATTEMPTS=<N>, TENSORA_PORT_FILE=<路径>, TENSORA_INSTANCE=<名称>, FEM_OPEN_BROWSER=0",
     ].join("\n"));
   } else {
     startServer(DEFAULT_PORT).catch((error) => {

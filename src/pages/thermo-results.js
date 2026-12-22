@@ -38,6 +38,8 @@ function syncThermoFrameControls(){
   $th('thermoAutoScale').disabled=!hasDisp;
   $th('thermoShowUndeformed').disabled=!hasDisp;
   $th('thermoShowFluxArrows').disabled=!has||!r.fields.includes('qx');
+  const sendBtn=$th('thermoSendToDynamics');
+  if(sendBtn)sendBtn.hidden=!has||!window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics');
 }
 
 function renderThermoMetrics(){
@@ -143,6 +145,7 @@ async function setThermoResult(summary){
   if($th('thermoProbeValues')){$th('thermoProbeValues').hidden=true;$th('thermoProbeValues').replaceChildren();}
   $th('thermoProbeInfo').textContent='单击云图中的位置选择最近节点，查看该节点的温度、热流或应力数值与变化曲线。';
   renderThermoStepTable();
+  window.tensoraMultiphysics?.setLastThermoRun(2,summary);
   if(start>=0)await showThermoFrame(start);
   else{syncThermoFrameControls();renderThermoMetrics();renderThermoResults();renderThermoCurve();}
 }
@@ -150,6 +153,7 @@ async function setThermoResult(summary){
 function clearThermoResult(){
   gpuMeshRenderer.release(thermoResult);
   stopThermoPlayback();thermoTicket++;thermoResult=null;thermoFrame=null;thermoProbe=null;thermoFrameCache.clear();
+  window.tensoraMultiphysics?.setLastThermoRun(2,null);
   $th('thermoField').replaceChildren();$th('thermoCurve').replaceChildren();$th('thermoRunInfo').textContent='';
   $th('thermoResultNotice').hidden=true;
   if($th('thermoProbeValues')){$th('thermoProbeValues').hidden=true;$th('thermoProbeValues').replaceChildren();}
@@ -451,6 +455,25 @@ function initializeThermoResults(){
   $th('thermoZoomIn').addEventListener('click',()=>zoomThermoView(1.25));
   $th('thermoZoomOut').addEventListener('click',()=>zoomThermoView(.8));
   window.addEventListener('resize',()=>{if(currentPageKey()==='thermo-results'){renderThermoResults();renderThermoCurve();renderThermoProbe();}});
+  $th('thermoSendToDynamics')?.addEventListener('click',()=>{
+    if(!thermoResult?.runId)return;
+    window.tensoraMultiphysics?.setLastThermoRun(2,thermoResult);
+    if(typeof dynamicsState==='function'){
+      const ds=dynamicsState();
+      if(ds.analysis==='explicit')ds.analysis='modal';
+      ds.thermalPrestress={
+        ...(ds.thermalPrestress||{}),
+        enabled:true,source:'thermo-run',
+        referenceTemp:thermoResult.settings?.referenceTemp??20,
+        compareCold:true
+      };
+    }
+    if(typeof restoreDynamicsForm==='function')restoreDynamicsForm();
+    if(typeof setPage==='function')setPage('dynamics');
+    const st=document.getElementById('dynStatus');
+    if(st)st.textContent=`已导入二维热力耦合温度场（任务 ${thermoResult.runId}），可直接点击运行热预应力动力学。`;
+  });
+  window.addEventListener('tensora-multiphysics-changed',syncThermoFrameControls);
   window.addEventListener('tensora-thermo-disabled',stopThermoPlayback);
   syncThermoFrameControls();
 }

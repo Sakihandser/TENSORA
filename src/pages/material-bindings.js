@@ -86,9 +86,29 @@ function materialBindingVisibleSets(){
   return {materials,cards:ordered,cardById};
 }
 
+function renderMaterialBindingsSummary(){
+  const host=$mb('materialBindingsMultiphysicsSummary');
+  if(!host)return;
+  const total=materialLibrary.length||0;
+  const count=(field)=>materialLibrary.filter(m=>Boolean(m[field])).length;
+  const thermoN=count('thermoMaterialId'),dynN=count('dynamicsMaterialId'),defN=count('deformationMaterialId'),blastN=count('blastMaterialId');
+  const chtReady=materialLibrary.filter(m=>m.elasticModulus>0&&m.density>0&&(m.thermoMaterialId||(m.thermalConductivity>0&&m.specificHeat>0))).length;
+  const thermoDynReady=materialLibrary.filter(m=>m.elasticModulus>0&&m.density>0&&m.thermoMaterialId&&m.dynamicsMaterialId).length;
+  const pills=[
+    `热力卡 ${thermoN}/${total}`,
+    `动力学卡 ${dynN}/${total}`,
+    `损伤变形卡 ${defN}/${total}`,
+    `爆破卡 ${blastN}/${total}`,
+    `流-热-固就绪 ${chtReady}/${total}`,
+    `热-振联动就绪 ${thermoDynReady}/${total}`
+  ];
+  host.replaceChildren(...pills.map(text=>{const s=document.createElement('span');s.className='mp-ready-pill ready';s.textContent=text;return s;}));
+}
+
 function renderMaterialBindings(){
   if(!$mb('materialBindingsBoard'))return;
   chooseMaterialBindingLibrary();
+  renderMaterialBindingsSummary();
   const spec=materialBindingSpec(),key=materialBindingState.library;
   const storage=$mb('materialBindingsStorage');
   storage.hidden=materialStorageConnected;storage.textContent=materialStorageConnected?'':materialWriteUnavailable;

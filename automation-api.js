@@ -27,10 +27,10 @@ const operations = [
   ['blast3dFrame','GET','/api/blast3d-runs/{runId}/frames/{index}'], ['blast3dProbe','GET','/api/blast3d-runs/{runId}/probe?nodes={nodes}'],
   ['fsiStatus','GET','/api/fsi-status'], ['fsi','POST','/api/fsi-runs'],
   ['fsiSummary','GET','/api/fsi-runs/{runId}'], ['fsiFrame','GET','/api/fsi-runs/{runId}/frames/{index}'],
-  ['dynamics','POST','/api/dynamics-runs'], ['solverStatus','GET','/api/dynamics-status'], ['dynamicsMaterials','GET','/api/dynamics-materials'],
+  ['dynamics','POST','/api/dynamics-runs'], ['solverStatus','GET','/api/dynamics-status'], ['dynamicsMaterials','GET','/api/dynamics-materials'], ['saveDynamicsMaterials','POST','/api/dynamics-materials'],
   ['dynamicsSummary','GET','/api/dynamics-runs/{runId}'], ['dynamicsFrame','GET','/api/dynamics-runs/{runId}/frames/{index}'],
   ['dynamicsProbe','GET','/api/dynamics-runs/{runId}/probe?nodes={nodes}'],
-  ['thermoStatus','GET','/api/thermo-status'], ['thermoMaterials','GET','/api/thermo-materials'], ['thermo','POST','/api/thermo-runs'],
+  ['thermoStatus','GET','/api/thermo-status'], ['thermoMaterials','GET','/api/thermo-materials'], ['saveThermoMaterials','POST','/api/thermo-materials'], ['thermo','POST','/api/thermo-runs'],
   ['thermoSummary','GET','/api/thermo-runs/{runId}'], ['thermoFrame','GET','/api/thermo-runs/{runId}/frames/{index}'],
   ['thermoProbe','GET','/api/thermo-runs/{runId}/probe?nodes={nodes}'], ['thermoInput','GET','/api/thermo-runs/{runId}/input'],
   // Run control for deformation, blast2d, blast3d, fsi and dynamics requests (see runControl below).
@@ -60,6 +60,16 @@ const runControl = {
 };
 const features = ['run-list','pause','resume','pause-all','cancel','detach','events','result','checkpoints'];
 let engine=null, starting=null;
+function closeEngine() {
+  const hadEngine = Boolean(engine);
+  if (engine?.child) {
+    const child = engine.child;
+    engine = null;
+    try { child.kill(); } catch { /* already exited */ }
+  }
+  return hadEngine;
+}
+process.once('exit', () => { closeEngine(); });
 
 async function localJson(url, method='GET') {
   const response = await fetch(url, {method,signal:AbortSignal.timeout(2500), redirect:'error'});
@@ -68,7 +78,7 @@ async function localJson(url, method='GET') {
   return data;
 }
 
-async function discovery(request, response, pathname) {
+async function discovery(request, response, pathname, serverMeta = {}) {
   const servicePort = request.socket.localPort;
   const serviceUrl = `http://127.0.0.1:${servicePort}/`;
   const send = (status, data) => {
@@ -90,19 +100,18 @@ async function discovery(request, response, pathname) {
     response.setHeader('Allow','POST, DELETE'); send(405, {error:'method_not_allowed'}); return;
   }
   const profile=process.env.TENSORA_HEADLESS_PROFILE, binary=process.env.TENSORA_HEADLESS_BROWSER;
-  const instance=process.env.TENSORA_INSTANCE || (profile ? 'default' : 'desktop');
+  const instance=serverMeta.instance || process.env.TENSORA_INSTANCE || (profile ? 'default' : 'desktop');
+  const strictPort=serverMeta.strictPort !== undefined ? Boolean(serverMeta.strictPort) : process.env.TENSORA_STRICT_PORT==='1';
   const info = {application:'TENSORA', apiVersion:1, installationId, serviceUrl, port:servicePort, pid:process.pid,
-    instance, strictPort:process.env.TENSORA_STRICT_PORT==='1', headless:Boolean(profile)};
+    instance, strictPort,
+    ...(serverMeta.requestedPort !== undefined ? {requestedPort: serverMeta.requestedPort, portFallbackUsed: serverMeta.requestedPort !== 0 && servicePort !== serverMeta.requestedPort} : {}),
+    ...(serverMeta.maxPortAttempts !== undefined ? {maxPortAttempts: serverMeta.maxPortAttempts} : {}),
+    headless:Boolean(profile)};
   if (!session) {
     send(200,{...info,ready:true,engineRunning:Boolean(engine),features,operations,runControl}); return;
   }
   if (request.method === 'DELETE') {
-    const hadEngine = Boolean(engine);
-    if (engine?.child) {
-      const child = engine.child;
-      engine = null;
-      try { child.kill(); } catch { /* already exited */ }
-    }
+    const hadEngine = closeEngine();
     send(200,{...info,ready:true,closed:hadEngine,engineRunning:false}); return;
   }
   if (!profile || !binary) {
@@ -189,6 +198,7 @@ async function queryPort(port, {requireHeadless=true, verifyInstallation=true}={
 async function detect(options={}) {
   if (options.url) {
     const parsed = new URL(options.url);
+    if (parsed.protocol !== 'http:') throw Error('仅支持 http:// 本机服务地址。');
     if (!['127.0.0.1','localhost'].includes(parsed.hostname)) throw Error('仅允许连接本机环回地址（127.0.0.1 / localhost）。');
     const port = Number(parsed.port || 80);
     return queryPort(port, {requireHeadless:false, verifyInstallation:false});
@@ -329,4 +339,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {discovery, detect, parseCliArgs, runCommand, operations, runControl, features};
+module.exports = {discovery, detect, parseCliArgs, runCommand, closeEngine, operations, runControl, features};

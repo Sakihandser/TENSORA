@@ -10,24 +10,38 @@ const FSI_KIND_COLORS={wall:'#2f4858',slip:'#7a8f99',inlet:'#1b7f3b',outlet:'#c2
 const FSI_FORM={engine:'fsiEngine',analysis:'fsiAnalysis',structure:'fsiStructure',plane:'fsiPlane',turbulence:'fsiTurbulence',
   outerIterations:'fsiOuterIterations',fluidIterations:'fsiFluidIterations',solidIterations:'fsiSolidIterations',
   relaxation:'fsiRelaxation',relaxationFactor:'fsiRelaxationFactor',timeStep:'fsiTimeStep',steps:'fsiSteps',frames:'fsiFrames',
-  threads:'fsiThreads',convergence:'fsiConvergence',referencePressure:'fsiReferencePressure'};
-const FSI_NUMERIC=new Set(['outerIterations','fluidIterations','solidIterations','relaxationFactor','timeStep','steps','frames','threads','convergence','referencePressure']);
+  threads:'fsiThreads',convergence:'fsiConvergence',referencePressure:'fsiReferencePressure',
+  fluidInitialTemp:'fsiFluidInitTemp',solidInitialTemp:'fsiSolidInitTemp',referenceTemp:'fsiRefTemp',elementOrder:'fsiChtOrder',
+  buoyancy:'fsiChtBuoyancy',flowFirstOrder:'fsiChtFirstOrder',finiteStrain:'fsiChtFinite',includeFluidLoads:'fsiChtFluidLoads'};
+const FSI_NUMERIC=new Set(['outerIterations','fluidIterations','solidIterations','relaxationFactor','timeStep','steps','frames','threads','convergence','referencePressure','fluidInitialTemp','solidInitialTemp','referenceTemp']);
+const FSI_CHECKBOX=new Set(['buoyancy','flowFirstOrder','finiteStrain','includeFluidLoads']);
+const FSI_SOLID_TH_LABELS={adiabatic:'绝热（默认）',temperature:'固定温度 (°C)',heatFlux:'表面热流 (W/m²)'};
+const FSI_SOLID_TH_COLORS={adiabatic:'#8aa1ad',temperature:'#c92a2a',heatFlux:'#e8590c'};
 const $fsi=id=>document.getElementById(id);
+function isFsiThermalMode(engine=$fsi('fsiEngine')?.value){return engine==='cht'||engine==='ftsi';}
 
 // ------------------------------------------------------------ scene state
 function normalizeFsiSceneSettings(raw){
-  const out={roles:{},boundaries:{},fluidId:null,form:{}};
+  const out={roles:{},boundaries:{},solidThermalBoundaries:{},fluidId:null,form:{}};
   if(!raw||typeof raw!=='object')return out;
   for(const [id,role] of Object.entries(raw.roles||{}))if(FSI_ROLE_LABELS[role])out.roles[String(id)]=role;
   for(const [id,b] of Object.entries(raw.boundaries||{})){
     if(!b||!FSI_KIND_LABELS[b.kind])continue;
     const entry={kind:b.kind};
-    for(const key of ['velocity','pressure','angle'])if(Number.isFinite(Number(b[key])))entry[key]=Number(b[key]);
+    for(const key of ['velocity','pressure','angle','temperature','heatFlux'])if(b[key]!=null&&b[key]!==''&&Number.isFinite(Number(b[key])))entry[key]=Number(b[key]);
+    if(b.thermalKind&&['adiabatic','temperature','heatFlux'].includes(b.thermalKind))entry.thermalKind=b.thermalKind;
     out.boundaries[String(id)]=entry;
+  }
+  for(const [id,b] of Object.entries(raw.solidThermalBoundaries||{})){
+    if(!b||!FSI_SOLID_TH_LABELS[b.kind])continue;
+    const entry={kind:b.kind};
+    if(b.temperature!=null&&Number.isFinite(Number(b.temperature)))entry.temperature=Number(b.temperature);
+    if(b.heatFlux!=null&&Number.isFinite(Number(b.heatFlux)))entry.heatFlux=Number(b.heatFlux);
+    if(entry.kind!=='adiabatic')out.solidThermalBoundaries[String(id)]=entry;
   }
   if(typeof raw.fluidId==='string')out.fluidId=raw.fluidId;
   if(raw.fluid)out.fluid=FluidLibrary.entry(raw.fluid);
-  for(const [key,value] of Object.entries(raw.form||{}))if(FSI_FORM[key]&&(typeof value==='string'||typeof value==='number'))out.form[key]=String(value);
+  for(const [key,value] of Object.entries(raw.form||{}))if(FSI_FORM[key]&&(typeof value==='string'||typeof value==='number'||typeof value==='boolean'))out.form[key]=String(value);
   return out;
 }
 function fsiState(){
@@ -69,6 +83,32 @@ function fsiBoundaryCurves(){
   return [...counts.entries()].map(([id,edges])=>({id,edges,curve:scene.curves.find(c=>String(c.id)===id)})).filter(entry=>entry.curve&&!entry.curve.construction);
 }
 function fsiBoundarySetting(id){return fsiState().boundaries[String(id)]||{kind:'wall'};}
+function fsiSolidThermalSetting(id){return (fsiState().solidThermalBoundaries||{})[String(id)]||{kind:'adiabatic'};}
+function fsiSolidThermalCurves(){
+  const roleOfRegion=new Map(fsiRegions().map(r=>[String(r.id),fsiRegionRole(r)]));
+  const elements=scene.mesh?.elements||[];
+  const counts=new Map();
+  if(elements.length){
+    const owners=new Map();
+    for(const element of elements){
+      const role=roleOfRegion.get(String(element.structureRegionId||element.regionId))||'void';
+      for(const edge of element.edges||[]){
+        const key=(edge.nodeIds||[]).map(String).sort().join('|');
+        if(!owners.has(key))owners.set(key,{roles:[],curveId:edge.curveId});
+        const entry=owners.get(key);entry.roles.push(role);if(edge.curveId)entry.curveId=edge.curveId;
+      }
+    }
+    for(const {roles,curveId} of owners.values()){
+      if(!curveId||roles.length!==1||roles[0]!=='solid')continue;
+      counts.set(String(curveId),(counts.get(String(curveId))||0)+1);
+    }
+  }else{
+    const solidCurves=new Set(),fluidCurves=new Set();
+    for(const region of fsiRegions())for(const id of region.boundaryCurveIds||[])(fsiRegionRole(region)==='fluid'?fluidCurves:solidCurves).add(String(id));
+    for(const id of solidCurves)if(!fluidCurves.has(id))counts.set(id,0);
+  }
+  return [...counts.entries()].map(([id,edges])=>({id,edges,curve:scene.curves.find(c=>String(c.id)===id)})).filter(entry=>entry.curve&&!entry.curve.construction);
+}
 
 // ------------------------------------------------------------ fluid library
 async function loadFsiFluids(){
@@ -99,26 +139,88 @@ function renderFsiFluidSelect(){
 // ------------------------------------------------------------ setup page
 function readFsiForm(){
   const form={};
-  for(const [key,id] of Object.entries(FSI_FORM))form[key]=$fsi(id).value;
+  for(const [key,id] of Object.entries(FSI_FORM)){
+    const el=$fsi(id);if(!el)continue;
+    form[key]=FSI_CHECKBOX.has(key)?String(Boolean(el.checked)):el.value;
+  }
   return form;
 }
 function restoreFsiForm(){
-  const form=fsiState().form;
-  for(const [key,id] of Object.entries(FSI_FORM))if(form[key]!=null)$fsi(id).value=form[key];
+  const form=fsiState().form||{};
+  for(const [key,id] of Object.entries(FSI_FORM)){
+    const el=$fsi(id);if(!el||form[key]==null)continue;
+    if(FSI_CHECKBOX.has(key))el.checked=form[key]===true||form[key]==='true';
+    else el.value=String(form[key]);
+  }
   syncFsiForm();
 }
+function syncFsiMultiphysicsBanner(){
+  const banner=$fsi('fsiMultiphysicsBanner');
+  if(!banner)return;
+  const active=Boolean(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'));
+  banner.hidden=!active;
+  const engine=$fsi('fsiEngine')?.value||'su2';
+  banner.querySelectorAll('[data-fsi-mode]').forEach(btn=>{
+    const mode=btn.dataset.fsiMode;
+    btn.classList.toggle('active',mode==='su2'?(engine==='su2'||engine==='oneway'):engine===mode);
+  });
+}
 function syncFsiForm(){
-  const oneway=$fsi('fsiEngine').value==='oneway';
+  const engine=$fsi('fsiEngine').value;
+  const oneway=engine==='oneway',cht=engine==='cht',ftsi=engine==='ftsi',thermal=cht||ftsi;
   if(oneway)$fsi('fsiAnalysis').value='steady';
   $fsi('fsiAnalysis').disabled=oneway;
   const transient=$fsi('fsiAnalysis').value==='transient';
   for(const id of ['fsiTimeStepRow','fsiStepsRow','fsiFramesRow'])$fsi(id).hidden=!transient;
-  for(const id of ['fsiOuterRow','fsiRelaxationRow','fsiRelaxationFactorRow','fsiSolidRow'])$fsi(id).hidden=oneway;
-  $fsi('fsiStructure').disabled=oneway;
-  if(oneway)$fsi('fsiStructure').value='linear';
+  $fsi('fsiOuterRow').hidden=oneway;
+  $fsi('fsiSolidRow').hidden=oneway;
+  for(const id of ['fsiRelaxationRow','fsiRelaxationFactorRow'])$fsi(id).hidden=oneway||thermal;
+  $fsi('fsiStructure').disabled=oneway||thermal;
+  if(oneway||thermal)$fsi('fsiStructure').value='linear';
+  $fsi('fsiPlane').disabled=cht;
+  const chtCard=$fsi('fsiChtCard');
+  if(chtCard)chtCard.hidden=!thermal;
+  for(const id of ['fsiRefTempRow','fsiChtOrderRow','fsiChtFiniteRow','fsiChtFluidLoadsRow']){
+    const el=$fsi(id);if(el)el.hidden=!ftsi;
+  }
+  const startBtn=$fsi('startFsi');
+  if(startBtn)startBtn.textContent=cht?'运行共轭传热计算':ftsi?'运行流-热-固三场耦合':'运行流固耦合计算';
   $fsi('fsiEngineNote').textContent=oneway
     ?'单向耦合：SU2 先在刚性壁面下求解稳态流场，再由 MFEM 以界面压力和壁面剪应力为载荷求解结构线弹性响应。结构变形不反馈流场，适合小变形风载、水压评估。'
+    :cht
+    ?'共轭传热（CHT）：SU2 8.6.0 多区求解器在流固共轭界面实时交换温度与热流，同步计算流体流动、温度边界层与固体导热散热（自动输出界面总散热功率、平均对流换热系数 h 与努塞尔数 Nu）。'
+    :ftsi
+    ?'流-热-固三场耦合（FTSI）：第一阶段由 SU2 8.6.0 求解流体-固体共轭传热与温度边界层，第二阶段自动将收敛的固体温度场、流体压力与壁面剪应力传入 CalculiX 2.22，结合温变热力材料卡求解热膨胀变形与热-流综合应力。'
     :'双向耦合：SU2 多区求解器在每个耦合迭代中依次求解流场、传递界面载荷、求解结构并按界面位移变形流体网格（分区块 Gauss–Seidel），直至界面收敛。';
+  syncFsiMultiphysicsBanner();
+}
+function applyChtPreset(preset){
+  const state=fsiState();
+  const findFluid=ids=>ids.map(id=>fsiFluids.find(f=>f.id===id)).find(Boolean);
+  if(preset==='air-cooling'){
+    const f=findFluid(['fluid-air-20c-low-speed','fluid-air-20c']);if(f)state.fluidId=f.id;
+    $fsi('fsiFluidInitTemp').value='20';$fsi('fsiSolidInitTemp').value='60';$fsi('fsiRefTemp').value='20';
+    $fsi('fsiChtBuoyancy').checked=false;$fsi('fsiChtFirstOrder').checked=true;
+    $fsi('fsiOuterIterations').value='25';$fsi('fsiFluidIterations').value='35';$fsi('fsiSolidIterations').value='25';
+    for(const [id,b] of Object.entries(state.boundaries))if(b.kind==='inlet'){b.velocity=b.velocity||1.5;b.temperature=20;}
+    $fsi('fsiStatus').textContent='已套用“电子风冷散热”模板（20 °C 空气、一阶迎风稳定温度边界层）。';
+  }else if(preset==='water-cooling'){
+    const f=findFluid(['fluid-water-20c','fluid-glycol-water-50']);if(f)state.fluidId=f.id;
+    $fsi('fsiFluidInitTemp').value='20';$fsi('fsiSolidInitTemp').value='55';$fsi('fsiRefTemp').value='20';
+    $fsi('fsiChtBuoyancy').checked=false;$fsi('fsiChtFirstOrder').checked=true;
+    $fsi('fsiOuterIterations').value='25';$fsi('fsiFluidIterations').value='35';$fsi('fsiSolidIterations').value='25';
+    for(const [id,b] of Object.entries(state.boundaries))if(b.kind==='inlet'){b.velocity=0.5;b.temperature=20;}
+    $fsi('fsiStatus').textContent='已套用“液冷流道散热”模板（20 °C 水介质、0.5 m/s 入口流速）。';
+  }else if(preset==='natural-conv'){
+    const f=findFluid(['fluid-air-20c-low-speed','fluid-air-20c']);if(f)state.fluidId=f.id;
+    $fsi('fsiFluidInitTemp').value='20';$fsi('fsiSolidInitTemp').value='80';$fsi('fsiRefTemp').value='20';
+    $fsi('fsiChtBuoyancy').checked=true;$fsi('fsiChtFirstOrder').checked=true;
+    $fsi('fsiOuterIterations').value='35';$fsi('fsiFluidIterations').value='40';$fsi('fsiSolidIterations').value='25';
+    $fsi('fsiStatus').textContent='已套用“自然对流浮力”模板（20 °C 变密度空气浮力对流）。';
+  }
+  state.form=readFsiForm();
+  syncFsiForm();renderFsiSetup();
+  if(typeof refreshPreflight==='function')refreshPreflight('fsi');
 }
 function renderFsiRoles(){
   const host=$fsi('fsiRoles');host.replaceChildren();
@@ -144,6 +246,9 @@ function renderFsiRoles(){
 function renderFsiBoundaries(){
   const host=$fsi('fsiBoundaries');host.replaceChildren();
   const curves=fsiBoundaryCurves();
+  const thermal=isFsiThermalMode();
+  const defaultTemp=Number($fsi('fsiFluidInitTemp')?.value);
+  const initT=Number.isFinite(defaultTemp)?defaultTemp:20;
   if(!curves.length){const p=document.createElement('p');p.className='blast-note';p.textContent='设置流体区域后列出流体外边界；流固界面由网格自动识别。';host.append(p);return;}
   for(const {id,edges} of curves){
     const b=fsiBoundarySetting(id);
@@ -160,6 +265,13 @@ function renderFsiBoundaries(){
     const input=document.createElement('input');input.type='number';input.step='any';
     const angle=document.createElement('input');angle.type='number';angle.step='any';angle.setAttribute('aria-label','来流方向角 (°)');
     const angleLabel=document.createElement('label');angleLabel.className='fsi-boundary-value';
+    const tempWrap=document.createElement('label');tempWrap.className='fsi-boundary-value';
+    const tempInput=document.createElement('input');tempInput.type='number';tempInput.step='any';
+    tempWrap.append(document.createElement('span'),tempInput);
+    const wallThKind=document.createElement('select');wallThKind.setAttribute('aria-label','壁面热边界');
+    for(const [v,t] of Object.entries(FSI_SOLID_TH_LABELS))wallThKind.add(new Option(t,v));
+    const wallThWrap=document.createElement('label');wallThWrap.className='fsi-boundary-value';
+    wallThWrap.append(document.createElement('span'),wallThKind);wallThWrap.firstChild.textContent='壁面热条件';
     const sync=()=>{
       const k=kind.value,current=fsiBoundarySetting(id);
       value.hidden=!['inlet','outlet','farfield'].includes(k);
@@ -168,6 +280,19 @@ function renderFsiBoundaries(){
       input.value=k==='outlet'?(current.pressure??0):(current.velocity??1);
       angle.value=current.angle??0;
       dot.style.background=FSI_KIND_COLORS[k];
+      const showWallTh=thermal&&k==='wall';
+      wallThWrap.hidden=!showWallTh;
+      const wtk=current.thermalKind||'adiabatic';
+      wallThKind.value=wtk;
+      const showTemp=thermal&&((k==='inlet'||k==='farfield')||(k==='wall'&&wtk!=='adiabatic'));
+      tempWrap.hidden=!showTemp;
+      if(k==='wall'&&wtk==='heatFlux'){
+        tempWrap.firstChild.textContent='壁面热流密度 q (W/m²)';
+        tempInput.value=current.heatFlux??0;
+      }else{
+        tempWrap.firstChild.textContent=k==='wall'?'壁面温度 (°C)':'来流温度 (°C)';
+        tempInput.value=current.temperature??initT;
+      }
     };
     value.append(document.createElement('span'),input);
     angleLabel.append(document.createElement('span'),angle);angleLabel.firstChild.textContent='来流方向角 (°，自 +X 逆时针)';
@@ -176,12 +301,100 @@ function renderFsiBoundaries(){
       if(k==='inlet'||k==='farfield')entry.velocity=Number(input.value);
       if(k==='outlet')entry.pressure=Number(input.value);
       if(k==='farfield')entry.angle=Number(angle.value);
+      if(thermal&&(k==='inlet'||k==='farfield')&&tempInput.value.trim()!=='')entry.temperature=Number(tempInput.value);
+      if(thermal&&k==='wall'&&wallThKind.value!=='adiabatic'){
+        entry.thermalKind=wallThKind.value;
+        if(wallThKind.value==='temperature'&&tempInput.value.trim()!=='')entry.temperature=Number(tempInput.value);
+        if(wallThKind.value==='heatFlux'&&tempInput.value.trim()!=='')entry.heatFlux=Number(tempInput.value);
+      }
       fsiState().boundaries[id]=entry;
       renderFsiPreview();renderFsiReynolds();
     };
     kind.addEventListener('change',()=>{fsiState().boundaries[id]={kind:kind.value};sync();save();});
     input.addEventListener('change',save);angle.addEventListener('change',save);
-    row.append(title,kind,value,angleLabel);host.append(row);sync();
+    wallThKind.addEventListener('change',()=>{sync();save();});
+    tempInput.addEventListener('change',save);
+    row.append(title,kind,value,angleLabel,wallThWrap,tempWrap);host.append(row);sync();
+  }
+}
+function renderFsiSolidThermalBoundaries(){
+  const host=$fsi('fsiSolidThermalBoundaries');if(!host||!isFsiThermalMode())return;
+  host.replaceChildren();
+  const curves=fsiSolidThermalCurves();
+  if(!curves.length){
+    const p=document.createElement('p');p.className='blast-note';
+    p.textContent='请先指定至少一个结构区域；固体外表面列出后可设置恒温或热流边界。';
+    host.append(p);return;
+  }
+  for(const {id,edges} of curves){
+    const b=fsiSolidThermalSetting(id);
+    const row=document.createElement('div');row.className='fsi-boundary-row';row.dataset.solidCurve=id;
+    row.classList.toggle('active',fsiSelectedCurve===id);
+    const title=document.createElement('button');title.type='button';title.className='fsi-boundary-name';
+    const dot=document.createElement('i');dot.className='fsi-swatch';dot.style.background=FSI_SOLID_TH_COLORS[b.kind]||'#8aa1ad';
+    title.append(dot,`${id}${edges?` · ${edges} 段`:''}`);
+    title.addEventListener('click',()=>{fsiSelectedCurve=fsiSelectedCurve===id?null:id;renderFsiSetup();});
+    const kind=document.createElement('select');kind.setAttribute('aria-label','固体外表面热边界');
+    for(const [v,t] of Object.entries(FSI_SOLID_TH_LABELS))kind.add(new Option(t,v));
+    kind.value=b.kind||'adiabatic';
+    const valWrap=document.createElement('label');valWrap.className='fsi-boundary-value';
+    const valInput=document.createElement('input');valInput.type='number';valInput.step='any';
+    valWrap.append(document.createElement('span'),valInput);
+    const sync=()=>{
+      const k=kind.value,cur=fsiSolidThermalSetting(id);
+      dot.style.background=FSI_SOLID_TH_COLORS[k]||'#8aa1ad';
+      valWrap.hidden=k==='adiabatic';
+      valWrap.firstChild.textContent=k==='heatFlux'?'加热热流密度 q (W/m²，正值传入固体)':'固体边界温度 (°C)';
+      valInput.value=k==='heatFlux'?(cur.heatFlux??5000):(cur.temperature??100);
+    };
+    const save=()=>{
+      const k=kind.value,store=fsiState().solidThermalBoundaries||(fsiState().solidThermalBoundaries={});
+      if(k==='adiabatic')delete store[id];
+      else if(k==='temperature')store[id]={kind:'temperature',temperature:Number(valInput.value)};
+      else store[id]={kind:'heatFlux',heatFlux:Number(valInput.value)};
+      renderFsiPreview();
+      if(typeof refreshPreflight==='function')refreshPreflight('fsi');
+    };
+    kind.addEventListener('change',()=>{sync();save();});
+    valInput.addEventListener('change',save);
+    row.append(title,kind,valWrap);host.append(row);sync();
+  }
+}
+function fsiSolidMaterialsList(){
+  const seen=new Map();
+  for(const r of fsiRegions()){
+    if(fsiRegionRole(r)!=='solid')continue;
+    const snap=materialSnapshotForRegion(r);
+    if(snap?.id&&!seen.has(snap.id))seen.set(snap.id,{...snap,...(typeof materialById==='function'?materialById(snap.id)||{}:{})});
+  }
+  return [...seen.values()];
+}
+function renderFsiSolidThermalMaterials(){
+  const host=$fsi('fsiSolidThermalMaterials');if(!host||!isFsiThermalMode())return;
+  host.replaceChildren();
+  const mats=fsiSolidMaterialsList();
+  if(!mats.length){
+    const p=document.createElement('p');p.className='blast-note';p.textContent='尚未检测到分配材料的结构区域。';host.append(p);return;
+  }
+  const rawOverrides=typeof thermoState==='function'?(thermoState().materials||{}):{};
+  for(const mat of mats){
+    const resolved=typeof resolveThermoMaterialCard==='function'?resolveThermoMaterialCard(mat,rawOverrides[mat.id],false):{linked:null,chosen:null,merged:{}};
+    const k=resolved.merged?.thermalConductivity??mat.thermalConductivity;
+    const cp=resolved.merged?.specificHeat??mat.specificHeat;
+    const alpha=resolved.merged?.thermalExpansion!=null?Number((resolved.merged.thermalExpansion*1e6).toPrecision(4)):mat.thermalExpansion;
+    const item=document.createElement('div');item.className='cht-solid-mat-item';
+    const title=document.createElement('strong');title.textContent=mat.name;
+    const badge=document.createElement('span');badge.className='cht-solid-mat-badge';
+    if(resolved.chosen){
+      const pts=resolved.chosen.tempTable?.length||0;
+      badge.textContent=`热力卡：${resolved.chosen.name}${pts>=2?`（温变 ${pts} 点）`:''}`;
+    }else{
+      badge.textContent='使用基础材料热物性';
+    }
+    const meta=document.createElement('small');
+    meta.textContent=`k = ${k??'—'} W/(m·K) · cp = ${cp??'—'} J/(kg·K) · α = ${alpha??'—'}×10⁻⁶/K`;
+    item.append(title,badge,meta);
+    host.append(item);
   }
 }
 function renderFsiPreview(){
@@ -206,19 +419,28 @@ function renderFsiPreview(){
     ctx.globalAlpha=role==='fluid'?.55:1;ctx.fill();ctx.globalAlpha=1;
   }
   const boundary=new Map(fsiBoundaryCurves().map(b=>[b.id,fsiBoundarySetting(b.id).kind]));
+  const solidTh=isFsiThermalMode()?new Map(fsiSolidThermalCurves().map(b=>[b.id,fsiSolidThermalSetting(b.id).kind])):new Map();
   for(const {curve,points} of curves){
-    const kind=boundary.get(String(curve.id));
-    ctx.strokeStyle=kind?FSI_KIND_COLORS[kind]:'#8aa1ad';ctx.lineWidth=String(curve.id)===fsiSelectedCurve?4:kind?2.6:1.4;
+    const id=String(curve.id);
+    const kind=boundary.get(id);
+    const sKind=solidTh.get(id);
+    const stroke=kind?FSI_KIND_COLORS[kind]:(sKind&&sKind!=='adiabatic'?FSI_SOLID_TH_COLORS[sKind]:'#8aa1ad');
+    ctx.strokeStyle=stroke;ctx.lineWidth=id===fsiSelectedCurve?4:(kind||(sKind&&sKind!=='adiabatic'))?2.6:1.4;
     ctx.beginPath();points.forEach((p,i)=>{const q=project(p);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();
-    if(kind){const m=project(points[Math.floor(points.length/2)]);ctx.fillStyle=FSI_KIND_COLORS[kind];ctx.font='11px Segoe UI';ctx.fillText(curve.id,m.x+4,m.y-4);}
+    if(kind||(sKind&&sKind!=='adiabatic')){const m=project(points[Math.floor(points.length/2)]);ctx.fillStyle=stroke;ctx.font='11px Segoe UI';ctx.fillText(curve.id,m.x+4,m.y-4);}
   }
   const legend=$fsi('fsiPreviewLegend');legend.replaceChildren();
   for(const [kind,text] of Object.entries(FSI_KIND_LABELS)){const item=document.createElement('span');const dot=document.createElement('i');dot.className='fsi-swatch';dot.style.background=FSI_KIND_COLORS[kind];item.append(dot,text);legend.append(item);}
+  if(isFsiThermalMode()){
+    for(const [k,text] of [['temperature','固体定温'],['heatFlux','固体热流']]){
+      const item=document.createElement('span');const dot=document.createElement('i');dot.className='fsi-swatch';dot.style.background=FSI_SOLID_TH_COLORS[k];item.append(dot,text);legend.append(item);
+    }
+  }
 }
 function pickFsiCurve(event){
   const canvas=$fsi('fsiPreview'),data=canvas._fsiProject;if(!data)return;
   const rect=canvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
-  const candidates=new Set(fsiBoundaryCurves().map(b=>b.id));
+  const candidates=new Set([...fsiBoundaryCurves().map(b=>b.id),...(isFsiThermalMode()?fsiSolidThermalCurves().map(b=>b.id):[])]);
   let best=null,bestDistance=10;
   for(const {curve,points} of data.curves){
     if(!candidates.has(String(curve.id)))continue;
@@ -230,7 +452,7 @@ function pickFsiCurve(event){
     }
   }
   fsiSelectedCurve=best;renderFsiSetup();
-  if(best)document.querySelector(`.fsi-boundary-row[data-curve="${CSS.escape(best)}"] select`)?.focus();
+  if(best)(document.querySelector(`.fsi-boundary-row[data-curve="${CSS.escape(best)}"] select`)||document.querySelector(`.fsi-boundary-row[data-solid-curve="${CSS.escape(best)}"] select`))?.focus();
 }
 // Reynolds number estimate (fluid properties × largest inlet speed × shorter
 // side of the model box) to guide the choice of a turbulence model.
@@ -250,7 +472,9 @@ function renderFsiReynolds(){
 }
 function renderFsiSetup(){
   if(currentPageKey()!=='fsi')return;
+  syncFsiMultiphysicsBanner();
   renderFsiRoles();renderFsiBoundaries();renderFsiFluidSelect();
+  renderFsiSolidThermalBoundaries();renderFsiSolidThermalMaterials();
   renderFsiReynolds();
   $fsi('fsiModelName').textContent=scene.name||'未命名模型';
   $fsi('fsiNodeCount').textContent=(scene.analysisNodes?.length||0).toLocaleString();
@@ -275,7 +499,13 @@ function buildFsiModel2d(){
     if(role==='solid'){
       const p=element.mechanicalProperties||{};
       if(!element.materialId)throw Error(`结构区域 ${element.region?.id||''} 尚未分配材料。`);
-      materials[element.materialId]={name:element.materialName,E:p.elasticModulus,nu:p.poissonRatio,density:p.density};
+      const libMat=typeof materialById==='function'?materialById(element.materialId):null;
+      materials[element.materialId]={
+        name:element.materialName,E:p.elasticModulus,nu:p.poissonRatio,density:p.density,
+        thermalConductivity:libMat?.thermalConductivity??p.thermalConductivity,
+        specificHeat:libMat?.specificHeat??p.specificHeat,
+        thermalExpansion:libMat?.thermalExpansion!=null?Number(libMat.thermalExpansion)*1e-6:p.thermalExpansion
+      };
     }
     for(const edge of element.edges||[]){
       if(!edge.curveId||edge.nodeIds?.length!==2)continue;
@@ -289,33 +519,49 @@ function buildFsiModel2d(){
   if(!cellRoles.includes('fluid'))throw Error('请至少把一个区域设为“流体”。');
   if(!cellRoles.includes('solid'))throw Error('请至少把一个区域设为“结构”。');
   // Curve ids may contain any character; SU2 marker names use C1, C2, ...
-  const markerOf=new Map(),boundaries=[],kinds={};
+  const markerOf=new Map(),boundaries=[],kinds={},solidThermalBoundaries={};
   [...curveFaces.keys()].forEach((id,i)=>markerOf.set(id,`C${i+1}`));
   for(const [id,faces] of curveFaces){
     const name=markerOf.get(id);
     boundaries.push({name,faces:[...faces.values()]});
     const b=fsiBoundarySetting(id),entry={kind:b.kind};
-    if(b.kind==='inlet'||b.kind==='farfield')entry.velocity=b.velocity??1;
+    if(b.kind==='inlet'||b.kind==='farfield'){
+      entry.velocity=b.velocity??1;
+      if(b.temperature!=null&&Number.isFinite(Number(b.temperature)))entry.temperature=Number(b.temperature);
+    }
     if(b.kind==='outlet')entry.pressure=b.pressure??0;
     if(b.kind==='farfield'){const a=(b.angle??0)*Math.PI/180;entry.direction=[Math.cos(a),Math.sin(a),0];}
+    if(b.kind==='wall'&&b.thermalKind&&b.thermalKind!=='adiabatic'){
+      entry.thermalKind=b.thermalKind;
+      if(b.thermalKind==='temperature'&&Number.isFinite(Number(b.temperature)))entry.temperature=Number(b.temperature);
+      if(b.thermalKind==='heatFlux'&&Number.isFinite(Number(b.heatFlux)))entry.heatFlux=Number(b.heatFlux);
+    }
     kinds[name]=entry;
+    const sb=fsiSolidThermalSetting(id);
+    if(sb&&sb.kind!=='adiabatic')solidThermalBoundaries[name]={...sb};
   }
-  return {model:{dimension:2,nodes,cells,cellRoles,cellMaterials,materials,boundaries,fixed},boundaries:kinds,markerOf:Object.fromEntries(markerOf)};
+  const solidThermalMaterials=typeof buildResolvedThermoMaterials==='function'
+    ?buildResolvedThermoMaterials(fsiSolidMaterialsList(),typeof thermoState==='function'?thermoState().materials:{},false)
+    :{};
+  return {model:{dimension:2,nodes,cells,cellRoles,cellMaterials,materials,boundaries,fixed},boundaries:kinds,solidThermalBoundaries,solidThermalMaterials,markerOf:Object.fromEntries(markerOf)};
 }
 function fsiSolverSettings(form){
   const settings={};
-  for(const [key,value] of Object.entries(form))settings[key]=FSI_NUMERIC.has(key)?Number(value):value;
+  for(const [key,value] of Object.entries(form)){
+    if(FSI_CHECKBOX.has(key))settings[key]=value===true||value==='true';
+    else settings[key]=FSI_NUMERIC.has(key)?Number(value):value;
+  }
   return settings;
 }
 
 // ------------------------------------------------------------ run + progress
-const FSI_PHASES={preparing:'准备模型',su2:'SU2 求解',mfem:'MFEM 结构求解',processing:'读取结果',complete:'计算完成',partial:'计算提前停止，已保留部分结果',failed:'计算失败',cancelled:'计算已取消。'};
+const FSI_PHASES={preparing:'准备模型',su2:'SU2 求解',mfem:'MFEM 结构求解',calculix:'CalculiX 热力结构求解',processing:'读取结果',complete:'计算完成',partial:'计算提前停止，已保留部分结果',failed:'计算失败',cancelled:'计算已取消。'};
 function renderFsiProgress(){
   const p=fsiProgressState,host=$fsi('fsiProgressPanel');
   if(!p){host.hidden=true;return;}
   host.hidden=false;host.dataset.state=p.phase;
-  const weights={preparing:0,su2:.03,mfem:.85,processing:.9,partial:1,complete:1};
-  const spans={su2:p.engine==='oneway'?.82:.87,mfem:.05,processing:.1};
+  const weights={preparing:0,su2:.03,mfem:.85,calculix:.76,processing:.92,partial:1,complete:1};
+  const spans={su2:p.engine==='oneway'?.82:p.engine==='ftsi'?.73:.89,mfem:.05,calculix:.16,processing:.08};
   const value=p.phase==='complete'?1:Math.min(1,(weights[p.phase]??0)+(spans[p.phase]||0)*(p.fraction||0));
   $fsi('fsiProgress').value=value;
   $fsi('fsiProgressPercent').textContent=`${(value*100).toFixed(1)}%`;
@@ -366,8 +612,12 @@ async function runFsi2d(){
     }
     const built=buildFsiModel2d();
     const settings={...fsiSolverSettings(form),boundaries:built.boundaries};
+    if(isFsiThermalMode(settings.engine)){
+      settings.solidThermalBoundaries=built.solidThermalBoundaries;
+      settings.solidThermalMaterials=built.solidThermalMaterials;
+    }
     fsiProgressState={phase:'preparing',fraction:0,elapsedMs:0,engine:settings.engine,analysis:settings.analysis,steps:settings.steps};renderFsiProgress();
-    status.textContent='正在提交流固耦合计算…';
+    status.textContent=settings.engine==='cht'?'正在提交共轭传热计算…':settings.engine==='ftsi'?'正在提交流-热-固三场耦合计算…':'正在提交流固耦合计算…';
     const response=await window.fetchSpecialtyRun(controller,'./api/fsi-runs',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},
       body:JSON.stringify({model:built.model,settings,fluid})});
     const result=await readFsiStream(response,message=>{fsiProgressState={...fsiProgressState,...message};renderFsiProgress();});
@@ -384,8 +634,14 @@ async function runFsi2d(){
 }
 function fsiResultSummaryText(result){
   const meta=result.meta||{};
-  const state=result.engine==='oneway'?'单向耦合计算完成':result.settings.analysis==='transient'?(meta.stoppedEarly?'瞬态耦合提前停止':'瞬态耦合计算完成'):(meta.converged?'稳态耦合已收敛':'稳态耦合达到迭代上限（未达到收敛判据）');
-  return `${state}，用时 ${(result.elapsedMs/1000).toFixed(1)} s。`;
+  const th=result.thermal;
+  const state=result.engine==='cht'?'共轭传热计算完成'
+    :result.engine==='ftsi'?'流-热-固三场耦合计算完成'
+    :result.engine==='oneway'?'单向耦合计算完成'
+    :result.settings.analysis==='transient'?(meta.stoppedEarly?'瞬态耦合提前停止':'瞬态耦合计算完成')
+    :(meta.converged?'稳态耦合已收敛':'稳态耦合达到迭代上限（未达到收敛判据）');
+  const extra=th&&Number.isFinite(th.solidTmax)?` · 固体最高温 ${th.solidTmax.toFixed(1)} °C${Number.isFinite(th.interfaceHeatRate)?` · 散热功率 ${th.interfaceHeatRate.toPrecision(4)} W/m`:''}`:'';
+  return `${state}${extra}，用时 ${(result.elapsedMs/1000).toFixed(1)} s。`;
 }
 
 // ------------------------------------------------------------ module toggle
@@ -394,6 +650,7 @@ function setFsiEnabled(enabled){
   $fsi('enableFsiModule').checked=fsiEnabled;
   document.querySelectorAll('[data-professional="fsi"]').forEach(el=>{el.hidden=!fsiEnabled;});
   updateProfessionalSummary();
+  window.tensoraMultiphysics?.sync();
   try{localStorage.setItem('fem.fsi.enabled',String(fsiEnabled));}catch{/* storage unavailable */}
   if(!fsiEnabled){
     fsiController?.abort();
@@ -406,6 +663,7 @@ function updateProfessionalSummary(){
     +(typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled?' + 动力学':'')
     +(typeof thermoEnabled!=='undefined'&&thermoEnabled?' + 热力耦合':'');
   if(typeof syncMaterialBindingsAvailability==='function')syncMaterialBindingsAvailability();
+  window.tensoraMultiphysics?.sync();
 }
 function clearFsiState(){
   fsiController?.abort();fsiProgressState=null;renderFsiProgress();fsiSelectedCurve=null;
@@ -416,8 +674,22 @@ function initializeFsi(){
   let enabled=false;try{enabled=localStorage.getItem('fem.fsi.enabled')==='true';}catch{/* storage unavailable */}
   setFsiEnabled(enabled);
   $fsi('enableFsiModule').addEventListener('change',event=>setFsiEnabled(event.target.checked));
-  for(const id of Object.values(FSI_FORM))$fsi(id).addEventListener('change',()=>{fsiState().form=readFsiForm();syncFsiForm();renderFsiReynolds();$fsi('fsiStatus').textContent='参数已更新，运行后生效。';});
-  $fsi('fsiFluid').addEventListener('change',event=>{fsiState().fluidId=event.target.value;renderFsiFluidSelect();renderFsiPreview();renderFsiReynolds();});
+  for(const id of Object.values(FSI_FORM)){
+    const el=$fsi(id);if(!el)continue;
+    el.addEventListener('change',()=>{
+      fsiState().form=readFsiForm();syncFsiForm();
+      if(id==='fsiEngine'){renderFsiSetup();}else{renderFsiReynolds();}
+      $fsi('fsiStatus').textContent='参数已更新，运行后生效。';
+      if(typeof refreshPreflight==='function')refreshPreflight('fsi');
+    });
+  }
+  document.querySelectorAll('[data-fsi-mode]').forEach(btn=>btn.addEventListener('click',()=>{
+    const eng=$fsi('fsiEngine');if(!eng)return;
+    eng.value=btn.dataset.fsiMode;eng.dispatchEvent(new Event('change'));
+  }));
+  $fsi('fsiLoadChtDemo')?.addEventListener('click',()=>{window.tensoraMultiphysics?.loadChtDemoScene();});
+  document.querySelectorAll('[data-cht-preset]').forEach(btn=>btn.addEventListener('click',()=>applyChtPreset(btn.dataset.chtPreset)));
+  $fsi('fsiFluid').addEventListener('change',event=>{fsiState().fluidId=event.target.value;renderFsiFluidSelect();renderFsiPreview();renderFsiReynolds();if(typeof refreshPreflight==='function')refreshPreflight('fsi');});
   $fsi('startFsi').addEventListener('click',runFsi2d);
   $fsi('cancelFsi').addEventListener('click',e=>window.cancelSpecialtyRun(fsiController,e.currentTarget,message=>{$fsi('fsiStatus').textContent=message;}));
   $fsi('fsiPreview').addEventListener('click',pickFsiCurve);
@@ -425,6 +697,8 @@ function initializeFsi(){
     for(const {id} of fsiBoundaryCurves())fsiState().boundaries[id]={kind:'wall'};
     renderFsiSetup();
   });
+  window.addEventListener('tensora-multiphysics-changed',()=>{syncFsiMultiphysicsBanner();if(currentPageKey()==='fsi')renderFsiSetup();});
+  window.addEventListener('tensora-thermo-materials-changed',()=>{if(currentPageKey()==='fsi'&&isFsiThermalMode())renderFsiSolidThermalMaterials();});
   window.addEventListener('resize',()=>{if(currentPageKey()==='fsi')renderFsiPreview();});
   restoreFsiForm();
   loadFsiFluids();

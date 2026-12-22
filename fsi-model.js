@@ -43,7 +43,12 @@ function fromSolid(solid,settings){
   for(const id of new Set(cellMaterials.filter(Boolean))){
     const m=library.get(id);
     if(!m)throw Error('结构体域尚未指定材料，请在三维计算页为结构体域分配材料。');
-    materials[id]={name:m.name,E:Number(m.elasticModulus)*1e9,nu:Number(m.poissonRatio),density:Number(m.density)};
+    materials[id]={
+      name:m.name,E:Number(m.elasticModulus)*1e9,nu:Number(m.poissonRatio),density:Number(m.density),
+      thermalConductivity:m.thermalConductivity!=null?Number(m.thermalConductivity):null,
+      specificHeat:m.specificHeat!=null?Number(m.specificHeat):null,
+      thermalExpansion:m.thermalExpansion!=null?Number(m.thermalExpansion)*1e-6:null
+    };
   }
   // Restraints are resolved by the 3D workspace's own condition assembly.
   const conditions=(solid.settings?.conditions||[]).filter(bc=>/^fixed/.test(bc.type));
@@ -57,9 +62,12 @@ function prepare(payload){
   const settings={...(payload?.settings||{})};
   const model=payload?.solid?fromSolid(payload.solid,settings):payload?.model;
   if(!model)throw Error('缺少流固耦合模型。');
+  // Preserve original geometric boundaries before restraint splitting (used by CHT/FTSI thermal BCs).
+  const rawBoundaries=(model.boundaries||[]).map(b=>({name:b.name,faces:[...(b.faces||[])]}));
   const restraints=restraintBoundaries(model);
   // Restraint faces take precedence over user boundary names on the same face.
   const taken=new Set(restraints.flatMap(r=>r.faces.map(key)));
+  model.rawBoundaries=rawBoundaries;
   model.boundaries=[...(model.boundaries||[]).map(b=>({...b,faces:(b.faces||[]).filter(f=>!taken.has(key(f)))})),...restraints.map(({name,faces})=>({name,faces}))];
   settings.boundaries={...(settings.boundaries||{})};
   for(const r of restraints)settings.boundaries[r.name]={kind:r.kind};

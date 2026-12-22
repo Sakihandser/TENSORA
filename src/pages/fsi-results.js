@@ -9,11 +9,21 @@ let fsiRecording=false,fsiReferenceBounds=null,fsiInterfaces=null,fsiSolidNodes=
 const FSI_FIELD_INFO={
   pressure:['流体压力 p','Pa','fluid'],vmag:['流速大小 |v|','m/s','fluid'],vx:['流速 X 分量 vx','m/s','fluid'],vy:['流速 Y 分量 vy','m/s','fluid'],vz:['流速 Z 分量 vz','m/s','fluid'],
   vorticity:['涡量 ω','1/s','fluid'],q:['Q 判据','1/s²','fluid'],cp:['压力系数 Cp','1','fluid'],density:['流体密度 ρ','kg/m³','fluid'],temperature:['流体温度 T','K','fluid'],mach:['马赫数 Ma','1','fluid'],
+  dtemp:['相对温升 ΔT','°C','all'],heatFlux:['热流密度 |q|','W/m²','all'],qmag:['固体导热热流 |q|','W/m²','solid'],
+  qx:['固体热流 qx','W/m²','solid'],qy:['固体热流 qy','W/m²','solid'],qz:['固体热流 qz','W/m²','solid'],
+  htc:['界面对流换热系数 h','W/(m²·K)','all'],nusselt:['界面努塞尔数 Nu','1','all'],
   umag:['位移大小 |u|','m','all'],ux:['X 位移 Ux','m','all'],uy:['Y 位移 Uy','m','all'],uz:['Z 位移 Uz','m','all'],
   vm:['结构 von Mises 应力','Pa','solid'],sxx:['结构正应力 σxx','Pa','solid'],syy:['结构正应力 σyy','Pa','solid'],szz:['结构正应力 σzz','Pa','solid'],
-  sxy:['结构剪应力 τxy','Pa','solid'],syz:['结构剪应力 τyz','Pa','solid'],sxz:['结构剪应力 τxz','Pa','solid']
+  sxy:['结构剪应力 τxy','Pa','solid'],syz:['结构剪应力 τyz','Pa','solid'],sxz:['结构剪应力 τxz','Pa','solid'],
+  eth:['热应变 εth','1','solid'],peeq:['等效塑性应变 εp','1','solid']
 };
 const FSI_DEFAULT_FIELD=['vmag','pressure','vm','umag'];
+const FSI_CHT_DEFAULT_FIELD=['temperature','vmag','vm','qmag','heatFlux'];
+function isChtFsiResult(r=fsiResult){return Boolean(r&&(r.coupling==='fsi-thermo'||r.engine==='cht'||r.engine==='ftsi'));}
+function fsiFieldInfo(key,r=fsiResult){
+  if(key==='temperature'&&isChtFsiResult(r))return ['全领域温度 T','°C','all'];
+  return FSI_FIELD_INFO[key]||[key,'','all'];
+}
 const $fr=id=>document.getElementById(id);
 const fsiPathlines=FsiPaths.create(renderFsiResults);
 
@@ -40,8 +50,9 @@ async function setFsiResult(result,{model}){
   }
   fsiCamera={zoom:1,panX:0,panY:0};
   const field=$fr('fsiField');
-  field.replaceChildren(...result.fields.filter(key=>FSI_FIELD_INFO[key]).map(key=>new Option(`${FSI_FIELD_INFO[key][0]} (${FSI_FIELD_INFO[key][1]})`,key)));
-  field.value=FSI_DEFAULT_FIELD.find(key=>result.fields.includes(key))||result.fields[0];
+  field.replaceChildren(...result.fields.filter(key=>FSI_FIELD_INFO[key]).map(key=>{const info=fsiFieldInfo(key,result);return new Option(`${info[0]} (${info[1]})`,key);}));
+  const preferred=isChtFsiResult(result)?FSI_CHT_DEFAULT_FIELD:FSI_DEFAULT_FIELD;
+  field.value=preferred.find(key=>result.fields.includes(key))||result.fields[0];
   const slider=$fr('fsiFrame');slider.max=String(result.frames.length-1);slider.value=slider.max;
   syncFsiResultControls();
   await showFsiFrame(result.frames.length-1);
@@ -139,17 +150,61 @@ function syncFsiPostControls(){
   $fr('fsiCanvas').classList.toggle('fsi-picking',fsiPickingProfile);
   $fr('fsiClearProfile').disabled=!fsiProfilePoints.length&&!fsiPickingProfile;
   $fr('fsiExportProfile').disabled=!fsiProfileSamples.some(s=>Number.isFinite(s.value));
+  const hasFlux=Boolean(fsiFrame?.fields?.qx&&fsiFrame?.fields?.qy);
+  const fluxRow=$fr('fsiShowHeatFluxArrowsRow');
+  if(fluxRow)fluxRow.hidden=!hasFlux;
+  if(!fsiProfilePoints.length){const bl=$fr('fsiBoundaryLayerSummary');if(bl)bl.hidden=true;}
   $fr('fsiProfileCanvas').hidden=fsiProfilePoints.length!==2;
   if(fsiProfilePoints.length!==2)$fr('fsiProfileFlow').hidden=true;
 }
+function renderFsiThermalMetrics(){
+  const host=$fr('fsiThermalMetricsStrip');if(!host)return;
+  if(!isChtFsiResult(fsiResult)){host.hidden=true;host.replaceChildren();return;}
+  const th=fsiResult.frames[fsiFrameIndex]?.thermal||fsiResult.thermal;
+  if(!th){host.hidden=true;return;}
+  const fmt=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'—';
+  const fmtSci=v=>Number.isFinite(v)?(Math.abs(v)>=1e-2&&Math.abs(v)<1e5?Number(v.toPrecision(4)):v.toExponential(3)):'—';
+  const cards=[
+    ['固体温度 (峰值 / 均温)',`${fmt(th.solidTmax,1)} / ${fmt(th.solidTavg,1)} °C`],
+    ['流体温度范围',`${fmt(th.fluidTmin,1)} – ${fmt(th.fluidTmax,1)} °C`],
+    ['界面散热功率',`${fmtSci(th.interfaceHeatRate)} W/m`],
+    ['平均对流换热系数 h',`${fmtSci(th.meanHtc)} W/(m²·K)`],
+    ['平均努塞尔数 Nu',`${fmtSci(th.meanNusselt)}`],
+    ['流体普朗特数 Pr',`${fmt(th.fluidPrandtl,2)}`]
+  ];
+  const vmMax=fsiResult.frames[fsiFrameIndex]?.stats?.vm?.[1];
+  if(Number.isFinite(vmMax))cards.push(['峰值热-流应力 σvm',`${(vmMax/1e6).toPrecision(4)} MPa`]);
+  const uMax=fsiResult.frames[fsiFrameIndex]?.stats?.umag?.[1];
+  if(fsiResult.engine==='ftsi'&&Number.isFinite(uMax))cards.push(['最大热-流位移 |u|',`${(uMax*1e3).toPrecision(4)} mm`]);
+  host.hidden=false;
+  host.replaceChildren(...cards.map(([label,val])=>{
+    const el=document.createElement('div');el.className='thermo-metric-card';
+    const s=document.createElement('span');s.textContent=label;
+    const b=document.createElement('strong');b.textContent=val;
+    el.append(s,b);return el;
+  }));
+}
 function fsiRunInfoText(r){
   const m=r.meta||{},s=r.settings||{};
-  const lines=[`${r.solver} · ${r.dimension === 3 ? '三维' : '二维'}${s.analysis==='transient'?`瞬态（Δt = ${s.timeStep} s，${s.steps} 步）`:'稳态'}`,
-    `流体：${m.fluid?.name||''}（${m.compressible?'可压缩理想气体':'不可压缩'}）· 结构：${s.structure==='neohookean'?'Neo-Hookean 大变形':'线弹性小变形'}${r.dimension===2?` · ${s.plane==='stress'?'平面应力':'平面应变'}`:''}`,
-    `流体单元 ${m.fluidCells?.toLocaleString()} · 结构单元 ${m.solidCells?.toLocaleString()} · 流固界面 ${m.interfaceFaces?.toLocaleString()} 段`,
-    `材料：${(m.materials||[]).map(x=>`${x.name}（E ${(x.E/1e9).toPrecision(4)} GPa，ν ${x.nu}，ρ ${x.density} kg/m³）`).join('；')}`];
+  const cht=isChtFsiResult(r);
+  const lines=[`${r.solver} · ${r.dimension === 3 ? '三维' : '二维'}${s.analysis==='transient'?`瞬态（Δt = ${s.timeStep} s，${s.steps} 步）`:'稳态'}`];
+  if(cht){
+    const fl=m.fluid||{};
+    lines.push(`流体：${fl.name||''}（${m.compressible?'可压缩理想气体':m.buoyancy?'变密度浮力自然对流':'不可压缩传热'}，cp=${fl.specificHeat??'—'} J/(kg·K)，k=${fl.thermalConductivity??'—'} W/(m·K)，Pr=${fl.prandtl?fl.prandtl.toFixed(2):'—'}）`);
+    lines.push(`流体单元 ${m.fluidCells?.toLocaleString()} · 结构单元 ${m.solidCells?.toLocaleString()}（${m.solidZones||1} 个导热材料区）· 流固共轭界面 ${m.interfaceFaces?.toLocaleString()} 段`);
+    lines.push(`固体材料：${(m.materials||[]).map(x=>`${x.name}（k ${x.k??'—'} W/(m·K)，cp ${x.cp??'—'} J/(kg·K)，α ${x.alpha!=null?(x.alpha*1e6).toPrecision(3):'—'}×10⁻⁶/K）`).join('；')}`);
+    const th=r.thermal;
+    if(th){
+      lines.push(`散热汇总：界面换热功率 ${Number.isFinite(th.interfaceHeatRate)?th.interfaceHeatRate.toPrecision(4):'—'} W${r.dimension===2?'/m':''} · 平均 h = ${Number.isFinite(th.meanHtc)?th.meanHtc.toPrecision(4):'—'} W/(m²·K) · Nu = ${Number.isFinite(th.meanNusselt)?th.meanNusselt.toPrecision(4):'—'}`);
+    }
+    if(m.fluidForceResultant)lines.push(`界面流体载荷合力 (${m.fluidForceResultant.slice(0,r.dimension).map(v=>v.toExponential(3)).join(', ')}) N${r.dimension===2?'/m':''}`);
+  }else{
+    lines.push(`流体：${m.fluid?.name||''}（${m.compressible?'可压缩理想气体':'不可压缩'}）· 结构：${s.structure==='neohookean'?'Neo-Hookean 大变形':'线弹性小变形'}${r.dimension===2?` · ${s.plane==='stress'?'平面应力':'平面应变'}`:''}`);
+    lines.push(`流体单元 ${m.fluidCells?.toLocaleString()} · 结构单元 ${m.solidCells?.toLocaleString()} · 流固界面 ${m.interfaceFaces?.toLocaleString()} 段`);
+    lines.push(`材料：${(m.materials||[]).map(x=>`${x.name}（E ${(x.E/1e9).toPrecision(4)} GPa，ν ${x.nu}，ρ ${x.density} kg/m³）`).join('；')}`);
+  }
   if(r.mfem)lines.push(`MFEM 结构求解：PCG ${r.mfem.iterations} 次迭代 · 界面载荷合力 (${r.mfem.resultant.map(v=>v.toExponential(3)).join(', ')}) N${r.dimension===2?'/m':''}`);
-  if(r.engine==='su2'&&s.analysis==='steady')lines.push(m.converged?'界面残差达到收敛判据。':'达到耦合迭代上限，界面残差未达到收敛判据，请查看收敛曲线并考虑增大迭代次数。');
+  if((r.engine==='su2'||cht)&&s.analysis==='steady')lines.push(m.converged?'界面残差达到收敛判据。':'达到耦合迭代上限，界面残差未达到收敛判据，请查看收敛曲线并考虑增大迭代次数。');
   if(m.stoppedEarly)lines.push('SU2 提前停止，只保留已输出的时间帧。');
   lines.push(`计算用时 ${(r.elapsedMs/1000).toFixed(1)} s · 任务 ${r.runId}`);
   return lines.join('\n');
@@ -186,15 +241,17 @@ function renderFsiResults(){
   syncFsiFrameActions();
   syncFsiPostControls();
   if(!fsiResult||!fsiFrame||!fsiResultModel){
-    $fr('fsiProfileStatus').textContent='沿两点间直线采样当前结果场。';
+    renderFsiThermalMetrics();
+    $fr('fsiProfileStatus').textContent='沿两点间直线采样当前结果场；流-热共轭模式下自动同步提取温度与速度边界层厚度。';
     ctx.fillStyle='#718494';ctx.font='13px Microsoft YaHei';ctx.textAlign='center';ctx.fillText('请先在流固耦合设置页运行计算',w/2,h/2);
     status.textContent='请先运行计算。';$fr('fsiLegend').replaceChildren();return;
   }
-  const model=fsiResultModel,key=$fr('fsiField').value,info=FSI_FIELD_INFO[key]||[key,'',''];
+  renderFsiThermalMetrics();
+  const model=fsiResultModel,key=$fr('fsiField').value,info=fsiFieldInfo(key);
   const values=fsiFrame.fields[key];
   const scale=Math.max(0,Number($fr('fsiScale').value)||0),zone=$fr('fsiZoneFilter').value;
   const [min,max]=fsiFieldRange(key);
-  const diverging=['pressure','vx','vy','vz','vorticity','q','cp','ux','uy','uz','sxx','syy','szz','sxy','syz','sxz'].includes(key);
+  const diverging=['pressure','vx','vy','vz','vorticity','q','cp','ux','uy','uz','sxx','syy','szz','sxy','syz','sxz','dtemp','qx','qy','qz','eth'].includes(key);
   const post=fsiPostGeometry(scale);
   const pos=i=>post.display[i];
   const [minX,minY,maxX,maxY]=fsiReferenceBounds;
@@ -248,6 +305,9 @@ function renderFsiResults(){
   ctx.stroke();
   if(zone!=='solid'&&$fr('fsiShowArrows').checked&&fsiFrame.fields.vx&&fsiFrame.fields.vy){
     drawFsiArrows(ctx,model,project,i=>post.flowDisplay[i],w,h);
+  }
+  if(zone!=='fluid'&&$fr('fsiShowHeatFluxArrows')?.checked&&fsiFrame.fields.qx&&fsiFrame.fields.qy){
+    drawFsiHeatFluxArrows(ctx,model,project,pos,w,h);
   }
   if(!$fr('fsiStreamStatus').hidden)drawFsiStreamlines(ctx,project,post);
   drawFsiPathlines(ctx,project);
@@ -403,10 +463,11 @@ function drawFsiPathlines(ctx,project){
   ctx.stroke();ctx.restore();
 }
 function renderFsiProfile(ctx,project,post,{key,info,zone}){
-  const status=$fr('fsiProfileStatus'),canvas=$fr('fsiProfileCanvas'),stats=$fr('fsiProfileFlow');
+  const status=$fr('fsiProfileStatus'),canvas=$fr('fsiProfileCanvas'),stats=$fr('fsiProfileFlow'),blHost=$fr('fsiBoundaryLayerSummary');
   stats.hidden=true;
+  if(blHost)blHost.hidden=true;
   if(fsiProfilePoints.length<2){
-    status.textContent=fsiPickingProfile?(fsiProfilePoints.length?'请选择线剖面的终点。':'请选择线剖面的起点。'):'沿两点间直线采样当前结果场。';
+    status.textContent=fsiPickingProfile?(fsiProfilePoints.length?'请选择线剖面的终点。':'请选择线剖面的起点。'):'沿两点间直线采样当前结果场；流-热共轭模式下自动同步提取温度与速度边界层厚度。';
     const point=fsiProfilePoints[0];
     const hit=point&&fsiPhysicalLocator(post,fsiProfileRole(info,zone)).locate(point);
     if(hit)drawFsiProfilePoint(ctx,project(fsiMapHit(hit,post.display)));
@@ -420,7 +481,22 @@ function renderFsiProfile(ctx,project,post,{key,info,zone}){
     const locator=fsiPhysicalLocator(post,role);
     const density=fsiResult.meta?.compressible?null:fsiResult.meta?.fluid?.density;
     const flow=role==='fluid'&&values?FsiPost.lineFlowMetrics(locator,...fsiProfilePoints,fsiFrame.fields,density):null;
-    post.profile={signature,samples:FsiPost.lineProfile(locator,...fsiProfilePoints,values),flow};
+    let bl=null,blTemps=null,blVels=null;
+    if(isChtFsiResult()&&fsiFrame.fields.temperature){
+      const allLoc=fsiPhysicalLocator(post,'all');
+      const tSamples=FsiPost.lineProfile(allLoc,...fsiProfilePoints,fsiFrame.fields.temperature);
+      const vSamples=fsiFrame.fields.vmag?FsiPost.lineProfile(allLoc,...fsiProfilePoints,fsiFrame.fields.vmag):null;
+      const blInput=tSamples.map((s,i)=>({
+        s:s.distance,
+        temp:s.value,
+        vmag:vSamples?.[i]?.value,
+        role:s.hit?fsiResultModel.cellRoles[s.hit.cell.index]:null
+      }));
+      bl=window.tensoraMultiphysics?.analyzeBoundaryLayer(blInput,fsiResult.meta?.fluid?.thermalConductivity)||null;
+      blTemps=tSamples.map(s=>s.value);
+      blVels=vSamples?vSamples.map(s=>s.value):null;
+    }
+    post.profile={signature,samples:FsiPost.lineProfile(locator,...fsiProfilePoints,values),flow,bl,blTemps,blVels};
   }
   fsiProfileSamples=post.profile.samples;
   const values=fsiProfileSamples.map(s=>s.value),valid=values.filter(Number.isFinite);
@@ -435,9 +511,31 @@ function renderFsiProfile(ctx,project,post,{key,info,zone}){
       Number.isFinite(flow.mass)?`质量流量 ${format(flow.mass)} kg/(m·s)`:'',
       flow.pressureLength?`压力合力 (${flow.force.map(format).join(', ')}) N/m`:''].filter(Boolean).join(' · ');
   }
+  const bl=post.profile.bl;
+  if(bl&&blHost){
+    const items=[
+      ['壁面温度 Tw',`${bl.Tw.toFixed(2)} °C`],
+      ['远流温度 T∞',`${bl.Tinf.toFixed(2)} °C`],
+      ['温度边界层 δT (99%)',bl.deltaT!=null?`${(bl.deltaT*1e3).toFixed(2)} mm`:'未达主流'],
+      ['速度边界层 δu (99%)',bl.deltaU!=null?`${(bl.deltaU*1e3).toFixed(2)} mm`:'—']
+    ];
+    if(Number.isFinite(bl.qw))items.push(['壁面热流 qw',`${format(Math.abs(bl.qw))} W/m²`]);
+    if(Number.isFinite(bl.hLocal))items.push(['局部换热 h',`${format(bl.hLocal)} W/(m²·K)`]);
+    blHost.hidden=false;
+    blHost.replaceChildren(...items.map(([lbl,val])=>{
+      const chip=document.createElement('div');chip.className='fsi-bl-chip';
+      const sp=document.createElement('span');sp.textContent=lbl;
+      const st=document.createElement('strong');st.textContent=val;
+      chip.append(sp,st);return chip;
+    }));
+  }
   syncFsiPostControls();
-  ResultProbe.drawChart(canvas,{x:fsiProfileSamples.map(s=>s.distance),series:[{values,color:'#007d89'}],
-    xLabel:'沿线距离 (m)',yLabel:`${info[0]} (${info[1]})`});
+  if(bl&&(key==='temperature'||key==='vmag')&&post.profile.blTemps&&post.profile.blVels){
+    drawFsiBoundaryLayerChart(canvas,fsiProfileSamples.map(s=>s.distance),post.profile.blTemps,post.profile.blVels);
+  }else{
+    ResultProbe.drawChart(canvas,{x:fsiProfileSamples.map(s=>s.distance),series:[{values,color:'#007d89'}],
+      xLabel:'沿线距离 (m)',yLabel:`${info[0]} (${info[1]})`});
+  }
   ctx.save();ctx.setLineDash([5,4]);ctx.lineWidth=2;ctx.strokeStyle='#00717c';ctx.beginPath();
   let open=false;
   for(const sample of fsiProfileSamples){
@@ -453,6 +551,42 @@ function renderFsiProfile(ctx,project,post,{key,info,zone}){
     if(hit)drawFsiProfilePoint(ctx,project(fsiMapHit(hit,display)));
   }
 }
+function drawFsiBoundaryLayerChart(canvas,x,temps,vels){
+  const dpr=window.devicePixelRatio||1,w=canvas.clientWidth||canvas.width||360,h=canvas.clientHeight||canvas.height||180;
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+  const L=54,R=54,T=20,B=28;
+  const xMin=Math.min(...x.filter(Number.isFinite)),xMax=Math.max(...x.filter(Number.isFinite));
+  const validT=temps.filter(Number.isFinite),validV=vels.filter(Number.isFinite);
+  if(!validT.length||!(xMax>xMin))return;
+  let tLo=Math.min(...validT),tHi=Math.max(...validT);if(tHi-tLo<1e-6){tLo-=1;tHi+=1;}
+  let vLo=0,vHi=validV.length?Math.max(...validV,1e-6):1;
+  const sx=v=>L+(v-xMin)/(xMax-xMin)*(w-L-R);
+  const sT=v=>h-B-(v-tLo)/(tHi-tLo)*(h-T-B);
+  const sV=v=>h-B-(v-vLo)/(vHi-vLo)*(h-T-B);
+  ctx.strokeStyle='#e2eaee';ctx.lineWidth=1;
+  for(let k=0;k<=4;k++){
+    const y=T+(h-T-B)*k/4;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(w-R,y);ctx.stroke();
+    const tv=tHi-(tHi-tLo)*k/4,vv=vHi-(vHi-vLo)*k/4;
+    ctx.font='10px Segoe UI';ctx.fillStyle='#c92a2a';ctx.textAlign='right';ctx.fillText(tv.toFixed(1),L-5,y+3);
+    ctx.fillStyle='#0b7285';ctx.textAlign='left';ctx.fillText(vv.toPrecision(3),w-R+5,y+3);
+  }
+  const drawSeries=(vals,mapY,color)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();let started=false;
+    for(let i=0;i<x.length;i++){
+      if(!Number.isFinite(x[i])||!Number.isFinite(vals[i])){started=false;continue;}
+      const px=sx(x[i]),py=mapY(vals[i]);
+      if(started)ctx.lineTo(px,py);else{ctx.moveTo(px,py);started=true;}
+    }
+    ctx.stroke();
+  };
+  drawSeries(temps,sT,'#d9480f');
+  drawSeries(vels,sV,'#0c8599');
+  ctx.font='11px Microsoft YaHei';ctx.textAlign='left';ctx.fillStyle='#d9480f';ctx.fillText(uiText('— 温度 T (°C)'),L,13);
+  ctx.textAlign='right';ctx.fillStyle='#0c8599';ctx.fillText(uiText('— 流速 |v| (m/s)'),w-R,13);
+  ctx.textAlign='center';ctx.fillStyle='#5f7482';ctx.fillText(uiText('沿线距离 (m)'),(L+w-R)/2,h-7);
+}
 function drawFsiProfilePoint(ctx,[x,y]){
   ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fillStyle='#00717c';ctx.fill();
   ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();
@@ -463,7 +597,7 @@ function fsiProfileRole(info,zone){
 function pickFsiProfilePoint(event){
   const canvas=$fr('fsiCanvas'),rect=canvas.getBoundingClientRect(),post=fsiPostFrame,zone=$fr('fsiZoneFilter').value;
   if(!post||!canvas._fsiInverse)return;
-  const role=fsiProfileRole(FSI_FIELD_INFO[$fr('fsiField').value],zone);
+  const role=fsiProfileRole(fsiFieldInfo($fr('fsiField').value),zone);
   if(post.pick?.role!==role){
     const display=role==='fluid'?post.flowDisplay:post.display;
     post.pick={role,locator:post.scale===1?fsiPhysicalLocator(post,role):fsiLocator(display,role)};
@@ -479,12 +613,12 @@ function pickFsiProfilePoint(event){
   renderFsiResults();
 }
 function fsiProbeValues(frame,probe){
-  return Object.fromEntries(Object.entries(FSI_FIELD_INFO).filter(([key,info])=>frame.fields[key]&&(info[2]==='all'||info[2]===probe.role))
-    .map(([key])=>[key,FsiPost.interpolate(frame.fields[key],probe.hit)]));
+  return Object.fromEntries(Object.keys(FSI_FIELD_INFO).filter(key=>{const info=fsiFieldInfo(key);return frame.fields[key]&&(info[2]==='all'||info[2]===probe.role);})
+    .map(key=>[key,FsiPost.interpolate(frame.fields[key],probe.hit)]));
 }
 function locateFsiProbe(point,{fromClick,snap}){
   if(!fsiPostFrame)throw Error('当前没有可读取的结果。');
-  const zone=$fr('fsiZoneFilter').value,info=FSI_FIELD_INFO[$fr('fsiField').value];
+  const zone=$fr('fsiZoneFilter').value,info=fsiFieldInfo($fr('fsiField').value);
   const post=fsiPostFrame,role=fsiProfileRole(info,zone);
   const nodes=fromClick?(role==='fluid'?post.flowDisplay:post.display):(role==='fluid'?post.flow:post.physical);
   if(fromClick&&post.pick?.role!==role)post.pick={role,locator:fsiLocator(nodes,role)};
@@ -500,7 +634,7 @@ function locateFsiProbe(point,{fromClick,snap}){
   return {role:cellRole,hit,point:fsiMapHit(hit,cellRole==='fluid'?post.flow:post.physical),where:`三角形 ${hit.cell.index+1}`};
 }
 async function exportFsiProfile(){
-  const key=$fr('fsiField').value,[label,unit]=FSI_FIELD_INFO[key];
+  const key=$fr('fsiField').value,[label,unit]=fsiFieldInfo(key);
   const time=fsiResult.frames[fsiFrameIndex].time;
   const rows=[['距离 (m)','X (m)','Y (m)',`${label} (${unit})`,'帧','时间 (s)'],
     ...fsiProfileSamples.map(s=>[s.distance,...s.point,s.value,fsiFrameIndex+1,time])];
@@ -519,6 +653,20 @@ function drawFsiArrows(ctx,model,project,pos,w,h){
     const len=step*0.85*m/vmax,dx=vx[i]/m*len,dy=-vy[i]/m*len;
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.stroke();
     const a=Math.atan2(dy,dx);ctx.beginPath();ctx.moveTo(x+dx,y+dy);ctx.lineTo(x+dx-4*Math.cos(a-0.45),y+dy-4*Math.sin(a-0.45));ctx.lineTo(x+dx-4*Math.cos(a+0.45),y+dy-4*Math.sin(a+0.45));ctx.closePath();ctx.fill();
+  });
+}
+function drawFsiHeatFluxArrows(ctx,model,project,pos,w,h){
+  const qx=fsiFrame.fields.qx,qy=fsiFrame.fields.qy,qmax=fsiResult.frames[fsiFrameIndex]?.stats.qmag?.[1]||0;
+  if(!(qmax>0))return;
+  const step=24,seen=new Set();ctx.strokeStyle='rgba(194,65,12,.85)';ctx.fillStyle='rgba(194,65,12,.85)';ctx.lineWidth=1.2;
+  model.nodes.forEach((_,i)=>{
+    if(!Number.isFinite(qx[i])||!Number.isFinite(qy[i]))return;
+    const [x,y]=project(pos(i));if(x<0||y<0||x>w||y>h)return;
+    const cell=`${Math.floor(x/step)},${Math.floor(y/step)}`;if(seen.has(cell))return;seen.add(cell);
+    const m=Math.hypot(qx[i],qy[i]);if(!(m>qmax*0.02))return;
+    const len=step*0.85*m/qmax,dx=qx[i]/m*len,dy=-qy[i]/m*len;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.stroke();
+    const a=Math.atan2(dy,dx);ctx.beginPath();ctx.moveTo(x+dx,y+dy);ctx.lineTo(x+dx-4.5*Math.cos(a-0.45),y+dy-4.5*Math.sin(a-0.45));ctx.lineTo(x+dx-4.5*Math.cos(a+0.45),y+dy-4.5*Math.sin(a+0.45));ctx.closePath();ctx.fill();
   });
 }
 function renderFsiLegend(info,min,max,diverging){
@@ -596,7 +744,7 @@ function focusFsiSolid(){
 }
 function initializeFsiResults(){
   const guard=fn=>async event=>{try{await fn(event);}catch(error){$fr('fsiResultStatus').textContent=error.message;}};
-  for(const id of ['fsiField','fsiScale','fsiZoneFilter','fsiShowArrows','fsiShowMesh','fsiShowIsolines','fsiFixedColor'])$fr(id).addEventListener('change',renderFsiResults);
+  for(const id of ['fsiField','fsiScale','fsiZoneFilter','fsiShowArrows','fsiShowHeatFluxArrows','fsiShowMesh','fsiShowIsolines','fsiFixedColor'])$fr(id)?.addEventListener('change',renderFsiResults);
   $fr('fsiScale').addEventListener('input',renderFsiResults);
   $fr('fsiAutoScale').addEventListener('click',autoFsiScale);
   $fr('fsiFrame').addEventListener('input',guard(()=>{stopFsiPlayback();return showFsiFrame(Number($fr('fsiFrame').value));}));
@@ -627,7 +775,7 @@ function initializeFsiResults(){
   const canvas=$fr('fsiCanvas');
   fsiProbePanel=ResultProbe.createPanel({
     root:$fr('fsiProbePanel'),dimension:2,pickByDefault:false,exportName:'二维流固耦合测点',
-    quantities:()=>fsiResult?.fields.filter(key=>FSI_FIELD_INFO[key]).map(key=>({key,label:FSI_FIELD_INFO[key][0],unit:FSI_FIELD_INFO[key][1]}))||[],
+    quantities:()=>fsiResult?.fields.filter(key=>FSI_FIELD_INFO[key]).map(key=>{const info=fsiFieldInfo(key);return {key,label:info[0],unit:info[1]};})||[],
     locate:locateFsiProbe,evaluate:probe=>fsiFrame?{values:fsiProbeValues(fsiFrame,probe)}:null,
     historyAvailable:()=>Boolean(fsiFrame&&FsiPaths.available(fsiResult)),historyKey:()=>fsiResult?.runId,
     history:(probes,{signal,progress})=>FsiSpectrum.probeHistory({run:fsiResult,loadFrame:loadFsiFrame,probes,signal,progress,evaluate:fsiProbeValues}),

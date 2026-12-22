@@ -54,8 +54,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-launcher\build
 | --- | --- | --- |
 | `--port <N>` / `-p <N>` / `PORT=<N>` | `TENSORA.exe`、`start.bat`、`server.js` | 指定监听端口；`0` 表示由操作系统自动分配空闲端口，常规固定端口范围 `1024–65535`。 |
 | `--strict-port` / `TENSORA_STRICT_PORT=1` | 全部入口 | 严格端口模式：目标端口被占用时直接报错退出，不向后顺延，避免地址漂移。 |
-| `--port-range <N>` / `TENSORA_PORT_ATTEMPTS=<N>` | 全部入口 | 非严格模式下端口冲突时最多向后顺延尝试 `N` 个端口（`0–1000`，默认 `20`）。 |
-| `--instance <名称>` | `TENSORA.exe`、`automation-api.js` | 指定命名实例（1–32 位字母/数字/`-`/`_`），隔离互斥锁、停止事件与状态目录（`Headless-<名称>` / `Desktop-<名称>`），支持同一安装目录并发启动多个不同端口的实例。 |
+| `--port-range <N>` / `TENSORA_PORT_ATTEMPTS=<N>` | 全部入口 | 非严格模式下端口冲突时最多向后顺延尝试 `N` 个端口（`0–1000`，默认 `20`），同时自动避开被占用（`EADDRINUSE`）与 Windows 系统保留端口段（`EACCES`）。 |
+| `--port-file <路径>` / `TENSORA_PORT_FILE=<路径>` | `start.bat`、`server.js` | 监听成功后原子写入实际绑定端口号（并在服务正常退出时自动清理），便于外部脚本或调度器可靠发现端口。 |
+| `--instance <名称>` / `TENSORA_INSTANCE=<名称>` | `TENSORA.exe`、`server.js`、`automation-api.js` | 指定命名实例（1–32 位字母/数字/`-`/`_`），隔离互斥锁、停止事件与状态目录（`Headless-<名称>` / `Desktop-<名称>`），支持同一安装目录并发启动多个不同端口的实例。 |
 | `--no-open` / `FEM_OPEN_BROWSER=0` | `start.bat`、`server.js` | 仅启动本地 HTTP 服务，不自动打开系统浏览器。 |
 | `--headless` / `--stop-headless` | `TENSORA.exe` | 启动或停止独立后台 HTTP 服务（可与 `--port`、`--strict-port`、`--instance` 组合使用）。 |
 

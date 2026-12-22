@@ -63,6 +63,7 @@
     const f=summary?.frames?.[index];if(!f)return '';
     if(summary.analysis==='modal'){
       const mode=summary.modes?.[f.mode-1];
+      if(mode?.buckled)return `模态 ${f.mode} · 热屈曲失稳 (${fmt(f.value,4)} Hz)`;
       return mode?.rigid?`模态 ${f.mode} · 刚体模态`:`模态 ${f.mode} · ${fmt(f.value,5)} Hz`;
     }
     if(summary.analysis==='harmonic')return `f = ${fmt(f.value,5)} Hz`;
@@ -259,7 +260,11 @@
     return summary.modes.map(m=>{
       const ratio=[0,1,2].map(d=>totals[d]>0&&m.effectiveMass?m.effectiveMass[d]/totals[d]*100:NaN);
       ratio.forEach((r,d)=>{if(Number.isFinite(r))cumulative[d]+=r;});
-      return {mode:m.mode,rigid:m.rigid,frequency:m.frequency,period:m.period,ratio:ratio.slice(0,dims),cumulative:cumulative.slice(0,dims).map((v,d)=>Number.isFinite(ratio[d])?v:NaN)};
+      return {
+        mode:m.mode,rigid:m.rigid,buckled:Boolean(m.buckled),frequency:m.frequency,period:m.period,
+        coldFrequency:m.coldFrequency,frequencyShiftHz:m.frequencyShiftHz,frequencyShiftPct:m.frequencyShiftPct,
+        ratio:ratio.slice(0,dims),cumulative:cumulative.slice(0,dims).map((v,d)=>Number.isFinite(ratio[d])?v:NaN)
+      };
     });
   }
 
@@ -272,6 +277,14 @@
     if(summary.analysis==='modal'){
       const elastic=(summary.modes||[]).filter(x=>!x.rigid);
       lines.push(`弹性模态 ${elastic.length} 阶${m.rigidModes?` · 约束不足，另含刚体模态 ${(summary.modes||[]).length-elastic.length} 阶`:''}${elastic[0]?` · 基频 ${fmt(elastic[0].frequency,5)} Hz`:''}`);
+    }
+    const tp=summary.thermalPrestress||m.thermalPrestress;
+    if(tp){
+      const tRange=Number.isFinite(tp.tempMin)&&Number.isFinite(tp.tempMax)?`${tp.tempMin.toFixed(1)}–${tp.tempMax.toFixed(1)} °C`:'—';
+      const vmText=Number.isFinite(tp.prestressVmMax)?` · 峰值热预应力 ${(tp.prestressVmMax/1e6).toPrecision(4)} MPa`:'';
+      lines.push(`热-振预应力耦合：参考温度 Tref = ${tp.referenceTemp??20} °C · 结构温度 ${tRange}${vmText}${tp.buckled?' · ⚠ 检测到热屈曲失稳（负特征值）！':''}`);
+      const firstShift=(summary.modes||[]).find(x=>!x.rigid&&Number.isFinite(x.frequencyShiftPct));
+      if(firstShift)lines.push(`热频移对比（首阶弹性模态）：冷态 ${fmt(firstShift.coldFrequency,5)} Hz → 热态 ${fmt(firstShift.frequency,5)} Hz（${firstShift.frequencyShiftPct>=0?'+':''}${firstShift.frequencyShiftPct.toFixed(2)}%）`);
     }
     if(summary.analysis==='harmonic')lines.push(`扫频 ${s.freqMin}–${s.freqMax} Hz · 模态阻尼比 ζ = ${s.dampingRatio} · 叠加 ${(summary.modes||[]).length} 阶模态`);
     if(summary.analysis==='transient')lines.push(`${s.transientMethod==='direct'?'直接积分':`模态叠加（${(summary.modes||[]).length||s.transientModes} 阶）`} · 时长 ${s.endTime} s · Δt = ${fmt(m.timeStep??s.timeStep,6)} s（${m.steps} 步） · 载荷：${LOAD_SHAPES[s.load?.shape]||''} · 瑞利阻尼 α = ${s.rayleighAlpha}，β = ${s.rayleighBeta}`);

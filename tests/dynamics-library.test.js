@@ -65,10 +65,10 @@ test('dynamics-library schema validation, physics formulas and OpenCourant LAW2 
   assert.equal(validated.C,0.022);
 });
 
-test('bundled dynamics/library.json has 31 valid presets, synced library.js mirror and 1-to-1 bindings across all 4 specialty libraries',()=>{
+test('bundled dynamics/library.json has 35 valid presets, synced library.js mirror and 1-to-1 bindings across all 4 specialty libraries',()=>{
   const json=JSON.parse(fs.readFileSync(path.join(root,'dynamics','library.json'),'utf8'));
   const norm=DL.normalize(json);
-  assert.equal(norm.materials.length,31);
+  assert.equal(norm.materials.length,35);
   for(const m of norm.materials){
     const ec=DS.normalizeCard(DL.toExplicitCard(m));
     if(ec.model==='linked')BC.validate(ec.card,m.name);
@@ -137,9 +137,9 @@ test('dynamics material library API and headless browser UI E2E (2D setup, dampi
     server.once('error',reject);server.once('exit',code=>reject(Error('server exit '+code)));
   });
 
-  // Verify GET /api/dynamics-materials returns all 31 presets
+  // Verify GET /api/dynamics-materials returns all 35 presets
   const apiRes=await (await fetch(new URL('/api/dynamics-materials',url))).json();
-  assert.equal(apiRes.materials.length,31);
+  assert.equal(apiRes.materials.length,35);
 
   // Launch headless Chromium/Edge via CDP
   const profileDir=path.join(work,'profile');
@@ -196,7 +196,7 @@ test('dynamics material library API and headless browser UI E2E (2D setup, dampi
     return r.result?.value;
   };
   for(let i=0;i<60;i++){
-    const ready=await evaluate('typeof dynamicsMaterialLibrary !== "undefined" && dynamicsMaterialLibrary.length === 31 && materialLibrary.length > 0');
+    const ready=await evaluate('typeof dynamicsMaterialLibrary !== "undefined" && dynamicsMaterialLibrary.length === 35 && materialLibrary.length > 0');
     if(ready)break;
     await delay(100);
   }
@@ -226,7 +226,7 @@ test('dynamics material library API and headless browser UI E2E (2D setup, dampi
     return { tabHidden, total, steelCount, computedCount, dampW, stressW, boundBranches };
   })()`);
   assert.equal(libCheck.tabHidden,false);
-  assert.equal(libCheck.total,31);
+  assert.equal(libCheck.total,35);
   assert.equal(libCheck.steelCount,9);
   assert.equal(libCheck.computedCount,5);
   assert.ok(libCheck.dampW>0&&libCheck.stressW>0,'Both Rayleigh & Stress preview canvases must render');

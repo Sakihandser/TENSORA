@@ -244,7 +244,8 @@
     const out=[],target={page:'fsi-library'};
     if(!f){out.push(item('error','fluid.missing','请在流体材料库中选择流体。','Choose a fluid from the fluid library.',target));return out;}
     const rho=num(f.density),mu=num(f.viscosity);
-    if(f.category==='liquid'&&(rho<500||rho>20000))out.push(item('warning','fluid.rho',`${f.name}：液体密度 ${fmt(rho)} kg/m³ 不常见（水约 1000），请核对单位。`,`${f.name}: liquid density ${fmt(rho)} kg/m³ is unusual (water ≈ 1000); check the unit.`,target));
+    const isLiquid=['liquid','water','thermal_oil','coolant','liquid_metal'].includes(f.category);
+    if(isLiquid&&(rho<500||rho>20000))out.push(item('warning','fluid.rho',`${f.name}：液体密度 ${fmt(rho)} kg/m³ 不常见（水约 1000），请核对单位。`,`${f.name}: liquid density ${fmt(rho)} kg/m³ is unusual (water ≈ 1000); check the unit.`,target));
     if(f.category==='gas'&&(rho<0.01||rho>300))out.push(item('warning','fluid.rho.gas',`${f.name}：气体密度 ${fmt(rho)} kg/m³ 不常见（空气约 1.2），请核对单位。`,`${f.name}: gas density ${fmt(rho)} kg/m³ is unusual (air ≈ 1.2); check the unit.`,target));
     if(mu>10)out.push(item('warning','fluid.mu',`${f.name}：动力黏度 ${fmt(mu)} Pa·s 极大（甘油约 1.4），是否按 mPa·s 或 cP 填写了？`,`${f.name}: dynamic viscosity ${fmt(mu)} Pa·s is very large (glycerol ≈ 1.4); was it entered in mPa·s or cP?`,target));
     if(f.model==='idealgas'){
@@ -254,11 +255,13 @@
     return out;
   }
   // ctx: {engine, analysis, turbulence, fluid, speed, length, referencePressure, inlets, outlets, farfields,
-  //       solidDensity, relaxation, relaxationFactor, timeStep, steps, cellSize, hasRestraints, dimension}
+  //       solidDensity, relaxation, relaxationFactor, timeStep, steps, cellSize, hasRestraints, dimension,
+  //       buoyancy, hasSolidThermalBc, solidMaterials}
   function checkFsi(c){
     const out=[],page='fsi',f=c.fluid;
     out.push(...checkFluid(f));
     if(!f)return out;
+    const isThermal=c.engine==='cht'||c.engine==='ftsi';
     if(c.engine==='sph'){
       if(f.model!=='incompressible')out.push(item('error','fsi.sph.gas','SPH 显式路径只支持液体，请选择不可压缩液体，气体请改用 SU2 路径。','The SPH path supports liquids only; choose an incompressible liquid or use the SU2 path for gases.',{page:'fsi-library'}));
       if(c.inlets>0)out.push(item('error','fsi.sph.inlet','SPH 显式路径不支持速度入口；请用“流体初速度”给流体赋速度。','The SPH path has no velocity inlet; give the fluid an initial velocity instead.',{page}));
@@ -268,8 +271,22 @@
         `The numerical sound speed ${fmt(c.soundSpeed)} m/s is below ten times the characteristic speed ${fmt(c.characteristic)} m/s; the fluid compresses noticeably and pressures depart from the incompressible solution.`,{page}));
       if(c.stiffStructure)out.push(item('tip','fsi.sph.stiff','结构刚度高（金属），显式时间步远小于流体粒子；“自动”质量缩放会加快计算，但结构惯性被放大，结果只适合准静态评估。','The structure is stiff (metal), so its explicit step is far below the particle step. Automatic mass scaling speeds up the run but inflates structural inertia; results then suit quasi-static assessment only.',{page}));
     }else{
-      if(!c.inlets&&!c.farfields)out.push(item('error','fsi.inlet','流体区至少需要一个速度入口或远场边界。','The fluid needs at least one velocity inlet or far-field boundary.',{page}));
+      if(!c.inlets&&!c.farfields&&!(isThermal&&c.buoyancy))out.push(item('error','fsi.inlet','流体区至少需要一个速度入口或远场边界。','The fluid needs at least one velocity inlet or far-field boundary.',{page}));
       if(c.inlets&&!c.outlets&&!c.farfields)out.push(item('error','fsi.outlet','有速度入口时还需要压力出口或远场边界，否则流体无处流出。','A velocity inlet also needs a pressure outlet or far field, otherwise the fluid has nowhere to go.',{page}));
+      if(isThermal){
+        if(!(num(f.specificHeat)>0)||!(num(f.thermalConductivity)>0)){
+          out.push(item('error','fsi.cht.fluidThermal',`${f.name}：共轭传热需要流体的定压比热容 cp 与导热系数 k（均须大于 0），请在“流体材料库”中补全或选用内置传热工质。`,
+            `${f.name}: conjugate heat transfer requires positive fluid specific heat cp and thermal conductivity k; complete them in the Fluid Library or pick a built-in thermal fluid.`,{page:'fsi-library'}));
+        }
+        if(c.buoyancy&&f.category!=='gas'){
+          out.push(item('warning','fsi.cht.buoyancyLiquid',`${f.name} 不是气体工质：SU2 变密度浮力自然对流基于理想气体状态方程，液体散热建议关闭浮力并设置速度入口（强制对流）。`,
+            `${f.name} is not a gas: SU2 variable-density buoyancy uses the ideal-gas law; for liquid cooling turn buoyancy off and specify a velocity inlet (forced convection).`,{page}));
+        }
+        if(c.analysis==='steady'&&c.hasSolidThermalBc===false){
+          out.push(item('tip','fsi.cht.noHeatSource','尚未设置固体外表面定温或加热热流边界；稳态共轭传热下若无温差驱动，固体将趋近于来流温度。',
+            'No fixed temperature or heat flux is set on the solid exterior; without a thermal source, a steady CHT run equilibrates to the inlet fluid temperature.',{page}));
+        }
+      }
       if(c.speed>0&&c.length>0&&f.viscosity>0){
         const rho=f.model==='idealgas'&&c.referencePressure>0?c.referencePressure/(f.gasConstant*f.temperature):f.density;
         const re=rho*c.speed*c.length/f.viscosity;
@@ -302,7 +319,7 @@
       }
       if(c.engine==='oneway')out.push(item('tip','fsi.oneway','单向耦合假设结构变形不影响流场，变形明显时（位移超过流道尺寸的约 1%）请改用双向耦合。','One-way coupling assumes the deformation does not affect the flow; switch to two-way coupling when displacements exceed about 1% of the flow passage.',{page}));
     }
-    if(c.hasRestraints===false)out.push(item('error','fsi.restraint','结构没有约束，会发生刚体运动。请在结构绘制页（或三维计算页）给结构边界添加固定支撑。','The structure has no restraints and would move as a rigid body. Add supports to its boundary on the Structure page (or in 3D Analysis).',{page:c.dimension===3?'calculation':'home'}));
+    if(c.engine!=='cht'&&c.hasRestraints===false)out.push(item('error','fsi.restraint','结构没有约束，会发生刚体运动。请在结构绘制页（或三维计算页）给结构边界添加固定支撑。','The structure has no restraints and would move as a rigid body. Add supports to its boundary on the Structure page (or in 3D Analysis).',{page:c.dimension===3?'calculation':'home'}));
     return out;
   }
 
@@ -363,6 +380,19 @@
         if(cycles>2e6)out.push(item('warning','dynamics.explicit.cycles',`预计约 ${Math.round(cycles).toLocaleString()} 个显式循环，计算时间很长；可加粗网格或缩短计算时长。`,`About ${Math.round(cycles).toLocaleString()} explicit cycles are expected, which takes very long; coarsen the mesh or shorten the duration.`,{page}));
       }
       if(c.dimension===2)out.push(item('tip','dynamics.explicit.plane','二维显式计算按平面应变单层薄片求解，对应垂直纸面无限长的柱体（如圆盘 = 圆柱）。','2D explicit runs use a plane-strain slab, i.e. bodies infinitely long out of plane (a disk is a cylinder).',{page}));
+    }
+    if(s.thermalPrestress?.enabled){
+      if(c.analysis==='explicit'){
+        out.push(item('error','dynamics.thermal.explicit','热预应力与温变刚度联动仅支持 CalculiX 隐式模态、谐响应和瞬态分析。','Thermal pre-stress coupling is supported for CalculiX modal, harmonic and implicit transient analyses only.',{page}));
+      }else{
+        if(!c.restraints)out.push(item('tip','dynamics.thermal.free','当前无机械位移约束：均匀受热时结构自由膨胀几乎不产生热预应力，频率变化主要来自温变弹性模量 E(T)。',
+          'No displacement restraints: under uniform heating the body expands freely with minimal thermal pre-stress, so frequency shifts come mainly from E(T).',{page}));
+        const missingAlpha=(c.materials||[]).filter(m=>!(num(m.thermalExpansion)>0)&&!(num(s.thermalPrestress.materials?.[m.id]?.thermalExpansion)>0));
+        if(missingAlpha.length){
+          out.push(item('warning','dynamics.thermal.alpha',`${missingAlpha.map(name).join('、')} 缺少线膨胀系数 α，将按默认 12×10⁻⁶/K 估算；建议在基础材料库或热力材料库中完善。`,
+            `${missingAlpha.map(name).join(', ')}: missing thermal expansion α (defaults to 12×10⁻⁶/K); complete it in the base or thermo material library.`,{page:'materials'}));
+        }
+      }
     }
     return out;
   }

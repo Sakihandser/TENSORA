@@ -106,12 +106,14 @@ function collectFsiPreflight(){
   const fluidElements=sizes.count?Math.max(1,Math.round(sizes.count*fluidArea/Math.max(fluidArea+solid.regions.reduce((a,r)=>a+(Number(r.area)||0),0),1e-30))):0;
   if(scene.mesh?.elements?.length&&fsiBoundaryCurves().some(({id})=>!fsiState().boundaries[id]))
     findings.push(preflightFinding('tip','fsi.walls.default','未指定类型的流体边界按无滑移壁面处理。'));
+  const hasSolidThermalBc=Object.values(fsiState().solidThermalBoundaries||{}).some(b=>b&&b.kind&&b.kind!=='adiabatic');
   findings.push(...CalcRules.checkFsi({dimension:2,engine:form.engine,analysis:form.analysis,turbulence:form.turbulence,fluid:fsiSelectedFluid(),
     speed:speeds.length?Math.max(...speeds):0,length:sizes.shorter,referencePressure:form.referencePressure,
     inlets:kinds.inlet,outlets:kinds.outlet,farfields:kinds.farfield,
     solidDensity:Math.min(...solid.materials.map(m=>Number(m.density)).filter(v=>v>0),Infinity),
     relaxation:form.relaxation,relaxationFactor:form.relaxationFactor,timeStep:form.timeStep,steps:form.steps,
-    cellSize:fluidElements?Math.sqrt(fluidArea/fluidElements):0,hasRestraints:preflightRestraints2d().any}));
+    cellSize:fluidElements?Math.sqrt(fluidArea/fluidElements):0,hasRestraints:preflightRestraints2d().any,
+    buoyancy:Boolean(form.buoyancy),hasSolidThermalBc}));
   if(!scene.mesh?.elements?.length)findings.push({...preflightFinding('error','fsi.mesh','尚未生成网格：请在基础计算页划分网格。'),target:{page:'calculation',focus:'calculationAutoMesh'}});
   return findings;
 }
@@ -120,7 +122,7 @@ function collectFsiPreflight(){
 function collectDynamicsPreflight(){
   const findings=[];
   let state;try{state=readDynamicsForm();}catch(error){return [preflightFinding('error','dynamics.settings',error.message)];}
-  const settings={...state.form,load:state.load,gravity:state.gravity,walls:state.walls,explicitLoads:state.form.explicitLoads};
+  const settings={...state.form,load:state.load,gravity:state.gravity,walls:state.walls,explicitLoads:state.form.explicitLoads,thermalPrestress:state.thermalPrestress};
   try{if(['transient','explicit'].includes(state.analysis))settings.load=dynamicsLoad(state);}catch(error){findings.push(preflightFinding('error','dynamics.load',error.message));}
   const {regions,materials,unassigned}=preflightRegions2d();
   const mesh=dynamicsMesh();

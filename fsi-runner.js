@@ -11,17 +11,19 @@ const {buildFsiInputs,mfemInput}=require('./fsi-deck');
 const {prepare}=require('./fsi-model');
 const {readVtk,execute}=require('./blast3d-runner');
 const {runSph,openCourantAvailable}=require('./fsi-sph');
+const {runChtFtsi}=require('./fsi-cht');
 const RunControl=require('./run-control');
 
 const SU2=path.join(__dirname,'third_party','su2','runtime-win-x64','SU2_CFD.exe');
 const MFEM=path.join(__dirname,'third_party','mfem','runtime-win-x64','mfem_fsi.exe');
+const CCX=path.join(__dirname,'third_party','calculix','bin','ccx.exe');
 const RUNS=path.join(__dirname,'calculation-data','fsi');
 const KEEP_RUNS=8;
 const FLUID_FIELDS=['pressure','vx','vy','vz','vmag','vorticity','q','density','temperature','mach','cp'];
 const SOLID_FIELDS=['sxx','syy','szz','sxy','syz','sxz','vm'];
 const COMMON_FIELDS=['ux','uy','uz','umag'];
 
-function available(){return {su2:existsSync(SU2),mfem:existsSync(MFEM),opencourant:openCourantAvailable()};}
+function available(){return {su2:existsSync(SU2),mfem:existsSync(MFEM),calculix:existsSync(CCX),opencourant:openCourantAvailable()};}
 
 // SU2 ASCII restart / surface CSV: "PointID","x","y",... rows.
 async function readCsv(file){
@@ -178,6 +180,9 @@ async function runFsiSph(payload,{signal,onProgress,timeoutMs,runsDirectory}){
 
 async function runFsi(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runsDirectory=RUNS}={}){
   if(payload?.settings?.engine==='sph')return runFsiSph(payload,{signal,onProgress,timeoutMs,runsDirectory});
+  if(payload?.settings?.engine==='cht'||payload?.settings?.engine==='ftsi'){
+    return runChtFtsi(payload,{signal,onProgress,timeoutMs,runsDirectory,prepareModel:prepare,pruneRuns});
+  }
   const state=available();
   if(!state.su2)throw Error('项目内缺少 SU2 运行时，请恢复 third_party/su2/runtime-win-x64/SU2_CFD.exe。');
   const started=RunControl.now();

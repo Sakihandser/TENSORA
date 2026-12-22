@@ -160,6 +160,8 @@ export function createThermoPanel(ctx){
     const radOpt=$('solid3dThermoBcKind').querySelector('option[value="radiation"]');
     if(radOpt)radOpt.disabled=mfem;
     $('solid3dRunThermo').textContent={steady:'运行三维稳态热力耦合',transient:'运行三维瞬态热力耦合',thermal:transient?'运行三维瞬态传热':'运行三维稳态传热'}[analysis];
+    const fsiHint=$('solid3dThermoFsiHint');
+    if(fsiHint)fsiHint.hidden=!window.tensoraMultiphysics?.isCouplingActive('fsi-thermo');
   }
 
   const numInput=(val,onChange,min=null)=>{
@@ -376,6 +378,7 @@ export function createThermoPanel(ctx){
     const curve=$('solid3dThermoCurveSelect');curve.replaceChildren();
     for(const c of UI.curves(summary))curve.add(new Option(c.label,c.key));
     renderStepTable();
+    window.tensoraMultiphysics?.setLastThermoRun(3,summary);
     updateResultControls();
     if(start>=0)await showFrame(start);
     else{$('solid3dThermoSummary').textContent=summary.termination?.message||'';ctx.draw();}
@@ -475,6 +478,8 @@ export function createThermoPanel(ctx){
     if(!has)$('solid3dThermoSummary').textContent='请在三维热力耦合设置页运行计算。';
     $('solid3dThermoRunInfo').textContent=UI.runInfo(run);
     $('solid3dThermoCurveWrap').hidden=!has||!UI.curves(run).length;
+    const sendBtn=$('solid3dThermoSendToDynamics');
+    if(sendBtn)sendBtn.hidden=!has||!window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics');
     updateFrameButtons();
   }
   function stopPlayback(){
@@ -590,6 +595,13 @@ export function createThermoPanel(ctx){
     const ok=await UI.exportCurveCsv(run,$('solid3dThermoCurveSelect').value,null,null);
     if(ok)ctx.status('三维热力耦合曲线 CSV 已导出。');
   }));
+  $('solid3dThermoSendToDynamics')?.addEventListener('click',()=>{
+    if(!run?.runId)return;
+    window.tensoraMultiphysics?.setLastThermoRun(3,run);
+    ctx.sendToDynamics?.(run);
+    ctx.setPage('dynamics');
+  });
+  window.addEventListener('tensora-multiphysics-changed',()=>{syncForm();updateResultControls();});
   window.addEventListener('tensora-thermo-materials-changed',()=>renderLists());
 
   try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(saved)restore(saved);}catch{/* ignore */}
@@ -601,7 +613,7 @@ export function createThermoPanel(ctx){
     currentIndex:()=>frame?.index??-1,displayScale,drawCurve,
     goToFrame:index=>{stopPlayback();return showFrame(index);},
     stopPlayback,abort:()=>{request?.abort();stopPlayback();},
-    meshChanged:()=>{run=null;frame=null;cache.clear();faces={};heatSources={};stopPlayback();renderStepTable();renderLists();updateResultControls();},
+    meshChanged:()=>{run=null;frame=null;cache.clear();faces={};heatSources={};window.tensoraMultiphysics?.setLastThermoRun(3,null);stopPlayback();renderStepTable();renderLists();updateResultControls();},
     context:()=>({faces,heatSources,cards,materials:materials()})
   };
 }

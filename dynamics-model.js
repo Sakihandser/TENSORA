@@ -29,7 +29,11 @@ function from3d(solid){
     const id=String(raw.id);
     if(!indexOf.has(id)){
       const m={id,name:raw.name||id,E:Number(raw.elasticModulus)*1e9,nu:Number(raw.poissonRatio),rho:Number(raw.density)||0,
-        yieldStrength:Number(raw.yieldStrength)>0?Number(raw.yieldStrength)*1e6:0,color:raw.color||null};
+        yieldStrength:Number(raw.yieldStrength)>0?Number(raw.yieldStrength)*1e6:0,
+        thermalConductivity:raw.thermalConductivity!=null?Number(raw.thermalConductivity):null,
+        specificHeat:raw.specificHeat!=null?Number(raw.specificHeat):null,
+        thermalExpansion:raw.thermalExpansion!=null?Number(raw.thermalExpansion)*1e-6:null,
+        color:raw.color||null};
       checkMaterial(m);indexOf.set(id,materials.length);materials.push(m);
     }
     const entry={index:indexOf.get(id),material:raw};
@@ -43,7 +47,8 @@ function from3d(solid){
     if(tetData(e.map(n=>mesh.nodes[n])).orientation<0)[e[1],e[2]]=[e[2],e[1]];
     return e;
   });
-  return {dimension:3,coords:mesh.nodes.map(p=>[p[0],p[1],p[2]]),elements,elementMaterial,materials,force,fixed,
+  const boundaries=Array.isArray(mesh.surfaces)?mesh.surfaces.map(s=>({id:`S${s.id}`,faces:s.triangles})):[];
+  return {dimension:3,coords:mesh.nodes.map(p=>[p[0],p[1],p[2]]),elements,elementMaterial,materials,force,fixed,boundaries,
     volumes:mesh.tets.map((_,i)=>String(mesh.tetVolumes?.[i]??'0'))};
 }
 
@@ -75,7 +80,11 @@ function from2d(model){
     const id=String(base.id??e.materialNo??'legacy');
     if(!indexOf.has(id)){
       const m={id,name:base.name||`材料 ${e.materialNo}`,E:Number(e.elasticModulus),nu:Number(e.poissonRatio),
-        rho:Number(base.density??e.density)||0,yieldStrength:Number(base.yieldStrength??e.yieldStrength)||0,materialNo:e.materialNo};
+        rho:Number(base.density??e.density)||0,yieldStrength:Number(base.yieldStrength??e.yieldStrength)||0,
+        thermalConductivity:base.thermalConductivity!=null?Number(base.thermalConductivity):null,
+        specificHeat:base.specificHeat!=null?Number(base.specificHeat):null,
+        thermalExpansion:base.thermalExpansion!=null?Number(base.thermalExpansion)*1e-6:null,
+        materialNo:e.materialNo};
       checkMaterial(m);indexOf.set(id,materials.length);materials.push(m);
     }
     const m=materials[indexOf.get(id)];
@@ -84,7 +93,7 @@ function from2d(model){
     return ids;
   });
   return {dimension:2,coords,elements:list,elementMaterial,materials,force,fixed,nodeNo:nodes.map(n=>n.nodeNo),
-    elementNo:elements.map(e=>e.elementNo),source:model};
+    elementNo:elements.map(e=>e.elementNo),boundaries:Array.isArray(model.boundaries)?model.boundaries:[],source:model};
 }
 
 function fromPayload(payload){

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "revision": 1,
-  "updatedAt": "2026-12-16T01:24:47.745Z",
+  "revision": 2,
+  "updatedAt": "2026-12-22T09:48:45.736Z",
   "materials": [
     {
       "id": "thermo-q235-ec3",
@@ -2344,6 +2344,238 @@
       "source": "SKB BHK 低碱密实回填混凝土常温参数（E0 = 42.6 GPa）；地下处置库热工参考",
       "notes": "对应基础库回填混凝土（E0 = 42.6 GPa，ν = 0.22，k0 = 1.6 W/(m·K)），适用于核废料/地下洞室回填结构长期热力耦合参考分析。",
       "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "thermo-al6063-t5-heatsink",
+      "name": "6063-T5 散热铝型材（高导热散热器 · 20–300 °C）",
+      "category": "heatsink",
+      "color": "#6b9ac4",
+      "card": {
+        "model": "plastic",
+        "thermalConductivity": 209,
+        "specificHeat": 900,
+        "thermalExpansion": 0.0000234,
+        "emissivity": 0.25,
+        "maxTemp": 300,
+        "density": 2700,
+        "elasticModulus": 68900000000,
+        "poissonRatio": 0.33,
+        "yieldStress": 145000000,
+        "tangentModulus": 600000000,
+        "inelasticHeatFraction": 0.9,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 209,
+            "specificHeat": 900,
+            "thermalExpansion": 0.0000234,
+            "elasticModulus": 68900000000,
+            "poissonRatio": 0.33,
+            "yieldStress": 145000000,
+            "tangentModulus": 600000000
+          },
+          {
+            "temp": 100,
+            "thermalConductivity": 205,
+            "specificHeat": 938,
+            "thermalExpansion": 0.000024,
+            "elasticModulus": 66000000000,
+            "poissonRatio": 0.33,
+            "yieldStress": 135000000,
+            "tangentModulus": 550000000
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 198,
+            "specificHeat": 985,
+            "thermalExpansion": 0.000025,
+            "elasticModulus": 60500000000,
+            "poissonRatio": 0.34,
+            "yieldStress": 102000000,
+            "tangentModulus": 450000000
+          },
+          {
+            "temp": 300,
+            "thermalConductivity": 190,
+            "specificHeat": 1030,
+            "thermalExpansion": 0.0000262,
+            "elasticModulus": 51000000000,
+            "poissonRatio": 0.35,
+            "yieldStress": 48000000,
+            "tangentModulus": 250000000
+          }
+        ]
+      },
+      "source": "ASM Handbook Vol. 2 — Properties of 6063-T5 Aluminum Extrusion Alloy",
+      "notes": "最常用风冷/液冷挤压铝散热片合金，导热系数高达 209 W/(m·K)，显著高于结构级 6061-T6（167 W/(m·K)）。",
+      "updatedAt": "2026-12-22T09:48:45.739Z"
+    },
+    {
+      "id": "thermo-aln-ceramic",
+      "name": "氮化铝陶瓷基板 AlN（高导热绝缘 · 20–600 °C）",
+      "category": "heatsink",
+      "color": "#c9b896",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 180,
+        "specificHeat": 740,
+        "thermalExpansion": 0.0000045,
+        "emissivity": 0.85,
+        "maxTemp": 1000,
+        "density": 3260,
+        "elasticModulus": 330000000000,
+        "poissonRatio": 0.24,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 180,
+            "specificHeat": 740,
+            "thermalExpansion": 0.0000045,
+            "elasticModulus": 330000000000,
+            "poissonRatio": 0.24
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 135,
+            "specificHeat": 940,
+            "thermalExpansion": 0.000005,
+            "elasticModulus": 325000000000,
+            "poissonRatio": 0.24
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 102,
+            "specificHeat": 1060,
+            "thermalExpansion": 0.0000054,
+            "elasticModulus": 318000000000,
+            "poissonRatio": 0.24
+          },
+          {
+            "temp": 600,
+            "thermalConductivity": 82,
+            "specificHeat": 1120,
+            "thermalExpansion": 0.0000057,
+            "elasticModulus": 310000000000,
+            "poissonRatio": 0.24
+          }
+        ]
+      },
+      "source": "Shackelford & Alexander, CRC Materials Science and Engineering Handbook (AlN)",
+      "notes": "IGBT / SiC 功率模块与射频封装首选高导热电绝缘基板，热膨胀系数与单晶硅接近，抗热失配性能优异。",
+      "updatedAt": "2026-12-22T09:48:45.739Z"
+    },
+    {
+      "id": "thermo-fr4-pcb",
+      "name": "FR-4 环氧玻璃布 PCB 基板（20–140 °C）",
+      "category": "heatsink",
+      "color": "#3c8c5a",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 0.35,
+        "specificHeat": 1150,
+        "thermalExpansion": 0.000016,
+        "emissivity": 0.88,
+        "maxTemp": 140,
+        "density": 1850,
+        "elasticModulus": 22000000000,
+        "poissonRatio": 0.18,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 0.35,
+            "specificHeat": 1150,
+            "thermalExpansion": 0.000016,
+            "elasticModulus": 22000000000,
+            "poissonRatio": 0.18
+          },
+          {
+            "temp": 80,
+            "thermalConductivity": 0.36,
+            "specificHeat": 1240,
+            "thermalExpansion": 0.0000175,
+            "elasticModulus": 20000000000,
+            "poissonRatio": 0.19
+          },
+          {
+            "temp": 140,
+            "thermalConductivity": 0.37,
+            "specificHeat": 1340,
+            "thermalExpansion": 0.000022,
+            "elasticModulus": 13000000000,
+            "poissonRatio": 0.22
+          }
+        ]
+      },
+      "source": "IPC-4101 / JEDEC JESD51-7 FR-4 PCB Thermal & Mechanical Reference",
+      "notes": "印刷电路板典型等效各向同性参数（玻璃化转变温度 Tg ≈ 135 °C），用于电子热管理与热-振可靠性分析。",
+      "updatedAt": "2026-12-22T09:48:45.739Z"
+    },
+    {
+      "id": "thermo-tim-silicone-pad",
+      "name": "高导热硅胶界面垫片 TIM（6 W/(m·K) · 20–180 °C）",
+      "category": "heatsink",
+      "color": "#5fa8a8",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 6,
+        "specificHeat": 1100,
+        "thermalExpansion": 0.00012,
+        "emissivity": 0.9,
+        "maxTemp": 180,
+        "density": 3100,
+        "elasticModulus": 4000000,
+        "poissonRatio": 0.45,
+        "tempTable": []
+      },
+      "source": "典型氧化铝/氮化硼填充导热硅胶垫片工程参数（ASTM D5470）",
+      "notes": "用于芯片-散热器间隙热界面层，柔顺低模量吸收热失配变形同时建立低热阻通路。",
+      "updatedAt": "2026-12-22T09:48:45.739Z"
+    },
+    {
+      "id": "thermo-graphite-spreader",
+      "name": "高导热石墨散热片（等效导热 350 W/(m·K) · 20–400 °C）",
+      "category": "heatsink",
+      "color": "#39434d",
+      "card": {
+        "model": "elastic",
+        "thermalConductivity": 350,
+        "specificHeat": 710,
+        "thermalExpansion": 0.000004,
+        "emissivity": 0.82,
+        "maxTemp": 400,
+        "density": 2100,
+        "elasticModulus": 15000000000,
+        "poissonRatio": 0.22,
+        "tempTable": [
+          {
+            "temp": 20,
+            "thermalConductivity": 350,
+            "specificHeat": 710,
+            "thermalExpansion": 0.000004,
+            "elasticModulus": 15000000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 200,
+            "thermalConductivity": 280,
+            "specificHeat": 1150,
+            "thermalExpansion": 0.0000043,
+            "elasticModulus": 15000000000,
+            "poissonRatio": 0.22
+          },
+          {
+            "temp": 400,
+            "thermalConductivity": 220,
+            "specificHeat": 1480,
+            "thermalExpansion": 0.0000046,
+            "elasticModulus": 14500000000,
+            "poissonRatio": 0.22
+          }
+        ]
+      },
+      "source": "CRC Handbook / 高导热石墨片均温板工程手册",
+      "notes": "消费电子与高热流功率器件均温扩散层（各向同性面内等效导热参考值）。",
+      "updatedAt": "2026-12-22T09:48:45.739Z"
     }
   ]
 }

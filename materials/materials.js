@@ -5,11 +5,12 @@
 */
 window.PROJECT_MATERIAL_LIBRARY = {
   "version": 1,
-  "updatedAt": "2026-12-16T01:24:47.745Z",
+  "updatedAt": "2026-12-22T09:48:45.742Z",
   "materials": [
     {
       "id": "mat-q235-steel",
       "name": "Q235钢",
+      "category": "steel",
       "elasticModulus": 200,
       "poissonRatio": 0.26,
       "density": 7850,
@@ -59,6 +60,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-astm-a36-steel",
       "name": "A36钢",
+      "category": "steel",
       "elasticModulus": 200,
       "poissonRatio": 0.26,
       "density": 7850,
@@ -101,6 +103,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-aisi-1045-steel",
       "name": "45钢",
+      "category": "steel",
       "elasticModulus": 200,
       "poissonRatio": 0.29,
       "density": 7870,
@@ -142,6 +145,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-aisi-304-stainless",
       "name": "304不锈钢",
+      "category": "steel",
       "elasticModulus": 193,
       "poissonRatio": 0.305,
       "density": 8000,
@@ -190,6 +194,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-aisi-316l-stainless",
       "name": "316L不锈钢",
+      "category": "steel",
       "elasticModulus": 200,
       "poissonRatio": 0.3,
       "density": 7900,
@@ -238,6 +243,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-al-6061-t6",
       "name": "6061-T6铝合金",
+      "category": "nonferrous",
       "elasticModulus": 68.9,
       "poissonRatio": 0.33,
       "density": 2700,
@@ -285,6 +291,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-c30-concrete",
       "name": "C30混凝土",
+      "category": "concrete",
       "elasticModulus": 32.837,
       "poissonRatio": 0.2,
       "density": 2500,
@@ -332,6 +339,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-c40-concrete",
       "name": "C40混凝土",
+      "category": "concrete",
       "elasticModulus": 35.22,
       "poissonRatio": 0.2,
       "density": 2500,
@@ -377,6 +385,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-ht200-gray-cast-iron",
       "name": "HT200灰铸铁",
+      "category": "steel",
       "elasticModulus": 100,
       "poissonRatio": 0.26,
       "density": 7150,
@@ -419,6 +428,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-qt450-10-ductile-iron",
       "name": "QT450-10球墨铸铁",
+      "category": "steel",
       "elasticModulus": 169,
       "poissonRatio": 0.275,
       "density": 7100,
@@ -460,6 +470,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-c11000-copper",
       "name": "C11000紫铜",
+      "category": "nonferrous",
       "elasticModulus": 117,
       "poissonRatio": 0.34,
       "density": 8940,
@@ -501,6 +512,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-c28000-brass",
       "name": "C28000黄铜",
+      "category": "nonferrous",
       "elasticModulus": 117,
       "poissonRatio": 0.34,
       "density": 8390,
@@ -541,6 +553,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-ti-6al-4v",
       "name": "Ti-6Al-4V钛合金",
+      "category": "nonferrous",
       "elasticModulus": 114,
       "poissonRatio": 0.32,
       "density": 4420,
@@ -582,6 +595,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "thesis43-granite",
       "name": "花岗岩（博士论文）",
+      "category": "rock",
       "elasticModulus": 51.166,
       "poissonRatio": 0.168,
       "density": 2660,
@@ -646,6 +660,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "thesis43-sandstone",
       "name": "青砂岩",
+      "category": "rock",
       "elasticModulus": 23.714,
       "poissonRatio": 0.188,
       "density": 2340,
@@ -710,6 +725,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-blanco-mera",
       "name": "花岗岩（Pérez-Rey 2024）",
+      "category": "rock",
       "elasticModulus": 52.4,
       "poissonRatio": 0.28,
       "density": 2590,
@@ -754,6 +770,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-cotta-parallel",
       "name": "砂岩",
+      "category": "rock",
       "elasticModulus": 10.8,
       "poissonRatio": 0.18,
       "density": 2060,
@@ -796,6 +813,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-marble-wang2023",
       "name": "大理岩",
+      "category": "rock",
       "elasticModulus": 68.3,
       "poissonRatio": 0.17,
       "density": 2700,
@@ -836,6 +854,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-limestone-wang2023",
       "name": "石灰岩",
+      "category": "rock",
       "elasticModulus": 56.3,
       "poissonRatio": 0.2,
       "density": 2760,
@@ -878,6 +897,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-reef-limestone-wang2023",
       "name": "珊瑚礁灰岩",
+      "category": "rock",
       "elasticModulus": 5.93,
       "poissonRatio": 0.25,
       "density": 980,
@@ -918,6 +938,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-gypsum-wang2023",
       "name": "石膏",
+      "category": "concrete",
       "elasticModulus": 9.44,
       "poissonRatio": 0.3,
       "density": 1140,
@@ -958,6 +979,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-dmc-printed-gypsum",
       "name": "打印石膏",
+      "category": "concrete",
       "elasticModulus": 0.6,
       "poissonRatio": 0.2,
       "density": 1290,
@@ -999,6 +1021,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-notched-concrete-beam",
       "name": "混凝土",
+      "category": "concrete",
       "elasticModulus": 35,
       "poissonRatio": 0.2,
       "density": 2400,
@@ -1042,6 +1065,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-eccentric-hole-mortar",
       "name": "水泥砂浆",
+      "category": "concrete",
       "elasticModulus": 5.982,
       "poissonRatio": 0.22,
       "density": 2140,
@@ -1085,6 +1109,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
     {
       "id": "mat-skb-bhk-backfill",
       "name": "回填混凝土",
+      "category": "concrete",
       "elasticModulus": 42.6,
       "poissonRatio": 0.22,
       "density": 2400,
@@ -1126,6 +1151,170 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "notes": "SKB R-19-12 表 6-4 的 BHK 回填混凝土参数。密度与弹性常数为该算例采用值。",
       "createdAt": "2026-11-12T08:26:45.096Z",
       "updatedAt": "2026-11-17T12:55:58.967Z"
+    },
+    {
+      "id": "mat-al-6063-t5",
+      "name": "6063-T5散热铝型材",
+      "category": "heatsink",
+      "elasticModulus": 68.9,
+      "poissonRatio": 0.33,
+      "density": 2700,
+      "yieldStrength": 145,
+      "tensileStrength": 186,
+      "compressiveStrength": null,
+      "strengthCriterion": 4,
+      "fractureEnergy": null,
+      "thermalConductivity": 209,
+      "specificHeat": 900,
+      "thermalExpansion": 23.4,
+      "blastConstitutive": null,
+      "deformationMaterialId": "def-al-6063-t5",
+      "deformationMaterialIds": [
+        "def-al-6063-t5"
+      ],
+      "blastMaterialId": "blast-al-6063-t5",
+      "blastMaterialIds": [
+        "blast-al-6063-t5"
+      ],
+      "thermoMaterialId": "thermo-al6063-t5-heatsink",
+      "thermoMaterialIds": [
+        "thermo-al6063-t5-heatsink"
+      ],
+      "dynamicsMaterialId": "dyn-al6063-t5",
+      "dynamicsMaterialIds": [
+        "dyn-al6063-t5"
+      ],
+      "color": "#6b9ac4",
+      "sourceUrl": "https://www.matweb.com/",
+      "sourceUrls": [
+        "https://www.matweb.com/"
+      ],
+      "notes": "挤压铝散热片与液冷冷板标准合金，高导热系数 k = 209 W/(m·K)，适合流-热-固共轭散热分析。",
+      "createdAt": "2026-12-22T09:48:45.743Z",
+      "updatedAt": "2026-12-22T09:48:45.743Z"
+    },
+    {
+      "id": "mat-aln-ceramic",
+      "name": "氮化铝陶瓷基板AlN",
+      "category": "heatsink",
+      "elasticModulus": 330,
+      "poissonRatio": 0.24,
+      "density": 3260,
+      "yieldStrength": null,
+      "tensileStrength": 300,
+      "compressiveStrength": 2100,
+      "strengthCriterion": 1,
+      "fractureEnergy": 40,
+      "thermalConductivity": 180,
+      "specificHeat": 740,
+      "thermalExpansion": 4.5,
+      "blastConstitutive": null,
+      "deformationMaterialId": "def-aln-ceramic",
+      "deformationMaterialIds": [
+        "def-aln-ceramic"
+      ],
+      "blastMaterialId": "blast-aln-ceramic",
+      "blastMaterialIds": [
+        "blast-aln-ceramic"
+      ],
+      "thermoMaterialId": "thermo-aln-ceramic",
+      "thermoMaterialIds": [
+        "thermo-aln-ceramic"
+      ],
+      "dynamicsMaterialId": "dyn-aln-ceramic",
+      "dynamicsMaterialIds": [
+        "dyn-aln-ceramic"
+      ],
+      "color": "#c9b896",
+      "sourceUrl": "https://www.matweb.com/",
+      "sourceUrls": [
+        "https://www.matweb.com/"
+      ],
+      "notes": "高导热绝缘电子封装陶瓷基板，导热系数约 180 W/(m·K)，线膨胀系数与硅匹配，脆性按第一强度理论校核。",
+      "createdAt": "2026-12-22T09:48:45.743Z",
+      "updatedAt": "2026-12-22T09:48:45.743Z"
+    },
+    {
+      "id": "mat-fr4-pcb",
+      "name": "FR-4电路板基板",
+      "category": "heatsink",
+      "elasticModulus": 22,
+      "poissonRatio": 0.18,
+      "density": 1850,
+      "yieldStrength": null,
+      "tensileStrength": 310,
+      "compressiveStrength": 415,
+      "strengthCriterion": 1,
+      "fractureEnergy": null,
+      "thermalConductivity": 0.35,
+      "specificHeat": 1150,
+      "thermalExpansion": 16,
+      "blastConstitutive": null,
+      "deformationMaterialId": "def-fr4-pcb",
+      "deformationMaterialIds": [
+        "def-fr4-pcb"
+      ],
+      "blastMaterialId": "blast-fr4-pcb",
+      "blastMaterialIds": [
+        "blast-fr4-pcb"
+      ],
+      "thermoMaterialId": "thermo-fr4-pcb",
+      "thermoMaterialIds": [
+        "thermo-fr4-pcb"
+      ],
+      "dynamicsMaterialId": "dyn-fr4-pcb",
+      "dynamicsMaterialIds": [
+        "dyn-fr4-pcb"
+      ],
+      "color": "#3c8c5a",
+      "sourceUrl": "https://www.ipc.org/",
+      "sourceUrls": [
+        "https://www.ipc.org/"
+      ],
+      "notes": "电子电路板 FR-4 环氧玻璃布层压板，适合 PCB 风冷散热、热翘曲与热-振可靠性多物理场分析。",
+      "createdAt": "2026-12-22T09:48:45.743Z",
+      "updatedAt": "2026-12-22T09:48:45.743Z"
+    },
+    {
+      "id": "mat-silicon-chip",
+      "name": "单晶硅芯片Si",
+      "category": "heatsink",
+      "elasticModulus": 165,
+      "poissonRatio": 0.22,
+      "density": 2329,
+      "yieldStrength": null,
+      "tensileStrength": 170,
+      "compressiveStrength": 1000,
+      "strengthCriterion": 1,
+      "fractureEnergy": 10,
+      "thermalConductivity": 148,
+      "specificHeat": 705,
+      "thermalExpansion": 2.6,
+      "blastConstitutive": null,
+      "deformationMaterialId": "def-silicon-chip",
+      "deformationMaterialIds": [
+        "def-silicon-chip"
+      ],
+      "blastMaterialId": "blast-silicon-chip",
+      "blastMaterialIds": [
+        "blast-silicon-chip"
+      ],
+      "thermoMaterialId": "thermo-silicon-wafer",
+      "thermoMaterialIds": [
+        "thermo-silicon-wafer"
+      ],
+      "dynamicsMaterialId": "dyn-silicon-chip",
+      "dynamicsMaterialIds": [
+        "dyn-silicon-chip"
+      ],
+      "color": "#526278",
+      "sourceUrl": "https://www.nist.gov/",
+      "sourceUrls": [
+        "https://www.nist.gov/"
+      ],
+      "notes": "半导体芯片单晶硅（等效各向同性参考），高导热、超低膨胀，适用于芯片流-热-固散热与热应力仿真。",
+      "createdAt": "2026-12-22T09:48:45.743Z",
+      "updatedAt": "2026-12-22T09:48:45.743Z"
     }
   ],
   "deformationMaterials": [
@@ -2072,6 +2261,62 @@ window.PROJECT_MATERIAL_LIBRARY = {
       },
       "sourceUrl": "https://www.sciencedirect.com/science/article/abs/pii/S0020740306002499",
       "notes": "奥氏体 316L 不锈钢室温 J2 弹塑性参考卡（σy = 290 MPa，与基础材料库名义屈服一致，强加工硬化斜率 H = 2.0 GPa，参考失效应变 0.12，仅作工程参考）。"
+    },
+    {
+      "id": "def-al-6063-t5",
+      "name": "6063-T5散热铝-J2塑性",
+      "card": {
+        "model": "plastic",
+        "yieldStress": 145000000,
+        "hardening": 650000000,
+        "criticalPlasticStrain": 0.12,
+        "fractureEnergy": 15000,
+        "fractureLength": 0.01
+      },
+      "sourceUrl": "https://asm.matweb.com",
+      "notes": "6063-T5 散热器挤压铝材 J2 弹塑性本构（σy=145 MPa，σu=185 MPa）。"
+    },
+    {
+      "id": "def-aln-ceramic",
+      "name": "氮化铝AlN-AT2脆性相场",
+      "card": {
+        "model": "phaseField",
+        "yieldStress": 300000000,
+        "hardening": 1000000000,
+        "criticalPlasticStrain": 0.01,
+        "fractureEnergy": 35,
+        "fractureLength": 0.002
+      },
+      "sourceUrl": "https://matweb.com",
+      "notes": "氮化铝陶瓷脆性断裂参考卡（KIc ≈ 3.2 MPa·m^0.5 → Gc ≈ 35 J/m²）。"
+    },
+    {
+      "id": "def-fr4-pcb",
+      "name": "FR-4覆铜板-J2等效塑性",
+      "card": {
+        "model": "plastic",
+        "yieldStress": 180000000,
+        "hardening": 900000000,
+        "criticalPlasticStrain": 0.025,
+        "fractureEnergy": 1200,
+        "fractureLength": 0.005
+      },
+      "sourceUrl": "https://ipc.org",
+      "notes": "FR-4 环氧玻纤基板等效面内力学本构。"
+    },
+    {
+      "id": "def-silicon-chip",
+      "name": "单晶硅芯片-AT2脆性相场",
+      "card": {
+        "model": "phaseField",
+        "yieldStress": 250000000,
+        "hardening": 1000000000,
+        "criticalPlasticStrain": 0.005,
+        "fractureEnergy": 6,
+        "fractureLength": 0.001
+      },
+      "sourceUrl": "https://doi.org/10.1109/JMEMS.2009.2039697",
+      "notes": "单晶硅脆性解理断裂参考卡（KIc ≈ 0.9 MPa·m^0.5 → Gc ≈ 5–6 J/m²）。"
     }
   ],
   "blastMaterials": [
@@ -3183,6 +3428,87 @@ window.PROJECT_MATERIAL_LIBRARY = {
         }
       },
       "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "blast-al-6063-t5",
+      "name": "6063-T5散热铝-Johnson–Cook",
+      "sourceUrl": "https://asm.matweb.com",
+      "notes": "Al 6063-T5 Johnson–Cook（LAW2）参考冲击卡。",
+      "card": {
+        "model": "jc",
+        "a": 145000000,
+        "b": 110000000,
+        "n": 0.35,
+        "C": 0.002,
+        "rate0": 1,
+        "m": 1.3,
+        "tMelt": 928,
+        "tRef": 293,
+        "rhoCp": 2430000,
+        "epsMax": 0.15,
+        "sigMax": 0,
+        "tension": 800000000,
+        "failure": {
+          "enabled": false,
+          "strainStart": 0.0002,
+          "strainEnd": 0.001
+        }
+      },
+      "updatedAt": "2026-12-22T00:00:00.000Z"
+    },
+    {
+      "id": "blast-aln-ceramic",
+      "name": "氮化铝AlN-Drucker–Prager",
+      "sourceUrl": "https://matweb.com",
+      "notes": "氮化铝脆性陶瓷 Drucker–Prager 参考卡（fc=2000 MPa，ft=300 MPa）。",
+      "card": {
+        "model": "dp",
+        "cohesion": 387000000,
+        "friction": 47.6,
+        "tension": 300000000,
+        "failure": {
+          "enabled": true,
+          "strainStart": 0.001,
+          "strainEnd": 0.003
+        }
+      },
+      "updatedAt": "2026-12-22T00:00:00.000Z"
+    },
+    {
+      "id": "blast-fr4-pcb",
+      "name": "FR-4覆铜板-Drucker–Prager",
+      "sourceUrl": "https://ipc.org",
+      "notes": "FR-4 环氧玻纤基板 Drucker–Prager 参考卡。",
+      "card": {
+        "model": "dp",
+        "cohesion": 120000000,
+        "friction": 15,
+        "tension": 250000000,
+        "failure": {
+          "enabled": true,
+          "strainStart": 0.015,
+          "strainEnd": 0.03
+        }
+      },
+      "updatedAt": "2026-12-22T00:00:00.000Z"
+    },
+    {
+      "id": "blast-silicon-chip",
+      "name": "单晶硅芯片-Drucker–Prager",
+      "sourceUrl": "https://matweb.com",
+      "notes": "单晶硅脆性半导体 Drucker–Prager 参考卡（fc=1500 MPa，ft=160 MPa）。",
+      "card": {
+        "model": "dp",
+        "cohesion": 245000000,
+        "friction": 53.8,
+        "tension": 160000000,
+        "failure": {
+          "enabled": true,
+          "strainStart": 0.001,
+          "strainEnd": 0.0025
+        }
+      },
+      "updatedAt": "2026-12-22T00:00:00.000Z"
     }
   ]
 };

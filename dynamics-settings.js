@@ -33,7 +33,9 @@
     explicitEndTime:0.005,explicitFrames:51,timeStepScale:0.67,initialTimeStep:0,minTimeStep:0,minStepAction:'mass',explicitTimeStep:0,gravity:[0,0,0],
     deleteDistorted:true,minVolumeRatio:0.1,maxVolumeRatio:0,maxAspectRatio:0,
     explicitLoads:false,contact:true,selfContact:false,postImpactRigid:false,friction:0.1,
-    bodies:{},cards:{},walls:[]
+    bodies:{},cards:{},walls:[],
+    // Thermal pre-stress coupling (Thermo + Dynamics multiphysics linkage)
+    thermalPrestress:{enabled:false,source:'uniform',referenceTemp:20,targetTemp:120,thermoRunId:null,thermoFrameIndex:null,boundaries:{},volumetricHeat:0,materials:{},compareCold:true}
   };
   const LIMITS={nodes:200000,elements:400000,modes:200,freqPoints:200,frames:401,explicitFrames:201,steps:200000};
   const finite=(value,name)=>{const n=Number(value);if(!Number.isFinite(n))throw new Error(`${name} 必须为有限数值`);return n;};
@@ -134,6 +136,31 @@
     if(friction<0)throw new Error('刚性墙摩擦系数不能为负');
     return {point,normal:normal.map(v=>v/length),friction};
   }
+  const THERMAL_PRESTRESS_SOURCES=['uniform','thermo-run','thermo-boundaries'];
+  function normalizeThermalPrestress(raw){
+    if(!raw||typeof raw!=='object'||!raw.enabled)return {enabled:false};
+    const source=THERMAL_PRESTRESS_SOURCES.includes(raw.source)?raw.source:'uniform';
+    const referenceTemp=finite(raw.referenceTemp??20,'无应力参考温度 Tref');
+    if(referenceTemp<-273.14||referenceTemp>1e5)throw new Error('无应力参考温度须在 -273.14 至 100000 °C 之间');
+    const out={
+      enabled:true,source,referenceTemp,
+      compareCold:raw.compareCold!==false,
+      materials:raw.materials&&typeof raw.materials==='object'?raw.materials:{}
+    };
+    if(source==='uniform'){
+      out.targetTemp=finite(raw.targetTemp??120,'目标温度');
+      if(out.targetTemp<-273.14||out.targetTemp>1e5)throw new Error('目标温度须在 -273.14 至 100000 °C 之间');
+    }else if(source==='thermo-run'){
+      const id=String(raw.thermoRunId||'').trim();
+      if(!/^run-[A-Za-z0-9_-]{4,40}$/.test(id))throw new Error('请先运行一次热力耦合计算，再导入其温度场进行热-振联动分析。');
+      out.thermoRunId=id;
+      if(raw.thermoFrameIndex!=null&&raw.thermoFrameIndex!=='')out.thermoFrameIndex=integer(raw.thermoFrameIndex,'热力结果帧编号',0,10000);
+    }else if(source==='thermo-boundaries'){
+      out.boundaries=raw.boundaries&&typeof raw.boundaries==='object'?raw.boundaries:{};
+      out.volumetricHeat=finite(raw.volumetricHeat??0,'体热源');
+    }
+    return out;
+  }
   function normalize(raw={}){
     const s={...DEFAULTS,...(raw&&typeof raw==='object'?raw:{})};
     s.analysis=ANALYSIS_IDS.includes(s.analysis)?s.analysis:'modal';
@@ -206,6 +233,10 @@
       s.walls=(Array.isArray(s.walls)?s.walls:[]).map(normalizeWall);
       if(s.walls.length>8)throw new Error('刚性墙最多 8 个');
     }
+    s.thermalPrestress=normalizeThermalPrestress(raw?.thermalPrestress);
+    if(s.thermalPrestress.enabled&&s.analysis==='explicit'){
+      throw new Error('热预应力模态 / 振动联动目前适用于 CalculiX 模态、谐响应和隐式瞬态动力学分析，暂不支持显式碰撞。');
+    }
     return s;
   }
   // Rayleigh coefficients giving damping ratio zeta at two frequencies (Hz).
@@ -229,7 +260,7 @@
     const elementPart=elements.map(e=>label.get(find(e[0])));
     return {count:roots.length,elementPart,nodePart};
   }
-  const api={ANALYSES,ANALYSIS_IDS,LOAD_SHAPES,MIN_STEP_ACTIONS,DEFAULTS,LIMITS,normalize,normalizeLoad,normalizeBody,normalizeCard,normalizeWall,
+  const api={ANALYSES,ANALYSIS_IDS,LOAD_SHAPES,MIN_STEP_ACTIONS,THERMAL_PRESTRESS_SOURCES,DEFAULTS,LIMITS,normalize,normalizeThermalPrestress,normalizeLoad,normalizeBody,normalizeCard,normalizeWall,
     loadValue,loadSamples,rayleighFromRatio,components};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DynamicsSettings=api;
 })(typeof window!=='undefined'?window:globalThis);

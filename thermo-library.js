@@ -11,6 +11,7 @@
 
   const CATEGORIES=[
     {id:'metal',name:'金属与高温合金',color:'#5b7b9a'},
+    {id:'heatsink',name:'热管理与电子封装',color:'#2a8c82'},
     {id:'concrete',name:'混凝土与水泥基',color:'#8d99a6'},
     {id:'rock',name:'岩石与地质材料',color:'#9a8470'},
     {id:'ceramic',name:'陶瓷与半导体',color:'#b8864b'},

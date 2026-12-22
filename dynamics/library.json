@@ -717,6 +717,92 @@
       "source": "SKB BHK 回填混凝土参数（E = 42.6 GPa，ν = 0.22，ρ = 2400 kg/m³）；地下密实混凝土动力参考",
       "notes": "对应基础库回填混凝土，高密实度赋予较高刚度与纵波速（cP ≈ 4500 m/s），适用于地下洞室回填体抗震动力计算。",
       "updatedAt": "2026-12-16T01:24:47.745Z"
+    },
+    {
+      "id": "dyn-al6063-t5",
+      "name": "6063-T5 散热器铝合金（模态与冲击）",
+      "category": "nonferrous",
+      "color": "#8faec4",
+      "card": {
+        "model": "jc",
+        "dampingRatio": 0.01,
+        "refFreq1": 10,
+        "refFreq2": 400,
+        "friction": 0.2,
+        "density": 2700,
+        "elasticModulus": 69000000000,
+        "poissonRatio": 0.33,
+        "yieldStress": 145000000,
+        "hardeningCoeff": 110000000,
+        "hardeningExp": 0.35,
+        "rateCoeff": 0.002,
+        "refStrainRate": 1,
+        "thermalExp": 1.3,
+        "refTemp": 293,
+        "meltTemp": 928,
+        "volSpecificHeat": 2430000,
+        "failureStrain": 0.15
+      },
+      "source": "ASM Handbook Vol.2 (Al 6063-T5); 散热型材结构振动与跌落冲击参考参数",
+      "notes": "广泛用于挤压散热翅片、液冷板与电子外壳的热-振模态与跌落仿真。",
+      "updatedAt": "2026-12-22T00:00:00.000Z"
+    },
+    {
+      "id": "dyn-aln-ceramic",
+      "name": "氮化铝陶瓷 AlN（功率封装基板）",
+      "category": "rock",
+      "color": "#b8c4cc",
+      "card": {
+        "model": "elastic",
+        "dampingRatio": 0.005,
+        "refFreq1": 50,
+        "refFreq2": 2000,
+        "friction": 0.25,
+        "density": 3260,
+        "elasticModulus": 310000000000,
+        "poissonRatio": 0.24
+      },
+      "source": "Shackelford Materials Science Handbook — AlN ceramic",
+      "notes": "高刚度、低阻尼脆性绝缘导热陶瓷，适用于 IGBT/SiC 基板热-振耦合模态分析。",
+      "updatedAt": "2026-12-22T00:00:00.000Z"
+    },
+    {
+      "id": "dyn-fr4-pcb",
+      "name": "FR-4 环氧玻纤覆铜板（PCB 振动）",
+      "category": "damping",
+      "color": "#4d8c57",
+      "card": {
+        "model": "elastic",
+        "dampingRatio": 0.025,
+        "refFreq1": 20,
+        "refFreq2": 1000,
+        "friction": 0.3,
+        "density": 1850,
+        "elasticModulus": 18500000000,
+        "poissonRatio": 0.19
+      },
+      "source": "IPC-4101 / Steinberg Vibration Analysis for Electronic Equipment (PCB ζ ≈ 0.02–0.03)",
+      "notes": "电子 PCB 随机振动、谐响应扫频与热预应力翘曲模态分析常用阻尼与等效刚度参数。",
+      "updatedAt": "2026-12-22T00:00:00.000Z"
+    },
+    {
+      "id": "dyn-silicon-chip",
+      "name": "单晶硅芯片 Si（MEMS / 封装振动）",
+      "category": "rock",
+      "color": "#5a6b7c",
+      "card": {
+        "model": "elastic",
+        "dampingRatio": 0.002,
+        "refFreq1": 100,
+        "refFreq2": 5000,
+        "friction": 0.2,
+        "density": 2329,
+        "elasticModulus": 160000000000,
+        "poissonRatio": 0.22
+      },
+      "source": "Hopcroft et al. (2010) JMEMS — Single-crystal silicon mechanical properties",
+      "notes": "极低内阻尼高 Q 值脆性半导体，用于芯片封装与 MEMS 热-振频移分析。",
+      "updatedAt": "2026-12-22T00:00:00.000Z"
     }
   ]
 }

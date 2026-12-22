@@ -4,18 +4,27 @@
 // the one-way path) compute the response. The result stage shows the saved
 // frames in the shared viewer.
 export const FSI_FIELD_LABELS={pressure:'流体压力 p',vmag:'流速大小 |v|',vx:'流速 X 分量 vx',vy:'流速 Y 分量 vy',vz:'流速 Z 分量 vz',
-  vorticity:'涡量大小 |ω|',q:'Q 判据',cp:'压力系数 Cp',density:'流体密度 ρ',temperature:'流体温度 T',mach:'马赫数 Ma'};
-const FSI_UNITS={pressure:'Pa',vmag:'m/s',vx:'m/s',vy:'m/s',vz:'m/s',vorticity:'1/s',q:'1/s²',cp:'1',density:'kg/m³',temperature:'K',mach:'1'};
-export const fsiFieldUnit=key=>FSI_UNITS[key];
+  vorticity:'涡量大小 |ω|',q:'Q 判据',cp:'压力系数 Cp',density:'流体密度 ρ',temperature:'温度 T',mach:'马赫数 Ma',
+  heatFlux:'热流密度 |q|',htc:'界面对流换热系数 h',nusselt:'界面努塞尔数 Nu'};
+const FSI_UNITS={pressure:'Pa',vmag:'m/s',vx:'m/s',vy:'m/s',vz:'m/s',vorticity:'1/s',q:'1/s²',cp:'1',density:'kg/m³',temperature:'K',mach:'1',
+  dtemp:'°C',heatFlux:'W/m²',qmag:'W/m²',qx:'W/m²',qy:'W/m²',qz:'W/m²',htc:'W/(m²·K)',nusselt:'1',eth:'1',peeq:'1'};
+export const fsiFieldUnit=(key,run)=>{
+  if(key==='temperature'&&run&&(run.coupling==='fsi-thermo'||run.engine==='cht'||run.engine==='ftsi'))return '°C';
+  return FSI_UNITS[key];
+};
 const KIND_LABELS={inlet:'速度入口',outlet:'压力出口',wall:'无滑移壁面',slip:'滑移壁面 / 对称面',farfield:'远场'};
 const KIND_COLORS={inlet:0x1b7f3b,outlet:0xc2410c,wall:0x2f4858,slip:0x7a8f99,farfield:0x6d28d9};
+const SOLID_TH_COLORS={temperature:0xc92a2a,heatFlux:0xe8590c};
+const SOLID_TH_LABELS={temperature:'固定温度',heatFlux:'表面热流'};
 const ROLE_LABELS={solid:'结构',fluid:'流体',void:'不参与计算'};
 const STORAGE_KEY='fem.fsi3d.settings.v1';
 const FORM={engine:'solid3dFsiEngineSelect',analysis:'solid3dFsiAnalysis',structure:'solid3dFsiStructure',turbulence:'solid3dFsiTurbulence',
   referencePressure:'solid3dFsiReference',outerIterations:'solid3dFsiOuter',fluidIterations:'solid3dFsiFluidIter',solidIterations:'solid3dFsiSolidIter',
   relaxation:'solid3dFsiRelaxation',relaxationFactor:'solid3dFsiRelaxFactor',convergence:'solid3dFsiConvergence',timeStep:'solid3dFsiDt',
   steps:'solid3dFsiSteps',frames:'solid3dFsiFrames',threads:'solid3dFsiThreads'};
-const TEXT_KEYS=new Set(['engine','analysis','structure','turbulence','relaxation']);
+const CHT_FORM={fluidInitialTemp:'solid3dFsiFluidInitTemp',solidInitialTemp:'solid3dFsiSolidInitTemp',referenceTemp:'solid3dFsiRefTemp',elementOrder:'solid3dFsiChtOrder'};
+const CHT_CHECKS={buoyancy:'solid3dFsiBuoyancy',finiteStrain:'solid3dFsiChtFinite'};
+const TEXT_KEYS=new Set(['engine','analysis','structure','turbulence','relaxation','elementOrder']);
 const FLOW_NUMERICS=['solid3dFsiFlowCfl','solid3dFsiFlowOrder'];
 // OpenCourant SPH engine inputs (saved with the form, read only for engine 'sph').
 const SPH_FORM={endTime:'solid3dFsiSphEnd',frames:'solid3dFsiSphFrames',timeStepScale:'solid3dFsiSphDtScale',soundSpeed:'solid3dFsiSphSound',
@@ -25,18 +34,35 @@ const SPH_IDS=[...Object.values(SPH_FORM),...Object.values(SPH_VECTORS).flat()];
 
 export function createFsiPanel(ctx){
   const $=id=>document.getElementById(id);
-  let roles={},faces={},fluids=[],fluidId=null,embeddedFluid=null,run=null,frame=null,frameIndex=-1,request=null,playback=null,playbackToken=0,loadTicket=0;
+  let roles={},faces={},solidThFaces={},fluids=[],fluidId=null,embeddedFluid=null,run=null,frame=null,frameIndex=-1,request=null,playback=null,playbackToken=0,loadTicket=0;
   const cache=new ResultFrameCache();
   let recording=false;
+  const isThermalMode=(eng=$('solid3dFsiEngineSelect')?.value)=>eng==='cht'||eng==='ftsi';
 
   // ------------------------------------------------------------ settings
   // Volumes keep the role the user chose; otherwise a volume with a material is a
   // structure and one without a material is fluid (decided when asked, not frozen).
   const roleOf=id=>roles[String(id)]||(ctx.volumeMaterial(String(id))?'solid':'fluid');
   const allRoles=()=>Object.fromEntries((ctx.getMesh()?.volumes||[]).map(v=>[String(v.id),roleOf(v.id)]));
+  function resolveSolidThermalMaterials(){
+    const out={},mesh=ctx.getMesh();
+    const thermoMats=ctx.getThermoSettings?.()?.materials||{};
+    const seen=new Set();
+    for(const v of mesh?.volumes||[]){
+      if(roleOf(v.id)!=='solid')continue;
+      const matId=ctx.volumeMaterial(String(v.id));
+      if(!matId||seen.has(matId))continue;
+      seen.add(matId);
+      if(thermoMats[matId]){out[matId]={...thermoMats[matId]};continue;}
+      const linked=window.tensoraThermoMaterials?.linked?.(matId);
+      if(linked&&window.ThermoLibrary)out[matId]=window.ThermoLibrary.toMaterialOverride(linked,{useTempTable:true});
+    }
+    return out;
+  }
   function readSettings(){
     const settings={};
-    if($('solid3dFsiEngineSelect').value==='sph'){
+    const eng=$('solid3dFsiEngineSelect').value;
+    if(eng==='sph'){
       settings.engine='sph';settings.threads=Number($('solid3dFsiThreads').value);
       for(const [key,id] of Object.entries(SPH_FORM))settings[key]=key==='massScaling'?$(id).value:Number($(id).value);
       for(const [key,ids] of Object.entries(SPH_VECTORS))settings[key]=ids.map(id=>Number($(id).value));
@@ -46,22 +72,40 @@ export function createFsiPanel(ctx){
         if($(FLOW_NUMERICS[0]).value!=='')settings.flowCfl=$(FLOW_NUMERICS[0]).valueAsNumber;
         if($(FLOW_NUMERICS[1]).value==='first')settings.flowFirstOrder=true;
       }
+      if(isThermalMode(eng)){
+        for(const [key,id] of Object.entries(CHT_FORM)){const el=$(id);if(el)settings[key]=TEXT_KEYS.has(key)?el.value:Number(el.value);}
+        for(const [key,id] of Object.entries(CHT_CHECKS)){const el=$(id);if(el)settings[key]=Boolean(el.checked);}
+        settings.solidThermalBoundaries={};
+        for(const [id,b] of Object.entries(solidThFaces))settings.solidThermalBoundaries[`S${id}`]={...b};
+        settings.solidThermalMaterials=resolveSolidThermalMaterials();
+      }
     }
     settings.volumeRoles=allRoles();
     settings.boundaries={};
     for(const [id,b] of Object.entries(faces))settings.boundaries[`S${id}`]={...b};
     return settings;
   }
-  const FORM_IDS=[...Object.values(FORM),...SPH_IDS,...FLOW_NUMERICS];
-  function snapshot(){return {form:Object.fromEntries(FORM_IDS.map(id=>[id,$(id).value])),roles,faces,fluidId,...(embeddedFluid?{fluid:embeddedFluid}:{})};}
+  const FORM_IDS=[...Object.values(FORM),...Object.values(CHT_FORM),...Object.values(CHT_CHECKS),...SPH_IDS,...FLOW_NUMERICS];
+  function snapshot(){
+    return {
+      form:Object.fromEntries(FORM_IDS.filter(id=>$(id)).map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),
+      roles,faces,solidThFaces,fluidId,...(embeddedFluid?{fluid:embeddedFluid}:{})
+    };
+  }
   function restore(data){
     if(!data||typeof data!=='object')return;
     $(FLOW_NUMERICS[0]).value='';
     $(FLOW_NUMERICS[1]).value='second';
-    for(const [id,value] of Object.entries(data.form||{}))if(FORM_IDS.includes(id)&&typeof value==='string')$(id).value=value;
+    for(const [id,value] of Object.entries(data.form||{})){
+      if(!FORM_IDS.includes(id)||!$(id))continue;
+      if($(id).type==='checkbox')$(id).checked=Boolean(value);
+      else if(typeof value==='string'||typeof value==='number')$(id).value=String(value);
+    }
     roles=data.roles&&typeof data.roles==='object'?{...data.roles}:{};
     faces={};
     for(const [id,b] of Object.entries(data.faces||{}))if(b&&KIND_LABELS[b.kind])faces[String(id)]={...b};
+    solidThFaces={};
+    for(const [id,b] of Object.entries(data.solidThFaces||{}))if(b&&SOLID_TH_LABELS[b.kind])solidThFaces[String(id)]={...b};
     if(typeof data.fluidId==='string')fluidId=data.fluidId;
     embeddedFluid=data.fluid?window.FluidLibrary.entry(data.fluid):null;
     syncForm();renderLists();
@@ -70,23 +114,33 @@ export function createFsiPanel(ctx){
 
   // ------------------------------------------------------------ view
   function syncForm(){
-    const sph=$('solid3dFsiEngineSelect').value==='sph';
+    const eng=$('solid3dFsiEngineSelect').value;
+    const sph=eng==='sph',oneway=eng==='oneway',cht=eng==='cht',ftsi=eng==='ftsi',thermal=cht||ftsi;
+    const mpBanner=$('solid3dFsiMpBanner');
+    if(mpBanner)mpBanner.hidden=!window.tensoraMultiphysics?.isCouplingActive('fsi-thermo');
     $('solid3dFsiSphBlock').hidden=!sph;$('solid3dFsiSu2Block').hidden=sph;
+    const chtBlock=$('solid3dFsiChtBlock');if(chtBlock)chtBlock.hidden=!thermal;
+    for(const id of ['solid3dFsiRefTempRow','solid3dFsiChtOrderRow','solid3dFsiChtFiniteRow']){const el=$(id);if(el)el.hidden=!ftsi;}
+    const solidThKind=$('solid3dFsiSolidThKind')?.value||'temperature';
+    if($('solid3dFsiSolidThValLabel'))$('solid3dFsiSolidThValLabel').textContent=solidThKind==='heatFlux'?'表面热流密度 (W/m²)':'固定温度 (°C)';
     $('solid3dFsiSphMinDtRow').hidden=$('solid3dFsiSphMassScaling').value!=='custom';
-    const oneway=$('solid3dFsiEngineSelect').value==='oneway';
     if(oneway){$('solid3dFsiAnalysis').value='steady';$('solid3dFsiStructure').value='linear';}
-    $('solid3dFsiAnalysis').disabled=oneway;$('solid3dFsiStructure').disabled=oneway;
+    if(thermal)$('solid3dFsiStructure').value='linear';
+    $('solid3dFsiAnalysis').disabled=oneway;$('solid3dFsiStructure').disabled=oneway||thermal;
     const transient=$('solid3dFsiAnalysis').value==='transient';
     for(const id of FLOW_NUMERICS)$(id).parentElement.hidden=transient;
     for(const id of ['solid3dFsiDtRow','solid3dFsiStepsRow','solid3dFsiFramesRow'])$(id).hidden=!transient;
-    for(const id of ['solid3dFsiOuterRow','solid3dFsiSolidRow','solid3dFsiRelaxRow','solid3dFsiRelaxFactorRow'])$(id).hidden=oneway;
+    $('solid3dFsiOuterRow').hidden=oneway;$('solid3dFsiSolidRow').hidden=oneway;
+    for(const id of ['solid3dFsiRelaxRow','solid3dFsiRelaxFactorRow'])$(id).hidden=oneway||thermal;
     const kind=$('solid3dFsiKind').value;
     $('solid3dFsiVelocityRow').hidden=!['inlet','farfield'].includes(kind);
+    const inTempRow=$('solid3dFsiInletTempRow');
+    if(inTempRow)inTempRow.hidden=!thermal||!['inlet','farfield','wall'].includes(kind);
     $('solid3dFsiPressureRow').hidden=kind!=='outlet';
     $('solid3dFsiDirectionRow').hidden=kind!=='farfield';
     const fluid=selectedFluid();
     $('solid3dFsiReferenceRow').hidden=fluid?.model!=='idealgas';
-    $('solid3dRunFsi').textContent=sph?'运行 SPH 显式流固耦合':'运行三维流固耦合';
+    $('solid3dRunFsi').textContent=sph?'运行 SPH 显式流固耦合':cht?'运行三维共轭传热':ftsi?'运行三维流-热-固三场':'运行三维流固耦合';
   }
   function availableFluids(){return window.FluidLibrary.forModel(fluids,embeddedFluid);}
   function selectedFluid(){const available=availableFluids();return available.find(f=>f.id===fluidId)||available[0]||null;}
@@ -117,6 +171,7 @@ export function createFsiPanel(ctx){
     if(mesh){
       const surfaces=new Set(mesh.surfaces.map(s=>String(s.id)));
       for(const id of Object.keys(faces))if(!surfaces.has(id))delete faces[id];
+      for(const id of Object.keys(solidThFaces))if(!surfaces.has(id))delete solidThFaces[id];
       for(const id of Object.keys(roles))if(!mesh.volumes.some(v=>String(v.id)===id))delete roles[id];
     }
     const list=$('solid3dFsiBoundaryList');list.replaceChildren();
@@ -125,17 +180,35 @@ export function createFsiPanel(ctx){
     for(const [id,b] of entries){
       const item=document.createElement('li');
       item.textContent=`面 ${id} → ${KIND_LABELS[b.kind]}`+(b.kind==='outlet'?`，${b.pressure} Pa`:['inlet','farfield'].includes(b.kind)?`，${b.velocity} m/s`:'')
-        +(b.kind==='farfield'?`，方向 (${b.direction.map(v=>Number(v.toFixed(3))).join(', ')})`:'');
+        +(b.kind==='farfield'?`，方向 (${b.direction.map(v=>Number(v.toFixed(3))).join(', ')})`:'')
+        +(b.temperature!=null?`，T = ${b.temperature} °C`:'');
       list.append(item);
+    }
+    const thList=$('solid3dFsiSolidThList');
+    if(thList){
+      thList.replaceChildren();
+      const thEntries=Object.entries(solidThFaces);
+      if(!thEntries.length){
+        const item=document.createElement('li');item.textContent='尚未指定固体外表面热边界（默认绝热）。';thList.append(item);
+      }
+      for(const [id,b] of thEntries){
+        const item=document.createElement('li');
+        item.textContent=`面 ${id} → 固体${SOLID_TH_LABELS[b.kind]}（${b.kind==='heatFlux'?`${b.heatFlux} W/m²`:`${b.temperature} °C`}）`;
+        thList.append(item);
+      }
     }
   }
   async function refreshStatus(){
     try{
       const state=await (await fetch('/api/fsi-status',{cache:'no-store'})).json();
-      $('solid3dFsiEngine').textContent=`SU2 8.6 多区流固耦合${state.su2?'':'（未找到运行时）'} · MFEM 4.10 单向评估${state.mfem?'':'（未找到程序）'}`;
+      $('solid3dFsiEngine').textContent=`SU2 8.6 多区流固 / 共轭传热${state.su2?'':'（未找到运行时）'} · MFEM${state.mfem?'':'（缺失）'} · CalculiX${state.calculix===false?'（缺失）':''}`;
     }catch{/* keep the static description */}
   }
-  function faceColor(surfaceId){const b=faces[String(surfaceId)];return b?KIND_COLORS[b.kind]:null;}
+  function faceColor(surfaceId){
+    const b=faces[String(surfaceId)];if(b)return KIND_COLORS[b.kind];
+    const sb=isThermalMode()?solidThFaces[String(surfaceId)]:null;
+    return sb?SOLID_TH_COLORS[sb.kind]:null;
+  }
   function volumeTint(volumeId){const role=roleOf(volumeId);return role==='fluid'?0x8fc9e3:role==='void'?0xcfd8dc:null;}
   function show(){refreshStatus();refreshFluids();renderLists();syncForm();updateResultControls();}
 
@@ -152,9 +225,9 @@ export function createFsiPanel(ctx){
     const controller=new AbortController(),progress=$('solid3dFsiProgress'),text=$('solid3dFsiProgressText');
     request=controller;button.disabled=true;$('solid3dCancelFsi').disabled=false;
     progress.value=0;progress.hidden=false;text.textContent='';
-    const phases={preparing:'准备模型',su2:'SU2 求解',mfem:'MFEM 结构求解',starter:'OpenCourant Starter 检查模型',engine:'OpenCourant Engine 显式求解',processing:'读取结果',complete:'完成'};
+    const phases={preparing:'准备模型',su2:'SU2 求解',mfem:'MFEM 结构求解',calculix:'CalculiX 热力结构求解',starter:'OpenCourant Starter 检查模型',engine:'OpenCourant Engine 显式求解',processing:'读取结果',complete:'完成'};
     const sph=settings.engine==='sph';
-    ctx.status('正在提交三维流固耦合计算…');
+    ctx.status(settings.engine==='cht'?'正在提交三维共轭传热计算…':settings.engine==='ftsi'?'正在提交三维流-热-固三场耦合计算…':'正在提交三维流固耦合计算…');
     try{
       const response=await window.fetchSpecialtyRun(controller,'./api/fsi-runs',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},
         body:JSON.stringify({solid,settings,fluid})});
@@ -170,14 +243,14 @@ export function createFsiPanel(ctx){
           if(!line.trim())continue;
           const message=JSON.parse(line);
           if(message.type==='progress'){
-            const weight={preparing:0,su2:.03,mfem:.85,starter:.02,engine:.05,processing:.9,partial:1,complete:1}[message.phase]??0;
-            const span={su2:settings.engine==='oneway'?.82:.87,mfem:.05,engine:.85,processing:.1}[message.phase]||0;
+            const weight={preparing:0,su2:.03,mfem:.85,calculix:.76,starter:.02,engine:.05,processing:.92,partial:1,complete:1}[message.phase]??0;
+            const span={su2:settings.engine==='oneway'?.82:settings.engine==='ftsi'?.73:.89,mfem:.05,calculix:.16,engine:.85,processing:.08}[message.phase]||0;
             progress.value=Math.min(1,weight+span*(message.fraction||0));
             const parts=[phases[message.phase]||message.phase];
             if(sph&&message.time!=null)parts.push(`t = ${message.time.toPrecision(4)} s / ${settings.endTime} s`);
             if(sph&&message.dt)parts.push(`Δt = ${message.dt.toExponential(2)} s`);
             if(message.timeIter!=null&&settings.analysis==='transient')parts.push(`时间步 ${message.timeIter+1} / ${settings.steps}`);
-            if(message.outer!=null&&settings.engine==='su2')parts.push(`耦合迭代 ${message.outer+1}`);
+            if(message.outer!=null&&(settings.engine==='su2'||isThermalMode(settings.engine)))parts.push(`耦合迭代 ${message.outer+1}`);
             if(message.inner!=null)parts.push(`流场迭代 ${message.inner+1}`);
             parts.push(`已用 ${(message.elapsedMs/1000).toFixed(1)} s`);
             text.textContent=parts.join(' · ');
@@ -188,6 +261,7 @@ export function createFsiPanel(ctx){
       if(!result)throw Error('三维流固耦合计算没有返回结果。');
       await setRun(result);
       ctx.status(result.termination?.message||(result.engine==='sph'?'SPH 显式流固耦合计算完成。'
+        :result.engine==='cht'?'三维共轭传热计算完成。':result.engine==='ftsi'?'三维流-热-固三场耦合计算完成。'
         :result.engine==='oneway'?'三维单向流固耦合计算完成。':result.meta?.converged===false?'三维流固耦合达到迭代上限（未达到收敛判据）。':'三维流固耦合计算完成。'));
       ctx.setPage('fsi-results');
     }catch(error){
@@ -242,9 +316,12 @@ export function createFsiPanel(ctx){
     const data=await loadFrame(index);
     if(ticket!==loadTicket)return;
     frame=data;frameIndex=index;$('solid3dFsiFrame').value=String(index);
-    const f=run.frames[index];
+    const f=run.frames[index],th=f.thermal||run.thermal;
     $('solid3dFsiSummary').textContent=[run.frames.length>1?`帧 ${index+1} / ${run.frames.length}`:'',f.time!=null?`t = ${f.time.toPrecision(5)} s`:'',
-      `最大位移 ${(f.stats.umag?.[1]||0).toExponential(3)} m`,f.stats.vm?`最大 von Mises ${f.stats.vm[1].toExponential(3)} Pa`:'',
+      th&&Number.isFinite(th.solidTmax)?`固体峰值温度 ${th.solidTmax.toFixed(1)} °C`:'',
+      th&&Number.isFinite(th.interfaceHeatRate)?`界面散热 ${th.interfaceHeatRate.toPrecision(4)} W`:'',
+      th&&Number.isFinite(th.meanHtc)?`平均 h ${th.meanHtc.toPrecision(4)} W/(m²·K)`:'',
+      f.stats.umag?.[1]>0?`最大位移 ${f.stats.umag[1].toExponential(3)} m`:'',f.stats.vm?`最大 von Mises ${f.stats.vm[1].toExponential(3)} Pa`:'',
       f.stats.vmag?`最大流速 ${f.stats.vmag[1].toExponential(3)} m/s`:'',f.stats.pressure?`压力 ${f.stats.pressure[0].toExponential(3)} 至 ${f.stats.pressure[1].toExponential(3)} Pa`:''].filter(Boolean).join(' · ');
     ctx.draw();
     updateFrameActions();
@@ -290,10 +367,13 @@ export function createFsiPanel(ctx){
         `计算用时 ${(run.elapsedMs/1000).toFixed(1)} s · 任务 ${run.runId}`].filter(Boolean).join('\n');
       return;
     }
+    const th=run?.thermal;
     $('solid3dFsiRunInfo').textContent=m?[
       `${run.solver} · ${s.analysis==='transient'?`瞬态（Δt = ${s.timeStep} s，${s.steps} 步）`:'稳态'}`,
-      `流体：${m.fluid.name}（${m.compressible?'可压缩理想气体':'不可压缩'}）· 结构：${s.structure==='neohookean'?'Neo-Hookean 大变形':'线弹性小变形'}`,
+      th?`流体：${m.fluid.name}（cp=${m.fluid.specificHeat??'—'} J/(kg·K)，k=${m.fluid.thermalConductivity??'—'} W/(m·K)，Pr=${m.fluid.prandtl?m.fluid.prandtl.toFixed(2):'—'}）`
+        :`流体：${m.fluid.name}（${m.compressible?'可压缩理想气体':'不可压缩'}）· 结构：${s.structure==='neohookean'?'Neo-Hookean 大变形':'线弹性小变形'}`,
       `流体四面体 ${m.fluidCells.toLocaleString()} · 结构四面体 ${m.solidCells.toLocaleString()} · 流固界面 ${m.interfaceFaces.toLocaleString()} 个三角面`,
+      th?`散热汇总：固体 ${th.solidTmin?.toFixed?.(1)??'—'}–${th.solidTmax?.toFixed?.(1)??'—'} °C · 界面散热 ${Number.isFinite(th.interfaceHeatRate)?th.interfaceHeatRate.toPrecision(4):'—'} W · 平均 h = ${Number.isFinite(th.meanHtc)?th.meanHtc.toPrecision(4):'—'} W/(m²·K) · Nu = ${Number.isFinite(th.meanNusselt)?th.meanNusselt.toPrecision(4):'—'}`:'',
       run.termination?.message,
       run.mfem?`MFEM PCG ${run.mfem.iterations} 次迭代 · 界面载荷合力 (${run.mfem.resultant.map(v=>v.toExponential(3)).join(', ')}) N`:(!run.termination&&s.analysis==='steady'?(m.converged?'界面残差达到收敛判据。':'达到耦合迭代上限，未达到收敛判据。'):''),
       `计算用时 ${(run.elapsedMs/1000).toFixed(1)} s · 任务 ${run.runId}`
@@ -349,9 +429,10 @@ export function createFsiPanel(ctx){
 
   // ------------------------------------------------------------ events
   const guard=fn=>async event=>{try{await fn(event);}catch(error){ctx.status(error.message);}};
-  for(const id of [...Object.values(FORM),...FLOW_NUMERICS])$(id).addEventListener('change',()=>{syncForm();persist();});
+  for(const id of [...Object.values(FORM),...Object.values(CHT_FORM),...Object.values(CHT_CHECKS),...FLOW_NUMERICS])$(id)?.addEventListener('change',()=>{syncForm();persist();ctx.draw();});
   for(const id of SPH_IDS)$(id).addEventListener('change',()=>{syncForm();persist();});
   $('solid3dFsiKind').addEventListener('change',syncForm);
+  $('solid3dFsiSolidThKind')?.addEventListener('change',syncForm);
   $('solid3dFsiFluid').addEventListener('change',event=>{fluidId=event.target.value;refreshFluids();persist();});
   $('solid3dFsiAssign').addEventListener('click',guard(()=>{
     const face=ctx.selectedFace();if(face==null)throw Error('请先在视窗中点选流体外表面。');
@@ -362,10 +443,27 @@ export function createFsiPanel(ctx){
       entry.direction=['X','Y','Z'].map(a=>Number($('solid3dFsiDir'+a).value));
       if(!entry.direction.every(Number.isFinite)||!(Math.hypot(...entry.direction)>0))throw Error('来流方向不能为零向量。');
     }
+    if(isThermalMode()&&['inlet','farfield','wall'].includes(kind)){
+      const rawT=$('solid3dFsiInletTemp')?.value?.trim()??'';
+      if(rawT!==''&&Number.isFinite(Number(rawT))){
+        entry.temperature=Number(rawT);
+        if(kind==='wall')entry.thermalKind='temperature';
+      }
+    }
     faces[String(face)]=entry;renderLists();ctx.draw();
   }));
+  $('solid3dFsiAssignSolidTh')?.addEventListener('click',guard(()=>{
+    const face=ctx.selectedFace();if(face==null)throw Error('请先在视窗中点选固体外表面。');
+    const kind=$('solid3dFsiSolidThKind').value;
+    const val=Number($('solid3dFsiSolidThVal').value);
+    if(!Number.isFinite(val))throw Error('固体热边界数值无效。');
+    solidThFaces[String(face)]=kind==='heatFlux'?{kind:'heatFlux',heatFlux:val}:{kind:'temperature',temperature:val};
+    renderLists();ctx.draw();
+  }));
+  $('solid3dFsiClearSolidTh')?.addEventListener('click',()=>{const face=ctx.selectedFace();if(face!=null){delete solidThFaces[String(face)];renderLists();ctx.draw();}});
   $('solid3dFsiClearFace').addEventListener('click',()=>{const face=ctx.selectedFace();if(face!=null){delete faces[String(face)];renderLists();ctx.draw();}});
-  $('solid3dFsiClearAll').addEventListener('click',()=>{faces={};renderLists();ctx.draw();});
+  $('solid3dFsiClearAll').addEventListener('click',()=>{faces={};solidThFaces={};renderLists();ctx.draw();});
+  window.addEventListener('tensora-multiphysics-changed',()=>{syncForm();});
   $('solid3dRunFsi').addEventListener('click',guard(event=>runFsi(event.target)));
   $('solid3dCancelFsi').addEventListener('click',e=>window.cancelSpecialtyRun(request,e.currentTarget,ctx.status));
   $('solid3dFsiFrame').addEventListener('input',guard(()=>{stopPlayback();return showFrame(Number($('solid3dFsiFrame').value));}));

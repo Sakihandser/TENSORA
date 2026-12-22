@@ -20,6 +20,7 @@ const FORM={analysis:'solid3dDynAnalysis',elementOrder:'solid3dDynOrder',threads
 const CHECKS={contact:'solid3dDynContact',selfContact:'solid3dDynSelfContact',postImpactRigid:'solid3dDynPostImpactRigid',explicitLoads:'solid3dDynExplicitLoads',deleteDistorted:'solid3dDynDeleteDistorted'};
 const LOAD={shape:'solid3dDynLoadShape',factor:'solid3dDynLoadFactor',frequency:'solid3dDynLoadFrequency',duration:'solid3dDynLoadDuration',rise:'solid3dDynLoadRise'};
 const GRAVITY=['solid3dDynGx','solid3dDynGy','solid3dDynGz'];
+const THERMAL_IDS=['solid3dDynThermalEnable','solid3dDynThermalSource','solid3dDynThermalRefTemp','solid3dDynThermalTargetTemp','solid3dDynThermalCompareCold'];
 const TEXT=new Set(['analysis','elementOrder','shape','transientMethod','minStepAction']);
 
 export function createDynamicsPanel(ctx){
@@ -134,11 +135,39 @@ export function createDynamicsPanel(ctx){
       }else s.cards[material.id]=card;
     }
     s.walls=walls.map(w=>({point:[...w.point],normal:[...w.normal],friction:w.friction}));
+    if(s.analysis!=='explicit'&&$('solid3dDynThermalEnable')?.checked){
+      const src=$('solid3dDynThermalSource')?.value||'uniform';
+      const tpMats={};
+      const thermoSettings=ctx.getThermoSettings?.()||{};
+      for(const mat of materials()){
+        if(thermoSettings.materials?.[mat.id]){tpMats[mat.id]={...thermoSettings.materials[mat.id]};continue;}
+        const linked=window.tensoraThermoMaterials?.linked?.(mat.id);
+        if(linked&&window.ThermoLibrary)tpMats[mat.id]=window.ThermoLibrary.toMaterialOverride(linked,{useTempTable:true});
+      }
+      const tp={
+        enabled:true,source:src,
+        referenceTemp:Number($('solid3dDynThermalRefTemp')?.value??20),
+        targetTemp:Number($('solid3dDynThermalTargetTemp')?.value??100),
+        compareCold:s.analysis==='modal'&&Boolean($('solid3dDynThermalCompareCold')?.checked),
+        materials:tpMats
+      };
+      if(src==='thermo-run'){
+        const last=window.tensoraMultiphysics?.getLastThermoRun(3);
+        if(!last?.runId)throw Error('尚未检测到已完成的三维热力耦合结果，请先在三维热力耦合页运行计算，或改用“均匀温度场”/“复用三维热力边界”。');
+        tp.thermoRunId=last.runId;
+        tp.thermoFrameIndex=Math.max(0,(last.frames||1)-1);
+      }else if(src==='thermo-boundaries'){
+        tp.boundaries=thermoSettings.boundaries||{};
+        tp.volumetricHeat=Number(thermoSettings.volumetricHeat)||0;
+        if(!Object.keys(tp.boundaries).length&&!tp.volumetricHeat)throw Error('三维热力耦合页尚未设置任何热边界或体热源，请先配置或改用均匀温度场。');
+      }
+      s.thermalPrestress=tp;
+    }
     return DS.normalize(s);
   }
-  const FORM_IDS=[...Object.values(FORM),...Object.values(CHECKS),...Object.values(LOAD),...GRAVITY,'solid3dDynLoadTable'];
+  const FORM_IDS=[...Object.values(FORM),...Object.values(CHECKS),...Object.values(LOAD),...GRAVITY,'solid3dDynLoadTable',...THERMAL_IDS];
   function snapshot(){
-    return {form:Object.fromEntries(FORM_IDS.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),velocities,cards,walls};
+    return {form:Object.fromEntries(FORM_IDS.filter(id=>$(id)).map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),velocities,cards,walls};
   }
   function restore(data){
     if(!data||typeof data!=='object')return;
@@ -152,8 +181,8 @@ export function createDynamicsPanel(ctx){
     $('solid3dDynMaxVolumeRatio').value=DS.DEFAULTS.maxVolumeRatio;
     $('solid3dDynMaxAspect').value=DS.DEFAULTS.maxAspectRatio;
     for(const [id,value] of Object.entries(data.form||{})){
-      if(!FORM_IDS.includes(id))continue;
-      if($(id).type==='checkbox')$(id).checked=Boolean(value);else if(typeof value==='string')$(id).value=value;
+      if(!FORM_IDS.includes(id)||!$(id))continue;
+      if($(id).type==='checkbox')$(id).checked=Boolean(value);else if(typeof value==='string'||typeof value==='number')$(id).value=String(value);
     }
     velocities={};for(const [k,v] of Object.entries(data.velocities||{}))if(Array.isArray(v))velocities[k]=[0,1,2].map(i=>Number(v[i])||0);
     cards={};for(const [k,c] of Object.entries(data.cards||{}))if(c&&['elastic','plastic','linked','dynlib'].includes(c.model))cards[k]={...c};
@@ -177,9 +206,43 @@ export function createDynamicsPanel(ctx){
     for(const el of document.querySelectorAll('#solid3dPage [data-dyn3-load]'))el.hidden=!el.dataset.dyn3Load.split(' ').includes(shape);
     for(const el of document.querySelectorAll('#solid3dPage [data-dyn3-method]'))el.hidden=el.dataset.dyn3Method!==$('solid3dDynTransientMethod').value;
     $('solid3dDynHelp').textContent=DS.ANALYSES.find(a=>a.id===analysis)?.help||'';
-    $('solid3dRunDynamics').textContent={modal:'运行三维模态分析',harmonic:'运行三维谐响应分析',transient:'运行三维瞬态动力学',explicit:'运行三维显式碰撞'}[analysis];
+    const coupled=Boolean(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'));
+    const mpBanner=$('solid3dDynMpBanner');if(mpBanner)mpBanner.hidden=!coupled;
+    const tpBlock=$('solid3dDynThermalBlock'),tpCb=$('solid3dDynThermalEnable');
+    if(tpBlock&&tpCb){
+      tpBlock.hidden=analysis==='explicit'||(!coupled&&!tpCb.checked);
+      const fields=$('solid3dDynThermalFields');if(fields)fields.hidden=!tpCb.checked;
+      const src=$('solid3dDynThermalSource')?.value||'uniform';
+      if($('solid3dDynThermalTargetRow'))$('solid3dDynThermalTargetRow').hidden=src!=='uniform';
+      const info=$('solid3dDynThermalInfo');
+      if(info){
+        if(src==='uniform'){
+          const dT=Number($('solid3dDynThermalTargetTemp')?.value??100)-Number($('solid3dDynThermalRefTemp')?.value??20);
+          info.textContent=`均匀温差 ΔT = ${Number.isFinite(dT)?(dT>=0?'+':'')+dT.toFixed(1):'—'} °C（自动读取绑定的热力温变材料卡）。`;
+        }else if(src==='thermo-run'){
+          const last=window.tensoraMultiphysics?.getLastThermoRun(3);
+          info.textContent=last?`已关联三维热力结果 ${last.runId}（${last.tMin?.toFixed?.(1)??'—'}–${last.tMax?.toFixed?.(1)??'—'} °C）。`:'尚未检测到已完成的三维热力结果，请先运行三维热力耦合。';
+        }else{
+          const bCount=Object.keys(ctx.getThermoSettings?.()?.boundaries||{}).length;
+          info.textContent=bCount?`复用三维热力页的 ${bCount} 个热边界面。`:'三维热力页尚未设置热边界面。';
+        }
+      }
+    }
+    const tpOn=analysis!=='explicit'&&Boolean(tpCb?.checked);
+    $('solid3dRunDynamics').textContent=tpOn
+      ?{modal:'运行三维热预应力模态',harmonic:'运行三维热预应力谐响应',transient:'运行三维热预应力瞬态'}[analysis]
+      :{modal:'运行三维模态分析',harmonic:'运行三维谐响应分析',transient:'运行三维瞬态动力学',explicit:'运行三维显式碰撞'}[analysis];
     const loadsOff=analysis==='explicit'&&!$('solid3dDynExplicitLoads').checked;
     for(const id of [...Object.values(LOAD),'solid3dDynLoadTable'])$(id).disabled=loadsOff;
+  }
+  function receiveThermoRun(thermoRun){
+    if(!thermoRun?.runId)return;
+    if($('solid3dDynAnalysis')?.value==='explicit')$('solid3dDynAnalysis').value='modal';
+    if($('solid3dDynThermalEnable'))$('solid3dDynThermalEnable').checked=true;
+    if($('solid3dDynThermalSource'))$('solid3dDynThermalSource').value='thermo-run';
+    if($('solid3dDynThermalRefTemp')&&thermoRun.settings?.referenceTemp!=null)$('solid3dDynThermalRefTemp').value=String(thermoRun.settings.referenceTemp);
+    syncForm();persist();
+    ctx.status(`已关联三维热力温度场（任务 ${thermoRun.runId}），可直接点击运行三维热预应力动力学。`);
   }
   const input=(value,onChange,step='any')=>{const el=document.createElement('input');el.type='number';el.step=step;el.value=String(value);el.addEventListener('change',()=>onChange(Number(el.value)||0));return el;};
   const field=(label,el)=>{const l=document.createElement('label');l.textContent=label;l.append(el);return l;};
@@ -392,8 +455,11 @@ export function createDynamicsPanel(ctx){
     if(ticket!==loadTicket)return;
     frame=data;
     $('solid3dDynFrame').value=String(index);
-    const f=run.frames[index];
-    $('solid3dDynSummary').textContent=[UI.frameLabel(run,index),`最大位移 ${UI.fmt(f.stats.umag?.[1],4)} m`,f.stats.vm?`最大 von Mises ${UI.fmt(f.stats.vm[1],4)} Pa`:'',
+    const f=run.frames[index],tp=run.thermalPrestress||run.meta?.thermalPrestress;
+    $('solid3dDynSummary').textContent=[UI.frameLabel(run,index),
+      tp&&Number.isFinite(tp.prestressVmMax)?`热预应力 ${(tp.prestressVmMax/1e6).toPrecision(3)} MPa`:'',
+      tp?.buckled?'⚠ 热屈曲失稳':'',
+      `最大位移 ${UI.fmt(f.stats.umag?.[1],4)} m`,f.stats.vm?`最大 von Mises ${UI.fmt(f.stats.vm[1],4)} Pa`:'',
       run.completed===false?run.termination?.message:''].filter(Boolean).join(' · ');
     for(const row of document.querySelectorAll('#solid3dDynModeTable tbody tr'))row.classList.toggle('active',run.analysis==='modal'&&Number(row.dataset.index)===index);
     updateFrameButtons();drawCurve();ctx.draw();
@@ -412,16 +478,26 @@ export function createDynamicsPanel(ctx){
     $('solid3dDynModesWrap').hidden=!run?.modes?.length;
     if(!run?.modes?.length)return;
     const caption=document.createElement('caption');caption.textContent=run.analysis==='modal'?'模态与有效质量':'求解使用的模态基底';table.append(caption);
+    const rows=UI.modeRows(run);
+    const hasCold=rows.some(m=>Number.isFinite(m.coldFrequency));
     const head=document.createElement('tr');
     const axes=['X','Y','Z'];
-    for(const text of ['阶次','频率 (Hz)','周期 (s)',...axes.map(a=>a+' 向质量占比'),...axes.map(a=>a+' 向累计')]){const th=document.createElement('th');th.textContent=text;head.append(th);}
+    for(const text of ['阶次','频率 (Hz)',...(hasCold?['冷态 (Hz)','热频移 Δf']:[]),'周期 (s)',...axes.map(a=>a+' 向质量占比'),...axes.map(a=>a+' 向累计')]){const th=document.createElement('th');th.textContent=text;head.append(th);}
     const thead=document.createElement('thead');thead.append(head);
     const body=document.createElement('tbody');
-    UI.modeRows(run).forEach(m=>{
+    rows.forEach(m=>{
       const index=run.analysis==='modal'?run.frames.findIndex(f=>f.mode===m.mode):-1;
       const tr=document.createElement('tr');tr.dataset.index=String(index);if(m.rigid)tr.className='rigid';
-      for(const text of [String(m.mode),m.rigid?'刚体模态':UI.fmt(m.frequency,6),m.period?UI.fmt(m.period,4):'—',
-        ...m.ratio.map(v=>Number.isFinite(v)?v.toFixed(2)+'%':'—'),...m.cumulative.map(v=>Number.isFinite(v)?v.toFixed(1)+'%':'—')]){const td=document.createElement('td');td.textContent=text;tr.append(td);}
+      if(m.buckled)tr.classList.add('mp-buckled-row');
+      const freqText=m.buckled?`热屈曲 (${UI.fmt(m.frequency,4)})`:m.rigid?'刚体模态':UI.fmt(m.frequency,6);
+      const shiftText=m.buckled?'失稳':Number.isFinite(m.frequencyShiftPct)?`${m.frequencyShiftPct>=0?'+':''}${m.frequencyShiftPct.toFixed(2)}%`:'—';
+      const cells=[String(m.mode),freqText,...(hasCold?[Number.isFinite(m.coldFrequency)?UI.fmt(m.coldFrequency,6):'—',shiftText]:[]),
+        m.period?UI.fmt(m.period,4):'—',...m.ratio.map(v=>Number.isFinite(v)?v.toFixed(2)+'%':'—'),...m.cumulative.map(v=>Number.isFinite(v)?v.toFixed(1)+'%':'—')];
+      cells.forEach((text,ci)=>{
+        const td=document.createElement('td');td.textContent=text;
+        if(hasCold&&ci===3&&Number.isFinite(m.frequencyShiftPct))td.className=m.frequencyShiftPct<0?'mp-shift-down':'mp-shift-up';
+        tr.append(td);
+      });
       if(index>=0)tr.addEventListener('click',()=>{stopPlayback();showFrame(index).catch(e=>ctx.status(e.message));});
       body.append(tr);
     });
@@ -524,7 +600,9 @@ export function createDynamicsPanel(ctx){
 
   // ------------------------------------------------------------ events
   const guard=fn=>async event=>{try{await fn(event);}catch(error){ctx.status(error.message);}};
-  for(const id of FORM_IDS)$(id).addEventListener('change',()=>{syncForm();persist();if(id==='solid3dDynAnalysis'){renderLists();ctx.draw();}});
+  for(const id of FORM_IDS)$(id)?.addEventListener('change',()=>{syncForm();persist();if(id==='solid3dDynAnalysis'){renderLists();ctx.draw();}});
+  window.addEventListener('tensora-multiphysics-changed',()=>{syncForm();});
+  window.addEventListener('tensora-thermo-run-updated',()=>{syncForm();});
   $('solid3dDynRayleighApply').addEventListener('click',guard(()=>{
     const r=DS.rayleighFromRatio(Number($('solid3dDynZeta').value),Number($('solid3dDynZetaF1').value),Number($('solid3dDynZetaF2').value));
     $('solid3dDynAlpha').value=String(Number(r.alpha.toPrecision(6)));$('solid3dDynBeta').value=String(Number(r.beta.toPrecision(6)));persist();
@@ -565,7 +643,7 @@ export function createDynamicsPanel(ctx){
   syncForm();
 
   return {
-    show,volumeTint,decorate,snapshot,restore,stopPlayback,syncPhase,displayScale,harmonicAngle,nodeDisplacement,drawCurve,readSettings,
+    show,volumeTint,decorate,snapshot,restore,stopPlayback,syncPhase,displayScale,harmonicAngle,nodeDisplacement,drawCurve,readSettings,receiveThermoRun,
     partCount:()=>parts()?.list.length||0,
     frame:()=>frame,hasRun:()=>Boolean(run),run:()=>run,fields:()=>run?.fields||[],
     currentIndex:()=>Number($('solid3dDynFrame').value),

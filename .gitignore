@@ -33,6 +33,7 @@ tests/native/x64/
 /third_party/code-aster/runtime-win-x64/Library/share/aster/CTestTestfile.cmake
 /third_party/code-aster/runtime-win-x64/Library/share/aster/run_aster_for_ctest.bat
 /browser/chrome-win64/setup.exe
+/browser/chrome-win64/Dictionaries/
 
 # Keep only the redistributable Gmsh runtime and license in source control.
 /third_party/gmsh/gmsh.zip

@@ -19,7 +19,8 @@ const DYN_PART_COLORS=['#4f9fc9','#e07a3f','#6aa84f','#a678c9','#d4a017','#3aa6a
 
 // ------------------------------------------------------------ scene state
 function normalizeDynamicsSceneSettings(raw){
-  const out={analysis:'modal',form:{},load:{},gravity:[0,0,0],partVelocities:{},cards:{},walls:[],loadTable:''};
+  const out={analysis:'modal',form:{},load:{},gravity:[0,0,0],partVelocities:{},cards:{},walls:[],loadTable:'',
+    thermalPrestress:{enabled:false,source:'uniform',referenceTemp:20,targetTemp:100,compareCold:true}};
   if(!raw||typeof raw!=='object')return out;
   if(DynamicsSettings.ANALYSIS_IDS.includes(raw.analysis))out.analysis=raw.analysis;
   for(const [key,value] of Object.entries(raw.form||{}))if(DYN_FORM[key]&&['string','number','boolean'].includes(typeof value))out.form[key]=value;
@@ -36,6 +37,16 @@ function normalizeDynamicsSceneSettings(raw){
     out.cards[String(key)]=entry;
   }
   if(Array.isArray(raw.walls))out.walls=raw.walls.slice(0,8).map(w=>({point:[0,1,2].map(i=>Number(w?.point?.[i])||0),normal:[0,1,2].map(i=>Number(w?.normal?.[i])||0),friction:Math.max(0,Number(w?.friction)||0)}));
+  if(raw.thermalPrestress&&typeof raw.thermalPrestress==='object'){
+    const tp=raw.thermalPrestress;
+    out.thermalPrestress={
+      enabled:Boolean(tp.enabled),
+      source:['uniform','thermo-run','thermo-boundaries'].includes(tp.source)?tp.source:'uniform',
+      referenceTemp:Number.isFinite(Number(tp.referenceTemp))?Number(tp.referenceTemp):20,
+      targetTemp:Number.isFinite(Number(tp.targetTemp))?Number(tp.targetTemp):100,
+      compareCold:tp.compareCold!==false
+    };
+  }
   return out;
 }
 function dynamicsState(){
@@ -51,6 +62,15 @@ function readDynamicsForm(){
   for(const [key,[id,kind]] of Object.entries(DYN_LOAD))state.load[key]=kind==='number'?Number($dyn(id).value):$dyn(id).value;
   state.loadTable=$dyn('dynLoadTable').value;
   state.gravity=[Number($dyn('dynGx').value)||0,Number($dyn('dynGy').value)||0,0];
+  if($dyn('dynThermalEnable')){
+    state.thermalPrestress={
+      enabled:Boolean($dyn('dynThermalEnable').checked),
+      source:$dyn('dynThermalSource')?.value||'uniform',
+      referenceTemp:Number($dyn('dynThermalRefTemp')?.value??20),
+      targetTemp:Number($dyn('dynThermalTargetTemp')?.value??100),
+      compareCold:Boolean($dyn('dynThermalCompareCold')?.checked)
+    };
+  }
   return state;
 }
 function restoreDynamicsForm(){
@@ -63,6 +83,12 @@ function restoreDynamicsForm(){
   for(const [key,[id]] of Object.entries(DYN_LOAD)){const value=state.load[key]??defaults.load[key];if(value!==undefined)$dyn(id).value=String(value);}
   $dyn('dynLoadTable').value=state.loadTable||$dyn('dynLoadTable').defaultValue;
   $dyn('dynGx').value=String(state.gravity[0]||0);$dyn('dynGy').value=String(state.gravity[1]||0);
+  const tp=state.thermalPrestress||{enabled:false,source:'uniform',referenceTemp:20,targetTemp:100,compareCold:true};
+  if($dyn('dynThermalEnable'))$dyn('dynThermalEnable').checked=Boolean(tp.enabled);
+  if($dyn('dynThermalSource'))$dyn('dynThermalSource').value=tp.source||'uniform';
+  if($dyn('dynThermalRefTemp'))$dyn('dynThermalRefTemp').value=String(tp.referenceTemp??20);
+  if($dyn('dynThermalTargetTemp'))$dyn('dynThermalTargetTemp').value=String(tp.targetTemp??100);
+  if($dyn('dynThermalCompareCold'))$dyn('dynThermalCompareCold').checked=tp.compareCold!==false;
   syncDynamicsForm();
 }
 function parseDynamicsTable(text){
@@ -146,6 +172,38 @@ function updateDynamicsDampingHints(){
 }
 
 // ------------------------------------------------------------ view
+function syncDynamicsThermalControls(){
+  const analysis=selectedDynamicsAnalysis();
+  const coupled=Boolean(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'));
+  const banner=$dyn('dynMultiphysicsBanner');
+  if(banner)banner.hidden=!coupled;
+  const card=$dyn('dynThermalCard');
+  const cb=$dyn('dynThermalEnable');
+  if(card&&cb){
+    card.hidden=analysis==='explicit'||(!coupled&&!cb.checked);
+    const body=$dyn('dynThermalBody');if(body)body.hidden=!cb.checked;
+    const src=$dyn('dynThermalSource')?.value||'uniform';
+    if($dyn('dynThermalTargetRow'))$dyn('dynThermalTargetRow').hidden=src!=='uniform';
+    if($dyn('dynThermalCompareRow'))$dyn('dynThermalCompareRow').hidden=analysis!=='modal';
+    const info=$dyn('dynThermalSourceInfo');
+    if(info){
+      if(src==='uniform'){
+        const dT=Number($dyn('dynThermalTargetTemp')?.value??100)-Number($dyn('dynThermalRefTemp')?.value??20);
+        info.textContent=`均匀温差 ΔT = ${Number.isFinite(dT)?(dT>=0?'+':'')+dT.toFixed(1):'—'} °C；自动应用“热力材料库”中绑定的温变 E(T) 与 α(T) 曲线，并在 CalculiX 中执行几何非线性热平衡（*STEP, NLGEOM）与微扰动力学求解。`;
+      }else if(src==='thermo-run'){
+        const last=window.tensoraMultiphysics?.getLastThermoRun(2);
+        info.textContent=last
+          ?`已关联二维热力耦合结果（任务 ${last.runId}，${last.nodeCount} 节点，温度 ${last.tMin!=null?last.tMin.toFixed(1):'—'}–${last.tMax!=null?last.tMax.toFixed(1):'—'} °C）；将直接导入末帧非均匀节点温度场计算热预应力。`
+          :'当前尚未检测到已完成的二维热力耦合结果。请先在“热力耦合”页运行计算，或改用“快速均匀温度场”/“复用热力边界”。';
+      }else{
+        const bCount=typeof thermoState==='function'?Object.keys(thermoState().boundaries||{}).length:0;
+        info.textContent=bCount
+          ?`将直接复用“热力耦合”页的 ${bCount} 条热边界条件与温变材料卡，在 CalculiX 第 1 步同步求解稳态传热与非线性热预应力。`
+          :'当前“热力耦合”页尚未设置热边界条件，请前往“热力耦合”页设置边界或切换其他温度来源。';
+      }
+    }
+  }
+}
 function syncDynamicsForm(){
   const analysis=selectedDynamicsAnalysis();
   document.querySelectorAll('.dynamics-page [data-dyn-analysis]').forEach(el=>{el.hidden=!el.dataset.dynAnalysis.split(' ').includes(analysis);});
@@ -163,7 +221,11 @@ function syncDynamicsForm(){
   if(analysis==='explicit')$dyn('dynStepReference').textContent=DynamicsUI.stableStepText(dynamicsStableStep());
   const loadsOff=analysis==='explicit'&&!$dyn('dynExplicitLoads').checked;
   for(const id of ['dynLoadShape','dynLoadFactor','dynLoadFrequency','dynLoadDuration','dynLoadRise','dynLoadTable'])$dyn(id).disabled=loadsOff;
-  $dyn('startDynamics').textContent={modal:'运行模态分析',harmonic:'运行谐响应分析',transient:'运行瞬态动力学',explicit:'运行显式碰撞计算'}[analysis];
+  syncDynamicsThermalControls();
+  const tpOn=analysis!=='explicit'&&Boolean($dyn('dynThermalEnable')?.checked);
+  $dyn('startDynamics').textContent=tpOn
+    ?{modal:'运行热预应力模态分析',harmonic:'运行热预应力谐响应',transient:'运行热预应力瞬态动力学'}[analysis]
+    :{modal:'运行模态分析',harmonic:'运行谐响应分析',transient:'运行瞬态动力学',explicit:'运行显式碰撞计算'}[analysis];
 }
 function renderDynamicsParts(){
   const host=$dyn('dynParts');host.replaceChildren();
@@ -365,9 +427,57 @@ function buildDynamicsRequest(){
   if(!scene.mesh?.elements?.length)throw Error('请先在基础计算页划分网格。');
   const state=readDynamicsForm();
   const payload=buildCalculationInputExport(),model=calculationInputPayloadToDirectModel(payload);
-  model.materials.forEach((m,i)=>{m.id=payload.materials[i].id;});
+  model.materials.forEach((m,i)=>{
+    const src=payload.materials[i];
+    m.id=src.id;
+    const lib=typeof materialById==='function'?materialById(src.id):null;
+    m.thermalConductivity=lib?.thermalConductivity??src.thermalConductivity??null;
+    m.specificHeat=lib?.specificHeat??src.specificHeat??null;
+    m.thermalExpansion=lib?.thermalExpansion??src.thermalExpansion??null;
+  });
   const settings={analysis:state.analysis,...state.form,load:state.analysis==='transient'||state.analysis==='explicit'?dynamicsLoad(state):undefined,
     gravity:state.gravity,walls:[],bodies:{},cards:{}};
+  if(state.analysis!=='explicit'&&state.thermalPrestress?.enabled){
+    const tpSrc=state.thermalPrestress;
+    const tpMats=typeof buildResolvedThermoMaterials==='function'
+      ?buildResolvedThermoMaterials(dynamicsMaterials(),typeof thermoState==='function'?thermoState().materials:{},false)
+      :{};
+    const tp={
+      enabled:true,source:tpSrc.source,
+      referenceTemp:tpSrc.referenceTemp,targetTemp:tpSrc.targetTemp,
+      compareCold:state.analysis==='modal'&&Boolean(tpSrc.compareCold),
+      materials:tpMats
+    };
+    if(tp.source==='thermo-run'){
+      const last=window.tensoraMultiphysics?.getLastThermoRun(2);
+      if(!last?.runId)throw Error('尚未检测到已完成的二维热力耦合结果，请先在“热力耦合”页运行计算，或改用“快速均匀温度场”/“复用热力边界”。');
+      tp.thermoRunId=last.runId;
+      tp.thermoFrameIndex=Math.max(0,(last.frames||1)-1);
+    }else if(tp.source==='thermo-boundaries'){
+      const exportIndex=new Map(payload.nodes.map((n,i)=>[String(n.id),i]));
+      const bdrEdges=new Map(),edgeOwners=new Map();
+      for(const el of scene.mesh.elements){
+        for(const edge of el.edges||[]){
+          const a=exportIndex.get(String(edge.nodeIds?.[0])),b=exportIndex.get(String(edge.nodeIds?.[1]));
+          if(a===undefined||b===undefined||a===b)continue;
+          const key=a<b?`${a}|${b}`:`${b}|${a}`;
+          if(!edgeOwners.has(key))edgeOwners.set(key,{count:0,a,b,curveId:edge.curveId});
+          const entry=edgeOwners.get(key);entry.count++;if(edge.curveId)entry.curveId=edge.curveId;
+        }
+      }
+      for(const {count,a,b,curveId} of edgeOwners.values()){
+        if(count!==1||!curveId)continue;
+        const id=String(curveId);if(!bdrEdges.has(id))bdrEdges.set(id,[]);
+        bdrEdges.get(id).push([a,b]);
+      }
+      model.boundaries=[...bdrEdges.entries()].map(([id,faces])=>({id,faces}));
+      const th=typeof thermoState==='function'?thermoState():{boundaries:{},form:{},heatSources:{}};
+      tp.boundaries=th.boundaries||{};
+      tp.volumetricHeat=Number(th.form?.volumetricHeat)||0;
+      if(!Object.keys(tp.boundaries).length&&!tp.volumetricHeat)throw Error('“热力耦合”页尚未设置任何热边界或体热源，请先配置热边界或改用均匀温度场。');
+    }
+    settings.thermalPrestress=tp;
+  }
   if(state.analysis==='explicit'){
     // Map the page's parts (analysis-node order) onto the exported model's parts.
     const mesh=dynamicsMesh();
@@ -439,6 +549,7 @@ function setDynamicsEnabled(enabled){
   $dyn('enableDynamicsModule').checked=dynamicsEnabled;
   document.querySelectorAll('[data-professional="dynamics"]').forEach(el=>{el.hidden=!dynamicsEnabled;});
   if(typeof updateProfessionalSummary==='function')updateProfessionalSummary();
+  window.tensoraMultiphysics?.sync();
   try{localStorage.setItem('fem.dynamics.enabled',String(dynamicsEnabled));}catch{/* storage unavailable */}
   if(!dynamicsEnabled){
     dynamicsController?.abort();
@@ -458,7 +569,10 @@ function initializeDynamics(){
   const changed=()=>{readDynamicsForm();syncDynamicsForm();renderDynamicsPreview();renderDynamicsLoadPreview();$dyn('dynStatus').textContent='参数已更新，运行后生效。';};
   document.querySelectorAll('input[name="dynAnalysis"]').forEach(input=>input.addEventListener('change',()=>{changed();renderDynamicsSetup();}));
   for(const [id] of [...Object.values(DYN_FORM),...Object.values(DYN_LOAD)])$dyn(id).addEventListener('change',changed);
-  for(const id of ['dynLoadTable','dynGx','dynGy'])$dyn(id).addEventListener('change',changed);
+  for(const id of ['dynLoadTable','dynGx','dynGy','dynThermalEnable','dynThermalSource','dynThermalRefTemp','dynThermalTargetTemp','dynThermalCompareCold'])$dyn(id)?.addEventListener('change',changed);
+  $dyn('dynLoadThermalDemo')?.addEventListener('click',()=>{window.tensoraMultiphysics?.loadThermoDynamicsDemoScene();});
+  window.addEventListener('tensora-multiphysics-changed',()=>{syncDynamicsThermalControls();if(currentPageKey()==='dynamics')syncDynamicsForm();});
+  window.addEventListener('tensora-thermo-run-updated',()=>{syncDynamicsThermalControls();});
   $dyn('dynRayleighApply').addEventListener('click',()=>{
     try{
       const r=DynamicsSettings.rayleighFromRatio(Number($dyn('dynZeta').value),Number($dyn('dynZetaF1').value),Number($dyn('dynZetaF2').value));

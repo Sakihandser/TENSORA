@@ -55,6 +55,7 @@ async function setDynamicsResult(summary){
   const start=DynamicsUI.initialFrame(summary);
   slider.value=String(start);
   $dyn('dynScale').value=String(autoDynamicsScale());
+  renderDynamicsThermalMetrics();
   renderDynamicsModeTable();
   $dyn('dynRunInfo').textContent=DynamicsUI.runInfo(summary);
   const notice=$dyn('dynResultNotice');notice.textContent=summary.termination?.message||'';notice.hidden=!notice.textContent;
@@ -68,7 +69,40 @@ function clearDynamicsResult(){
   stopDynamicsPlayback();dynamicsTicket++;dynamicsResult=null;dynamicsFrame=null;dynamicsProbe=null;dynamicsFrameCache.clear();
   $dyn('dynField').replaceChildren();$dyn('dynCurve').replaceChildren();$dyn('dynRunInfo').textContent='';
   $dyn('dynModeCard').hidden=true;$dyn('dynResultNotice').hidden=true;
+  renderDynamicsThermalMetrics();
   syncDynamicsFrameControls();renderDynamicsResults();
+}
+function renderDynamicsThermalMetrics(){
+  const host=$dyn('dynThermalMetricsStrip');if(!host)return;
+  const r=dynamicsResult,tp=r?.thermalPrestress||r?.meta?.thermalPrestress;
+  if(!tp){host.hidden=true;host.replaceChildren();return;}
+  const cards=[
+    ['热预应力温度范围',`${Number.isFinite(tp.tempMin)?tp.tempMin.toFixed(1):'—'} – ${Number.isFinite(tp.tempMax)?tp.tempMax.toFixed(1):'—'} °C`,
+      `参考温度 Tref = ${tp.referenceTemp??20} °C`],
+    ['峰值热预应力 σvm',Number.isFinite(tp.prestressVmMax)?`${(tp.prestressVmMax/1e6).toPrecision(4)} MPa`:'—','非线性热平衡预应力场']
+  ];
+  const firstEl=(r.modes||[]).find(m=>!m.rigid);
+  if(firstEl){
+    if(firstEl.buckled||tp.buckled){
+      cards.push(['热稳定性状态','⚠ 检测到热屈曲失稳','负特征值 / 压应力超过临界屈曲载荷']);
+    }else if(Number.isFinite(firstEl.frequencyShiftPct)){
+      const sign=firstEl.frequencyShiftPct>=0?'+':'';
+      cards.push(['首阶固有频率热频移',`${sign}${firstEl.frequencyShiftPct.toFixed(2)}% (${sign}${firstEl.frequencyShiftHz.toFixed(2)} Hz)`,
+        `冷态 ${DynamicsUI.fmt(firstEl.coldFrequency,5)} → 热态 ${DynamicsUI.fmt(firstEl.frequency,5)} Hz`]);
+    }else{
+      cards.push(['热态基频 f₁',`${DynamicsUI.fmt(firstEl.frequency,5)} Hz`,'含几何刚度与温变 E(T)']);
+    }
+  }
+  host.hidden=false;
+  host.replaceChildren(...cards.map(([lbl,val,sub])=>{
+    const card=document.createElement('div');card.className='thermo-metric-card';
+    const sp=document.createElement('span');sp.textContent=lbl;
+    const st=document.createElement('strong');st.textContent=val;
+    if(lbl==='热稳定性状态')st.style.color='#c92a2a';
+    card.append(sp,st);
+    if(sub){const sm=document.createElement('small');sm.textContent=sub;card.append(sm);}
+    return card;
+  }));
 }
 async function showDynamicsFrame(index){
   const ticket=++dynamicsTicket;
@@ -87,16 +121,28 @@ function renderDynamicsModeTable(){
   card.querySelector('h2').textContent=r.analysis==='modal'?'模态与有效质量':'求解使用的模态基底';
   card.querySelector('.blast-note').hidden=r.analysis!=='modal';
   const axes=r.dimension===2?['X','Y']:['X','Y','Z'];
+  const rows=DynamicsUI.modeRows(r);
+  const hasCold=rows.some(m=>Number.isFinite(m.coldFrequency));
   const head=document.createElement('thead'),row=document.createElement('tr');
-  for(const text of ['阶次','频率 (Hz)','周期 (s)',...axes.map(a=>`${a} 向质量占比`),...axes.map(a=>`${a} 向累计`)]){const th=document.createElement('th');th.textContent=text;row.append(th);}
+  const headers=['阶次','频率 (Hz)',...(hasCold?['冷态基准 (Hz)','热频移 Δf']:[]),'周期 (s)',...axes.map(a=>`${a} 向质量占比`),...axes.map(a=>`${a} 向累计`)];
+  for(const text of headers){const th=document.createElement('th');th.textContent=text;row.append(th);}
   head.append(row);
   const body=document.createElement('tbody');
-  DynamicsUI.modeRows(r).forEach(m=>{
+  rows.forEach(m=>{
     const index=r.analysis==='modal'?r.frames.findIndex(f=>f.mode===m.mode):-1;
-    const tr=document.createElement('tr');tr.dataset.index=String(index);if(m.rigid)tr.className='rigid';
-    const cells=[String(m.mode),m.rigid?'刚体模态':DynamicsUI.fmt(m.frequency,6),m.period?DynamicsUI.fmt(m.period,4):'—',
+    const tr=document.createElement('tr');tr.dataset.index=String(index);
+    if(m.rigid)tr.className='rigid';
+    if(m.buckled)tr.classList.add('mp-buckled-row');
+    const freqText=m.buckled?`热屈曲 (${DynamicsUI.fmt(m.frequency,4)})`:m.rigid?'刚体模态':DynamicsUI.fmt(m.frequency,6);
+    const shiftText=m.buckled?'失稳':Number.isFinite(m.frequencyShiftPct)?`${m.frequencyShiftPct>=0?'+':''}${m.frequencyShiftPct.toFixed(2)}%`:'—';
+    const cells=[String(m.mode),freqText,...(hasCold?[Number.isFinite(m.coldFrequency)?DynamicsUI.fmt(m.coldFrequency,6):'—',shiftText]:[]),
+      m.period?DynamicsUI.fmt(m.period,4):'—',
       ...m.ratio.map(v=>Number.isFinite(v)?`${v.toFixed(2)}%`:'—'),...m.cumulative.map(v=>Number.isFinite(v)?v.toFixed(1)+'%':'—')];
-    for(const text of cells){const td=document.createElement('td');td.textContent=text;tr.append(td);}
+    cells.forEach((text,ci)=>{
+      const td=document.createElement('td');td.textContent=text;
+      if(hasCold&&ci===3&&Number.isFinite(m.frequencyShiftPct))td.className=m.frequencyShiftPct<0?'mp-shift-down':'mp-shift-up';
+      tr.append(td);
+    });
     if(index>=0)tr.addEventListener('click',()=>{stopDynamicsPlayback();showDynamicsFrame(index).catch(e=>{$dyn('dynResultStatus').textContent=e.message;});});
     body.append(tr);
   });

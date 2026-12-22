@@ -120,11 +120,35 @@ async function saveMaterialLibrary() {
   setMaterialStorageStatus(`已保存到项目材料文件：materials/materials.json`, "success");
 }
 
+const BASE_MATERIAL_CATEGORY_LABELS = {
+  steel: "钢材与铸铁",
+  nonferrous: "有色金属合金",
+  heatsink: "热管理与电子封装",
+  concrete: "混凝土与水泥基",
+  rock: "岩石与地质体",
+  ceramic: "陶瓷与玻璃",
+  polymer: "高分子与隔热",
+};
+
+function inferBaseMaterialCategory(raw = {}) {
+  if (BASE_MATERIAL_CATEGORY_LABELS[raw.category]) return raw.category;
+  const label = String(raw.name || "");
+  if (/散热|导热|AlN|氮化铝|FR-?4|硅片|单晶硅|石墨|TIM/i.test(label)) return "heatsink";
+  if (/钢|铸铁|球墨|steel|iron/i.test(label)) return "steel";
+  if (/铝|铜|黄铜|钛|镁|镍|合金|alumin|copper|brass|titan/i.test(label)) return "nonferrous";
+  if (/混凝土|砂浆|水泥|石膏|concrete|mortar|gypsum/i.test(label)) return "concrete";
+  if (/岩|花岗|砂岩|大理|灰岩|granite|sandstone|marble|limestone/i.test(label)) return "rock";
+  if (/陶瓷|玻璃|石英|氧化铝|碳化硅|ceramic|glass|silica/i.test(label)) return "ceramic";
+  if (/橡胶|塑料|高分子|聚|环氧|气凝胶|隔热|rubber|polymer|peek/i.test(label)) return "polymer";
+  return "steel";
+}
+
 // 规整材料对象，避免旧数据或手改材料 JSON 造成界面异常。
 function normalizeMaterial(raw = {}, index = 0) {
   return {
     id: String(raw.id || `M${index + 1}`),
     name: String(raw.name || "").trim(),
+    category: inferBaseMaterialCategory(raw),
     elasticModulus: nullableNumber(raw.elasticModulus),
     poissonRatio: nullableNumber(raw.poissonRatio),
     density: nullableNumber(raw.density),
@@ -200,6 +224,8 @@ function syncMaterialSwatches() {
 function resetMaterialForm() {
   materialUi.id.value = "";
   materialUi.name.value = "";
+  if (materialUi.category) materialUi.category.value = "steel";
+  updateMaterialCouplingReadiness(null);
   materialUi.elasticModulus.value = "";
   materialUi.poissonRatio.value = "";
   materialUi.density.value = "";
@@ -225,6 +251,8 @@ function writeMaterialForm(material, title = "编辑材料") {
   const normalized = normalizeMaterial(material);
   materialUi.id.value = normalized.id;
   materialUi.name.value = normalized.name;
+  if (materialUi.category) materialUi.category.value = normalized.category || "steel";
+  updateMaterialCouplingReadiness(normalized);
   materialUi.elasticModulus.value = formNumber(normalized.elasticModulus);
   materialUi.poissonRatio.value = formNumber(normalized.poissonRatio);
   materialUi.density.value = formNumber(normalized.density);
@@ -262,6 +290,7 @@ function readMaterialForm() {
   return normalizeMaterial({
     id: materialUi.id.value || createMaterialId(),
     name,
+    category: materialUi.category?.value || existing?.category || inferBaseMaterialCategory({ name }),
     elasticModulus: nullableNumber(materialUi.elasticModulus.value),
     poissonRatio: nullableNumber(materialUi.poissonRatio.value),
     density: nullableNumber(materialUi.density.value),
@@ -324,19 +353,61 @@ async function saveMaterialFromForm(event) {
   }
 }
 
+// 更新右侧表单中的“多物理场联动就绪度”指示条。
+function updateMaterialCouplingReadiness(material) {
+  const host = materialUi.couplingReadiness;
+  if (!host) return;
+  if (!material) {
+    host.hidden = true;
+    host.replaceChildren();
+    return;
+  }
+  const hasMech = material.elasticModulus > 0 && material.poissonRatio != null;
+  const hasRho = material.density > 0;
+  const hasThermo = Boolean(material.thermoMaterialId || (material.thermalConductivity > 0 && material.specificHeat > 0));
+  const hasDyn = Boolean(hasMech && hasRho);
+  const badges = [
+    { label: "静力", ok: hasMech },
+    { label: "流-热-固", ok: hasMech && hasRho && hasThermo },
+    { label: "热-振耦合", ok: hasDyn && hasThermo && (material.thermalExpansion != null || Boolean(material.thermoMaterialId)) },
+    { label: "热力卡", ok: Boolean(material.thermoMaterialId) },
+    { label: "动力学卡", ok: Boolean(material.dynamicsMaterialId) },
+    { label: "损伤变形卡", ok: Boolean(material.deformationMaterialId) },
+  ];
+  host.hidden = false;
+  host.replaceChildren(...badges.map((b) => {
+    const tag = document.createElement("span");
+    tag.className = `mp-ready-pill ${b.ok ? "ready" : "pending"}`;
+    tag.textContent = `${b.label} ${b.ok ? "✓" : "○"}`;
+    return tag;
+  }));
+}
+
 // 渲染左侧本地材料列表。
 function renderMaterialLibrary(activeId = materialUi.id?.value) {
   if (!materialUi.list) return;
-  materialUi.count.textContent = String(materialLibrary.length);
+  const cat = materialUi.categoryFilter?.value || "all";
+  const query = (materialUi.localSearch?.value || "").trim().toLowerCase();
+  const filtered = materialLibrary.filter((material) => {
+    if (cat !== "all" && (material.category || inferBaseMaterialCategory(material)) !== cat) return false;
+    if (query) {
+      const hay = `${material.name} ${material.notes || ""} ${BASE_MATERIAL_CATEGORY_LABELS[material.category] || ""}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+  materialUi.count.textContent = filtered.length === materialLibrary.length
+    ? String(materialLibrary.length)
+    : `${filtered.length}/${materialLibrary.length}`;
   materialUi.list.replaceChildren();
-  if (!materialLibrary.length) {
+  if (!filtered.length) {
     const empty = document.createElement("div");
     empty.className = "empty-materials";
-    empty.textContent = "暂无材料。创建后会保存在本地，下次打开仍可直接使用。";
+    empty.textContent = materialLibrary.length ? "没有符合筛选条件的材料。" : "暂无材料。创建后会保存在本地，下次打开仍可直接使用。";
     materialUi.list.appendChild(empty);
     return;
   }
-  materialLibrary.forEach((material) => {
+  filtered.forEach((material) => {
     materialUi.list.appendChild(createMaterialListItem(material, activeId));
   });
 }
@@ -357,7 +428,34 @@ function createMaterialListItem(material, activeId) {
   name.textContent = material.name;
   const detail = document.createElement("span");
   detail.textContent = materialPropertyLine(material);
-  summary.append(name, detail);
+  const badges = document.createElement("div");
+  badges.className = "material-mini-badges";
+  const catName = BASE_MATERIAL_CATEGORY_LABELS[material.category || inferBaseMaterialCategory(material)];
+  if (catName) {
+    const cTag = document.createElement("em");
+    cTag.className = "material-cat-tag";
+    cTag.textContent = catName;
+    badges.append(cTag);
+  }
+  if (material.thermoMaterialId) {
+    const tTag = document.createElement("em");
+    tTag.className = "material-bind-tag thermo";
+    tTag.textContent = "热力✓";
+    badges.append(tTag);
+  }
+  if (material.dynamicsMaterialId) {
+    const dTag = document.createElement("em");
+    dTag.className = "material-bind-tag dyn";
+    dTag.textContent = "动力✓";
+    badges.append(dTag);
+  }
+  if (material.deformationMaterialId) {
+    const fTag = document.createElement("em");
+    fTag.className = "material-bind-tag def";
+    fTag.textContent = "损伤✓";
+    badges.append(fTag);
+  }
+  summary.append(name, detail, badges);
 
   const actions = document.createElement("div");
   actions.className = "material-actions";

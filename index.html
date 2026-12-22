@@ -147,7 +147,7 @@
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo" data-professional="thermo" hidden>热力耦合</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-results" data-professional="thermo" hidden>热力结果</button>
         </nav>
-        <div class="ribbon-options"><details id="professionalMenu" class="professional-menu"><summary>专业计算 <span id="professionalSummary">基础</span></summary><div class="professional-popover"><strong>选择计算专业</strong><p>基础功能始终启用，按需添加专业工具。</p><label><input type="checkbox" checked disabled /><span>基础 · 静力学<small>几何、载荷、网格与静力计算</small></span></label><label><input id="enableSolid3dModule" type="checkbox" /><span>三维计算<small>CAD 建模、四面体网格、载荷与结果</small></span></label><label><input id="enableBlastModule" type="checkbox" /><span>爆破模拟<small>瞬态应力波、损伤与 TNT 可视化</small></span></label><label><input id="enableDeformationModule" type="checkbox" /><span>损伤变形<small>塑性、有限变形与损伤起始评估 · 独立工作区</small></span></label><label><input id="enableFsiModule" type="checkbox" /><span>流固耦合<small>SU2 流场与结构双向耦合 · MFEM 单向评估 · 二维与三维</small></span></label><label><input id="enableDynamicsModule" type="checkbox" /><span>结构动力学<small>模态 · 谐响应 · 瞬态 · 碰撞冲击 · CalculiX 与 OpenCourant · 二维与三维</small></span></label><label><input id="enableThermoModule" type="checkbox" /><span>热力耦合<small>稳态 / 瞬态传热与热应力耦合 · CalculiX 与 MFEM · 二维与三维</small></span></label></div></details>
+        <div class="ribbon-options"><button id="multiphysicsActivePill" class="mp-ribbon-pill" type="button" hidden><i class="mp-ribbon-dot"></i><span id="multiphysicsActivePillText">多物理场联动</span></button><details id="professionalMenu" class="professional-menu"><summary>专业计算 <span id="professionalSummary">基础</span></summary><div class="professional-popover"><strong>专业计算与多物理场联动</strong><p>基础功能始终启用；同时开启多个关联专业，自动激活多物理场耦合求解。</p><div class="mp-quick-section"><span>一键多物理场联动场景</span><div class="mp-quick-grid"><button type="button" class="mp-quick-btn" data-mp-scenario="fsi-thermo"><strong>流-热-固散热</strong><small>共轭传热 · 温度边界层 · 热流应力</small></button><button type="button" class="mp-quick-btn" data-mp-scenario="thermo-dynamics"><strong>热-振预应力</strong><small>热应力刚度 · 温变模态频移</small></button></div></div><div id="mpActiveCouplings" class="mp-active-list"></div><label><input type="checkbox" checked disabled /><span>基础 · 静力学<small>几何、载荷、网格与静力计算</small></span></label><label><input id="enableSolid3dModule" type="checkbox" /><span>三维计算<small>CAD 建模、四面体网格、载荷与结果</small></span></label><label><input id="enableBlastModule" type="checkbox" /><span>爆破模拟<small>瞬态应力波、损伤与 TNT 可视化</small></span></label><label><input id="enableDeformationModule" type="checkbox" /><span>损伤变形<small>塑性、有限变形与损伤起始评估 · 独立工作区</small></span></label><label><input id="enableFsiModule" type="checkbox" /><span>流固耦合<small>SU2 流场与结构双向耦合 · MFEM 单向评估 · 开启热力自动联动共轭传热</small></span></label><label><input id="enableDynamicsModule" type="checkbox" /><span>结构动力学<small>模态 · 谐响应 · 瞬态 · 碰撞冲击 · 开启热力自动联动热预应力振动</small></span></label><label><input id="enableThermoModule" type="checkbox" /><span>热力耦合<small>稳态 / 瞬态传热与热应力 · 可联动流固共轭传热与热-振预应力</small></span></label></div></details>
         <label class="language-switcher" for="interfaceLanguage">
           <span>界面语言</span>
           <select id="interfaceLanguage" aria-label="界面语言">
@@ -700,6 +700,13 @@
 <progress id="fsiProgress" max="1" value="0" aria-label="流固耦合计算进度"></progress>
 <p id="fsiProgressError" class="deformation-error" role="alert"></p><p id="fsiProgressDetails" role="status" aria-live="polite"></p>
 </section>
+<section id="fsiMultiphysicsBanner" class="mp-coupling-banner" hidden>
+<div class="mp-coupling-banner-info"><span class="mp-coupling-eyebrow">流-热-固多物理场联动</span><h2>已检测到热力耦合开启 · 可直接求解流体温度边界层与固体散热</h2><p>通过 SU2 8.6.0 多区共轭传热（CHT）同步求解流体流动、温度边界层与固体导热，并可联动 CalculiX 2.22 计算热膨胀与流体载荷综合结构应力，自动调用热力材料库与流体热物性。</p></div>
+<div class="mp-coupling-actions">
+<div class="mp-mode-switch" role="group" aria-label="耦合模式切换"><button type="button" class="mp-mode-btn" data-fsi-mode="su2">纯流固耦合</button><button type="button" class="mp-mode-btn" data-fsi-mode="cht">共轭传热 · 散热</button><button type="button" class="mp-mode-btn" data-fsi-mode="ftsi">流-热-固三场耦合</button></div>
+<button id="fsiLoadChtDemo" type="button">加载发热块风冷示例</button>
+</div>
+</section>
 <section id="fsiPreflight" class="preflight-panel preflight-page" aria-live="polite"></section>
 <div class="blast-workbench">
 <div class="blast-settings-grid">
@@ -712,7 +719,7 @@
 <div id="fsiBoundaries" class="fsi-boundary-list"></div>
 <button id="fsiApplyWalls" type="button">全部重置为壁面</button></section>
 <section class="blast-card"><h2><span class="blast-step">03</span>求解方法</h2><div class="blast-form-grid">
-<label class="blast-select-field"><span>计算方法</span><select id="fsiEngine"><option value="su2">双向耦合 · SU2 多区求解</option><option value="oneway">单向耦合 · SU2 流场 + MFEM 结构</option></select></label>
+<label class="blast-select-field"><span>计算方法</span><select id="fsiEngine"><option value="su2">双向耦合 · SU2 多区求解</option><option value="oneway">单向耦合 · SU2 流场 + MFEM 结构</option><option value="cht">共轭传热 · SU2 流体-固体散热与边界层 (CHT)</option><option value="ftsi">流-热-固三场耦合 · SU2 CHT + CalculiX 热力结构 (FTSI)</option></select></label>
 <label class="blast-select-field"><span>分析类型</span><select id="fsiAnalysis"><option value="steady">稳态</option><option value="transient">瞬态（双时间步）</option></select></label>
 <label class="blast-select-field"><span>结构模型</span><select id="fsiStructure"><option value="linear">线弹性小变形</option><option value="neohookean">Neo-Hookean 大变形</option></select></label>
 <label class="blast-select-field"><span>二维假设</span><select id="fsiPlane"><option value="strain">平面应变 · 单位厚度</option><option value="stress">平面应力 · 单位厚度</option></select></label>
@@ -731,6 +738,24 @@
 <label id="fsiFramesRow" class="number-field" hidden><span>保存帧数</span><input id="fsiFrames" type="number" min="2" max="201" value="41" /></label>
 <label class="number-field"><span>CPU 线程数</span><input id="fsiThreads" type="number" min="1" max="64" value="4" /></label>
 </div><p class="blast-note">稳态耦合按耦合迭代推进到界面位移与载荷收敛；瞬态耦合在每个时间步内做耦合迭代，结构用 Newmark 隐式积分，流场用二阶双时间步。</p></section>
+<section class="blast-card" id="fsiChtCard" hidden><h2><span class="blast-step">05</span>流-热共轭与散热设置</h2>
+<div class="mp-preset-bar"><span>典型散热模板</span><button type="button" class="mp-preset-chip" data-cht-preset="air-cooling">电子风冷散热</button><button type="button" class="mp-preset-chip" data-cht-preset="water-cooling">液冷流道散热</button><button type="button" class="mp-preset-chip" data-cht-preset="natural-conv">自然对流浮力</button></div>
+<div class="blast-form-grid">
+<label class="number-field"><span>流体初始 / 环境温度 (°C)</span><input id="fsiFluidInitTemp" type="number" step="any" value="20" /></label>
+<label class="number-field"><span>固体初始温度 (°C)</span><input id="fsiSolidInitTemp" type="number" step="any" value="60" /></label>
+<label id="fsiRefTempRow" class="number-field"><span>无应力参考温度 Tref (°C)</span><input id="fsiRefTemp" type="number" step="any" value="20" /></label>
+<label id="fsiChtOrderRow" class="blast-select-field"><span>结构应力单元阶次（CalculiX）</span><select id="fsiChtOrder"><option value="linear">线性单元（更快）</option><option value="quadratic">二次单元（更准）</option></select></label>
+</div>
+<label class="check-field"><input id="fsiChtBuoyancy" type="checkbox" /> 启用变密度热浮力自然对流（适用于气体）</label>
+<label class="check-field"><input id="fsiChtFirstOrder" type="checkbox" checked /> 流场采用一阶迎风（粗网格温度边界层更稳定无过冲）</label>
+<label id="fsiChtFiniteRow" class="check-field"><input id="fsiChtFinite" type="checkbox" /> 热-流结构阶段启用几何非线性（NLGEOM）</label>
+<label id="fsiChtFluidLoadsRow" class="check-field"><input id="fsiChtFluidLoads" type="checkbox" checked /> 叠加流体压力与壁面剪应力（完整流-热-固三场）</label>
+<p class="blast-note"><strong>固体外表面热边界</strong>（固定温度或加热热流密度；流固共轭界面由 SU2 自动耦合，未指定的固体外边默认绝热）：</p>
+<div id="fsiSolidThermalBoundaries" class="fsi-boundary-list"></div>
+<p class="blast-note"><strong>固体热物性与温变本构联动</strong>（自动读取基础材料与“热力材料库”中已绑定的温变材料卡）：</p>
+<div id="fsiSolidThermalMaterials" class="cht-solid-mat-list"></div>
+<div class="explosive-actions"><button type="button" data-open-page="thermo-library">编辑热力材料库</button><button type="button" data-open-page="material-bindings">管理材料绑定</button></div>
+</section>
 </div>
 <aside class="blast-model-panel">
 <section class="blast-card"><div class="blast-preview-heading"><h2>模型预览</h2><span id="fsiModelName">未命名模型</span></div>
@@ -744,14 +769,15 @@
 <output id="fsiStatus" class="blast-status" role="status" aria-live="polite">就绪。请指定流体与结构区域、选择流体并生成网格。</output>
 </main>
 <main class="page-view blast-page fsi-page" data-page="fsi-results" hidden>
-<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 流固耦合结果</span><h1>流固耦合结果</h1><p>查看流场压力、流速、涡量与结构位移、应力，以及界面收敛过程。结果保留计算时的网格快照。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="fsi">返回设置</button><button id="fsiExport" type="button">导出结果 JSON</button><button id="fsiExportVtk" type="button" disabled>导出 ParaView 时间序列</button></div></header>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 流固耦合结果</span><h1>流固耦合结果</h1><p>查看流场压力、流速、涡量、全领域温度边界层、热流与结构位移应力，以及界面收敛过程。结果保留计算时的网格快照。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="fsi">返回设置</button><button id="fsiExport" type="button">导出结果 JSON</button><button id="fsiExportVtk" type="button" disabled>导出 ParaView 时间序列</button></div></header>
+<div id="fsiThermalMetricsStrip" class="thermo-metrics-strip" hidden></div>
 <section class="blast-card"><div class="blast-form-grid fsi-result-controls">
 <label class="blast-select-field"><span>结果场</span><select id="fsiField"></select></label>
 <label class="blast-select-field"><span>显示区域</span><select id="fsiZoneFilter"><option value="all">流体与结构</option><option value="fluid">仅流体</option><option value="solid">仅结构</option></select></label>
 <label class="number-field"><span>变形显示倍率</span><input id="fsiScale" type="number" min="0" step="any" value="1" /></label>
 <div class="fsi-inline-action"><button id="fsiAutoScale" type="button">自动倍率</button></div>
 </div>
-<div class="deformation-playback-controls"><label><input id="fsiShowArrows" type="checkbox" checked /> 显示流速矢量</label><label><input id="fsiShowMesh" type="checkbox" /> 显示网格线</label><label><input id="fsiFixedColor" type="checkbox" checked /> 全过程统一色标</label><label><input id="fsiShowIsolines" type="checkbox" disabled /> 显示等值线</label></div>
+<div class="deformation-playback-controls"><label><input id="fsiShowArrows" type="checkbox" checked /> 显示流速矢量</label><label id="fsiShowHeatFluxArrowsRow" hidden><input id="fsiShowHeatFluxArrows" type="checkbox" /> 显示固体热流矢量</label><label><input id="fsiShowMesh" type="checkbox" /> 显示网格线</label><label><input id="fsiFixedColor" type="checkbox" checked /> 全过程统一色标</label><label><input id="fsiShowIsolines" type="checkbox" disabled /> 显示等值线</label></div>
 <div class="deformation-playback-controls">
   <label><input id="fsiStreamlines" type="checkbox" disabled /> 显示流线</label>
   <label><input id="fsiPathlines" type="checkbox" disabled /> 显示瞬态路径线</label>
@@ -780,9 +806,10 @@
 <p id="fsiResultStatus" role="status">请先运行计算。</p>
 <p class="blast-note">流体场在流体网格节点上显示（双向耦合时为变形后的流体网格），结构场在结构节点上显示；另一区域以灰色显示。结构应力为节点值（MFEM 路径为单元应力的面积加权节点平均）。</p></section>
 <div class="blast-settings-grid fsi-result-grid">
-<section class="blast-card fsi-profile-card"><h2>线剖面</h2>
+<section class="blast-card fsi-profile-card"><h2>线剖面与边界层分析</h2>
 <div class="deformation-view-actions"><button id="fsiPickProfile" type="button" aria-pressed="false" disabled>在视图中选两点</button><button id="fsiClearProfile" type="button" disabled>清除</button><button id="fsiExportProfile" type="button" disabled>导出剖面 CSV</button></div>
-<p id="fsiProfileStatus" class="blast-note" role="status">沿两点间直线采样当前结果场。</p>
+<p id="fsiProfileStatus" class="blast-note" role="status">沿两点间直线采样当前结果场；流-热共轭模式下自动同步提取温度与速度边界层厚度。</p>
+<div id="fsiBoundaryLayerSummary" class="fsi-bl-summary" hidden></div>
 <p id="fsiProfileFlow" class="blast-note" hidden></p>
 <canvas id="fsiProfileCanvas" aria-label="线剖面曲线" hidden></canvas>
 </section>
@@ -794,30 +821,38 @@
 <main id="fsiLibraryPage" class="page-view blast-library-page" data-page="fsi-library" hidden>
 <aside class="material-library-panel" aria-label="流体列表">
 <div class="library-heading"><div><span>参数库</span><h2>流体材料库</h2></div><strong id="fsiLibraryCount">0</strong></div>
-<label class="material-field"><span>类别</span><select id="fsiLibraryCategory"><option value="all">全部流体</option><option value="liquid">液体</option><option value="gas">气体</option></select></label>
+<label class="material-field"><span>流体分类</span><select id="fsiLibraryCategory"><option value="all">全部流体</option><option value="water">水与水溶液</option><option value="gas">气体与蒸汽</option><option value="thermal_oil">导热油与液压润滑油</option><option value="coolant">电子散热与特种冷却液</option><option value="liquid_metal">液态金属传热工质</option><option value="liquid">通用液体</option></select></label>
+<label class="material-field"><span>搜索流体</span><input id="fsiLibrarySearch" type="search" placeholder="按名称、用途或来源筛选" /></label>
 <div id="fsiLibraryList" class="material-list"></div>
 <button id="fsiLibraryNew" type="button">新建流体</button>
 <button id="fsiLibraryReload" type="button">重新读取流体材料库</button>
 </aside>
 <section class="material-editor-panel" aria-label="流体参数编辑">
 <form id="fsiLibraryForm" class="material-form">
-<div class="form-heading"><div><span>流体</span><h2 id="fsiLibraryTitle">新建流体</h2></div></div>
-<p class="blast-note">流体材料供二维与三维流固耦合共用，保存在项目的 fluids/library.json。参数直接传给 SU2，单位为国际单位制。</p>
+<div class="form-heading"><div><span>多物理场流体工质卡</span><h2 id="fsiLibraryTitle">新建流体</h2></div></div>
+<p class="blast-note">流体材料供二维与三维流固耦合及流-热共轭传热（CHT / FTSI）共用，保存在项目的 fluids/library.json。参数直接传给 SU2，单位为国际单位制。</p>
 <div class="material-form-grid">
 <label class="material-field wide"><span>流体名称</span><input id="fsiLibraryName" type="text" maxlength="160" required /></label>
-<label class="material-field"><span>类别</span><select id="fsiLibraryCategoryField"><option value="liquid">液体</option><option value="gas">气体</option></select></label>
-<label class="material-field"><span>流体模型</span><select id="fsiLibraryModel"><option value="incompressible">不可压缩（常密度）</option><option value="idealgas">理想气体（可压缩）</option></select></label>
+<label class="material-field"><span>流体分类</span><select id="fsiLibraryCategoryField"><option value="water">水与水溶液</option><option value="gas">气体与蒸汽</option><option value="thermal_oil">导热油与液压润滑油</option><option value="coolant">电子散热与特种冷却液</option><option value="liquid_metal">液态金属传热工质</option><option value="liquid">通用液体</option></select></label>
+<label class="material-field"><span>流体模型</span><select id="fsiLibraryModel"><option value="incompressible">不可压缩（常密度 / 浮力）</option><option value="idealgas">理想气体（可压缩）</option></select></label>
 </div>
 <p id="fsiLibraryModelHelp" class="blast-note"></p>
+<div id="fsiLibraryComputed" class="dyn-computed-strip"></div>
+<p id="fsiLibraryRegimeHint" class="blast-note"></p>
 <div class="material-form-grid">
 <label class="material-field"><span>密度 ρ (kg/m³)</span><input id="fsiLibrary-density" type="number" min="0" step="any" required /></label>
 <label class="material-field"><span>动力黏度 μ (Pa·s)</span><input id="fsiLibrary-viscosity" type="number" min="0" step="any" required /></label>
+<label class="material-field"><span>定压比热容 cp (J/(kg·K))</span><input id="fsiLibrary-specificHeat" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>导热系数 k (W/(m·K))</span><input id="fsiLibrary-thermalConductivity" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>热膨胀系数 β (1/K，可选)</span><input id="fsiLibrary-thermalExpansion" type="number" min="0" step="any" /></label>
+<label class="material-field"><span>湍流普朗特数 Pr_t</span><input id="fsiLibrary-prandtlTurbulent" type="number" min="0.1" max="10" step="any" value="0.85" /></label>
+<label class="material-field"><span>摩尔质量 M (g/mol，自然对流)</span><input id="fsiLibrary-molecularWeight" type="number" min="1" step="any" /></label>
 <label class="material-field"><span>比热比 γ</span><input id="fsiLibrary-gamma" type="number" min="1" step="any" /></label>
 <label class="material-field"><span>气体常数 R (J/(kg·K))</span><input id="fsiLibrary-gasConstant" type="number" min="0" step="any" /></label>
 <label class="material-field"><span>参考温度 T (K)</span><input id="fsiLibrary-temperature" type="number" min="0" step="any" /></label>
 <label class="material-field"><span>体积模量 K (Pa，可留空)</span><input id="fsiLibrary-bulkModulus" type="number" min="0" step="any" /></label>
 <label class="material-field"><span>声速 c (m/s，可留空)</span><input id="fsiLibrary-soundSpeed" type="number" min="0" step="any" /></label>
-<label class="material-field"><span>显示颜色</span><input id="fsiLibraryColor" type="color" value="#7fb8d8" /></label>
+<label class="material-field"><span>显示颜色</span><input id="fsiLibraryColor" type="color" value="#5aa9d6" /></label>
 </div>
 <div class="material-form-grid">
 <label class="material-field wide"><span>参数来源</span><input id="fsiLibrarySource" type="text" maxlength="2000" /></label>
@@ -841,6 +876,13 @@
 <progress id="dynProgress" max="1" value="0" aria-label="动力学计算进度"></progress>
 <p id="dynProgressError" class="deformation-error" role="alert"></p><p id="dynProgressDetails" role="status" aria-live="polite"></p>
 </section>
+<section id="dynMultiphysicsBanner" class="mp-coupling-banner" hidden>
+<div class="mp-coupling-banner-info"><span class="mp-coupling-eyebrow">热-振多物理场联动</span><h2>已检测到热力耦合开启 · 可求解热预应力与温变刚度下的固有频率及振动</h2><p>通过 CalculiX 2.22 非线性热平衡（*STEP, NLGEOM）计算热应力几何刚度与温变模量 E(T)，再执行微扰模态 / 谐响应 / 瞬态分析，自动输出冷热态频移 Δf (%) 与热屈曲预警。</p></div>
+<div class="mp-coupling-actions">
+<button id="dynLoadThermalDemo" type="button">加载受热固支梁示例</button>
+<button type="button" data-open-page="thermo">前往热力耦合设置 →</button>
+</div>
+</section>
 <section id="dynamicsPreflight" class="preflight-panel preflight-page" aria-live="polite"></section>
 <div class="blast-workbench">
 <div class="blast-settings-grid">
@@ -857,6 +899,18 @@
 <label class="number-field" data-dyn-analysis="modal harmonic transient"><span>单元阶次</span><select id="dynOrder"><option value="quadratic">二次单元（推荐，弯曲振动更准确）</option><option value="linear">线性单元（更快）</option></select></label>
 <label class="number-field"><span>CPU 线程数（0 为自动）</span><input id="dynThreads" type="number" min="0" max="64" step="1" value="0" /></label>
 </div></section>
+<section class="blast-card" id="dynThermalCard" data-dyn-analysis="modal harmonic transient" hidden><h2><span class="blast-step">热-振</span>热预应力与温变刚度联动</h2>
+<label class="check-field"><input id="dynThermalEnable" type="checkbox" /> 启用热预应力与温变刚度（CalculiX 热-振微扰耦合）</label>
+<div id="dynThermalBody" hidden>
+<div class="blast-form-grid" style="margin-top:12px">
+<label class="blast-select-field"><span>温度场来源</span><select id="dynThermalSource"><option value="uniform">快速均匀温度场（设定目标温度）</option><option value="thermo-run">导入最近一次热力耦合计算温度场</option><option value="thermo-boundaries">直接复用热力耦合页边界与温变材料</option></select></label>
+<label class="number-field"><span>无应力参考温度 Tref (°C)</span><input id="dynThermalRefTemp" type="number" step="any" value="20" /></label>
+<label id="dynThermalTargetRow" class="number-field"><span>目标温度 T (°C)</span><input id="dynThermalTargetTemp" type="number" step="any" value="100" /></label>
+</div>
+<label id="dynThermalCompareRow" class="check-field"><input id="dynThermalCompareCold" type="checkbox" checked /> 同步计算冷态基准模态并对比热频移 Δf (%)</label>
+<p id="dynThermalSourceInfo" class="blast-note"></p>
+</div>
+</section>
 <section class="blast-card" data-dyn-analysis="modal"><h2><span class="blast-step">02</span>模态参数</h2><div class="blast-form-grid">
 <label class="number-field"><span>模态阶数</span><input id="dynModes" type="number" min="1" max="200" step="1" value="10" /></label>
 </div><p class="blast-note">不需要外载荷。约束沿用结构模型；约束不足时自动多求刚体模态并在结果中单独标注（自由–自由模态）。二维结果的有效质量按单位厚度给出。</p></section>
@@ -953,6 +1007,7 @@
 <main class="page-view blast-page dynamics-page" data-page="dynamics-results" hidden>
 <header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 结构动力学结果</span><h1>动力学结果</h1><p>查看振型、频响、时程与碰撞过程的位移、速度和应力，以及能量、墙力与测点曲线。结果保留计算时的网格快照。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="dynamics">返回设置</button><button id="dynExport" type="button" disabled>导出结果 JSON</button><button id="dynExportCurve" type="button" disabled>导出曲线 CSV</button></div></header>
 <p id="dynResultNotice" class="deformation-partial-notice" role="alert" hidden></p>
+<div id="dynThermalMetricsStrip" class="thermo-metrics-strip" hidden></div>
 <section class="blast-card"><div class="blast-form-grid fsi-result-controls">
 <label class="blast-select-field"><span>结果场</span><select id="dynField"></select></label>
 <label class="number-field"><span>变形显示倍率</span><input id="dynScale" type="number" min="0" step="any" value="1" /></label>
@@ -1042,6 +1097,10 @@
 <progress id="thermoProgress" max="1" value="0" aria-label="热力耦合计算进度"></progress>
 <p id="thermoProgressError" class="deformation-error" role="alert"></p><p id="thermoProgressDetails" role="status" aria-live="polite"></p>
 </section>
+<section id="thermoFsiSynergyBanner" class="mp-coupling-banner" hidden>
+<div class="mp-coupling-banner-info"><span class="mp-coupling-eyebrow">多物理场联动提示</span><h2>已同时开启流固耦合 · 可自动求解流体温度边界层与固体共轭散热</h2><p>无需手动估算对流换热系数 h：前往“流固耦合”即可开启 SU2 共轭传热（CHT）或流-热-固三场耦合（FTSI），自动共享本页材料库中的温变热物性。</p></div>
+<div class="mp-coupling-actions"><button id="thermoJumpToCht" type="button" class="blast-primary">前往流-热共轭传热 →</button></div>
+</section>
 <section id="thermoPreflight" class="preflight-panel preflight-page" aria-live="polite"></section>
 <div class="blast-workbench">
 <div class="blast-settings-grid">
@@ -1120,7 +1179,7 @@
 <output id="thermoStatus" class="blast-status" role="status" aria-live="polite">就绪。请设置热边界并划分网格。</output>
 </main>
 <main class="page-view blast-page thermo-page" data-page="thermo-results" hidden>
-<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 热力耦合结果</span><h1>热力结果</h1><p>查看温度场、温升、热流密度矢量、热膨胀变形、热应力与热应变，以及瞬态演化与测点曲线。</p></div><div class="blast-heading-actions"><button type="button" data-open-page="thermo">返回热力设置</button><button id="thermoExport" type="button" disabled>导出结果 JSON</button><button id="thermoExportInput" type="button" disabled>导出求解输入</button><button id="thermoExportCurve" type="button" disabled>导出曲线 CSV</button></div></header>
+<header class="blast-page-heading"><div><span class="blast-eyebrow">专业计算 / 热力耦合结果</span><h1>热力结果</h1><p>查看温度场、温升、热流密度矢量、热膨胀变形、热应力与热应变，以及瞬态演化与测点曲线。</p></div><div class="blast-heading-actions"><button id="thermoSendToDynamics" type="button" class="blast-primary" hidden>传递温度场至结构动力学（热-振耦合） →</button><button type="button" data-open-page="thermo">返回热力设置</button><button id="thermoExport" type="button" disabled>导出结果 JSON</button><button id="thermoExportInput" type="button" disabled>导出求解输入</button><button id="thermoExportCurve" type="button" disabled>导出曲线 CSV</button></div></header>
 <p id="thermoResultNotice" class="deformation-partial-notice" role="alert" hidden></p>
 <div id="thermoMetricsStrip" class="thermo-metrics-strip" hidden></div>
 <section class="blast-card"><div class="blast-form-grid fsi-result-controls">
@@ -1147,7 +1206,7 @@
 <main id="thermoLibraryPage" class="page-view blast-library-page thermo-library-page" data-page="thermo-library" hidden>
 <aside class="material-library-panel" aria-label="热力材料列表">
 <div class="library-heading"><div><span>专业参数库</span><h2>热力材料库</h2></div><strong id="thermoLibraryCount">0</strong></div>
-<label class="material-field"><span>材料类别</span><select id="thermoLibraryCategory"><option value="all">全部热力材料</option><option value="metal">金属与高温合金</option><option value="concrete">混凝土与水泥基</option><option value="rock">岩石与地质材料</option><option value="ceramic">陶瓷与半导体</option><option value="polymer">高分子与隔热材料</option></select></label>
+<label class="material-field"><span>材料类别</span><select id="thermoLibraryCategory"><option value="all">全部热力材料</option><option value="metal">金属与高温合金</option><option value="heatsink">热管理与电子封装</option><option value="concrete">混凝土与水泥基</option><option value="rock">岩石与地质材料</option><option value="ceramic">陶瓷与半导体</option><option value="polymer">高分子与隔热材料</option></select></label>
 <label class="material-field"><span>搜索材料</span><input id="thermoLibrarySearch" type="search" placeholder="按名称、标准或备注筛选" /></label>
 <div id="thermoLibraryList" class="material-list"></div>
 <button id="thermoLibraryNew" type="button">新建热力材料</button>
@@ -1161,7 +1220,7 @@
 <p id="thermoLibraryBoundInfo" class="thermo-bound-info"></p>
 <div class="material-form-grid">
 <label class="material-field wide"><span>热力材料名称</span><input id="thermoLibraryName" type="text" maxlength="160" required /></label>
-<label class="material-field"><span>材料类别</span><select id="thermoLibraryCategoryField"><option value="metal">金属与高温合金</option><option value="concrete">混凝土与水泥基</option><option value="rock">岩石与地质材料</option><option value="ceramic">陶瓷与半导体</option><option value="polymer">高分子与隔热材料</option></select></label>
+<label class="material-field"><span>材料类别</span><select id="thermoLibraryCategoryField"><option value="metal">金属与高温合金</option><option value="heatsink">热管理与电子封装</option><option value="concrete">混凝土与水泥基</option><option value="rock">岩石与地质材料</option><option value="ceramic">陶瓷与半导体</option><option value="polymer">高分子与隔热材料</option></select></label>
 <label class="material-field"><span>热力本构模型</span><select id="thermoLibraryModel"><option value="elastic">热弹性（线弹性 + 热膨胀）</option><option value="plastic">J2 热弹塑性（含温变软化与塑性生热）</option></select></label>
 <label class="material-field"><span>显示颜色</span><input id="thermoLibraryColor" type="color" value="#5b7b9a" /></label>
 </div>
@@ -1474,6 +1533,10 @@
           <p id="solid3dBlastRunInfo" class="solid3d-preline"></p>
         </div>
         <div class="solid3d-stage" data-solid3d-stage="fsi" hidden>
+          <div id="solid3dFsiMpBanner" class="solid3d-mp-banner" hidden>
+            <strong>流-热-固多物理场联动已开启</strong>
+            <p>可选“共轭传热 (CHT)”查看三维温度边界层与固体散热，或“流-热-固三场耦合 (FTSI)”同步计算热-流综合应力。</p>
+          </div>
           <p id="solid3dFsiEngine">SU2 多区流固耦合 · MFEM 单向评估</p>
           <p>沿用三维计算页的四面体网格、体域材料与约束。流体体域与结构体域须在界面共节点（CAD 中相邻实体自动融合）。</p>
           <div class="solid3d-actions">
@@ -1488,6 +1551,7 @@
           <p>在视窗中点选流体外表面，再选择类型并点击“设为选中面”。未指定的流体外表面按无滑移壁面处理，流固界面自动识别。</p>
           <label>边界类型<select id="solid3dFsiKind"><option value="inlet">速度入口</option><option value="outlet">压力出口</option><option value="wall">无滑移壁面</option><option value="slip">滑移壁面 / 对称面</option><option value="farfield">远场</option></select></label>
           <label id="solid3dFsiVelocityRow">流速 (m/s)<input id="solid3dFsiVelocity" type="number" min="0" step="any" value="1" /></label>
+          <label id="solid3dFsiInletTempRow" hidden>来流 / 壁面温度 (°C)<input id="solid3dFsiInletTemp" type="number" step="any" value="20" /></label>
           <label id="solid3dFsiPressureRow" hidden>静压 (Pa，相对参考压力)<input id="solid3dFsiPressure" type="number" step="any" value="0" /></label>
           <div id="solid3dFsiDirectionRow" class="solid3d-section-coordinates" hidden>
             <label>来流 X<input id="solid3dFsiDirX" type="number" step="any" value="1" /></label>
@@ -1497,7 +1561,21 @@
           <div class="solid3d-actions"><button id="solid3dFsiAssign" type="button">设为选中面</button><button id="solid3dFsiClearFace" type="button">清除选中面</button><button id="solid3dFsiClearAll" type="button">清除全部边界</button></div>
           <ul id="solid3dFsiBoundaryList" class="solid3d-blast-cards"></ul>
           <h2>求解方法</h2>
-          <label>计算方法<select id="solid3dFsiEngineSelect"><option value="su2">双向耦合 · SU2 多区求解</option><option value="oneway">单向耦合 · SU2 流场 + MFEM 结构</option><option value="sph">显式瞬态 · OpenCourant SPH 流体 + 结构</option></select></label>
+          <label>计算方法<select id="solid3dFsiEngineSelect"><option value="su2">双向耦合 · SU2 多区求解</option><option value="oneway">单向耦合 · SU2 流场 + MFEM 结构</option><option value="cht">共轭传热 · SU2 三维流体-固体散热 (CHT)</option><option value="ftsi">流-热-固三场耦合 · SU2 CHT + CalculiX 应力 (FTSI)</option><option value="sph">显式瞬态 · OpenCourant SPH 流体 + 结构</option></select></label>
+          <div id="solid3dFsiChtBlock" hidden>
+            <h2>流-热共轭与固体热边界</h2>
+            <label>流体初始 / 环境温度 (°C)<input id="solid3dFsiFluidInitTemp" type="number" step="any" value="20" /></label>
+            <label>固体初始温度 (°C)<input id="solid3dFsiSolidInitTemp" type="number" step="any" value="60" /></label>
+            <label id="solid3dFsiRefTempRow">无应力参考温度 Tref (°C)<input id="solid3dFsiRefTemp" type="number" step="any" value="20" /></label>
+            <label class="solid3d-axis-row"><span>启用变密度热浮力自然对流（气体）</span><input id="solid3dFsiBuoyancy" type="checkbox" /></label>
+            <label id="solid3dFsiChtOrderRow">CalculiX 结构单元阶次<select id="solid3dFsiChtOrder"><option value="linear">线性四面体 C3D4（更快）</option><option value="quadratic">二次四面体 C3D10（更准）</option></select></label>
+            <label id="solid3dFsiChtFiniteRow" class="solid3d-axis-row"><span>结构阶段启用大变形 (NLGEOM)</span><input id="solid3dFsiChtFinite" type="checkbox" /></label>
+            <p>点选固体外表面设置加热或固定温度（流固共轭界面自动耦合）：</p>
+            <label>固体外表面热条件<select id="solid3dFsiSolidThKind"><option value="temperature">固定温度 (°C)</option><option value="heatFlux">表面热流密度 (W/m²)</option></select></label>
+            <label id="solid3dFsiSolidThValRow"><span id="solid3dFsiSolidThValLabel">固定温度 (°C)</span><input id="solid3dFsiSolidThVal" type="number" step="any" value="100" /></label>
+            <div class="solid3d-actions"><button id="solid3dFsiAssignSolidTh" type="button">设为固体热边界</button><button id="solid3dFsiClearSolidTh" type="button">清除选中面</button></div>
+            <ul id="solid3dFsiSolidThList" class="solid3d-blast-cards"></ul>
+          </div>
           <div id="solid3dFsiSphBlock" hidden>
             <p>显式瞬态：每个流体四面体生成一个 SPH 粒子（质量 ρV），结构为拉格朗日四面体（线弹性，参数取自基础材料），二者通过接触（/INTER/TYPE7）耦合。可模拟带自由液面的冲击、溃坝和晃荡。“不参与计算”的体域是流体可流入的空腔；流体和空腔体域的外表面为固定刚性壁，标为“压力出口”或“远场”的面为开放边界。仅支持液体。</p>
             <label>计算时长 (s)<input id="solid3dFsiSphEnd" type="number" min="0" step="any" value="0.5" /></label>
@@ -1612,6 +1690,10 @@
           <p id="solid3dFsiRunInfo" class="solid3d-preline"></p>
         </div>
         <div class="solid3d-stage" data-solid3d-stage="dynamics" hidden>
+          <div id="solid3dDynMpBanner" class="solid3d-mp-banner" hidden>
+            <strong>热-振多物理场联动已开启</strong>
+            <p>可勾选下方“热预应力与温变刚度”，计算三维热应力引起的固有频率偏移与热屈曲。</p>
+          </div>
           <p id="solid3dDynEngine">CalculiX 隐式动力学 · OpenCourant 显式碰撞</p>
           <p>沿用三维计算页的网格、体域材料、约束与载荷。网格中互不相连的部分是独立“部件”。</p>
           <div class="solid3d-actions">
@@ -1622,6 +1704,17 @@
           <label>分析类型<select id="solid3dDynAnalysis"><option value="modal">模态分析</option><option value="harmonic">谐响应 · 机械振动</option><option value="transient">瞬态动力学（隐式）</option><option value="explicit">显式碰撞冲击</option></select></label>
           <p id="solid3dDynHelp"></p>
           <label data-dyn3="modal harmonic transient">单元阶次<select id="solid3dDynOrder"><option value="quadratic">二次四面体 C3D10（推荐）</option><option value="linear">线性四面体 C3D4（更快）</option></select></label>
+          <div id="solid3dDynThermalBlock" data-dyn3="modal harmonic transient" hidden>
+            <h2>热-振预应力联动</h2>
+            <label class="solid3d-axis-row"><span>启用热预应力与温变刚度</span><input id="solid3dDynThermalEnable" type="checkbox" /></label>
+            <div id="solid3dDynThermalFields" hidden>
+              <label>温度场来源<select id="solid3dDynThermalSource"><option value="uniform">均匀温度场</option><option value="thermo-run">导入最近三维热力结果温度场</option><option value="thermo-boundaries">复用三维热力页边界与温变材料</option></select></label>
+              <label>无应力参考温度 Tref (°C)<input id="solid3dDynThermalRefTemp" type="number" step="any" value="20" /></label>
+              <label id="solid3dDynThermalTargetRow">目标温度 T (°C)<input id="solid3dDynThermalTargetTemp" type="number" step="any" value="100" /></label>
+              <label class="solid3d-axis-row"><span>同步对比冷态基准频率</span><input id="solid3dDynThermalCompareCold" type="checkbox" checked /></label>
+              <p id="solid3dDynThermalInfo"></p>
+            </div>
+          </div>
           <div data-dyn3="modal"><label>模态阶数<input id="solid3dDynModes" type="number" min="1" max="200" step="1" value="10" /></label></div>
           <div data-dyn3="harmonic" hidden>
             <label>扫频起点 (Hz)<input id="solid3dDynFreqMin" type="number" min="0" step="any" value="1" /></label>
@@ -1728,6 +1821,11 @@
           <p id="solid3dDynRunInfo" class="solid3d-preline"></p>
         </div>
         <div class="solid3d-stage" data-solid3d-stage="thermo" hidden>
+          <div id="solid3dThermoFsiHint" class="solid3d-mp-banner" hidden>
+            <strong>已联动流固耦合模块</strong>
+            <p>如需自动求解流体对流换热与三维温度边界层，可前往三维流固耦合切换“共轭传热 / 流-热-固三场”。</p>
+            <div class="solid3d-actions"><button type="button" data-open-page="fsi">前往三维流-热耦合 →</button></div>
+          </div>
           <p id="solid3dThermoEngine">CalculiX 2.22 · MFEM 4.10 热力耦合</p>
           <p>沿用三维计算页的四面体网格、体域材料、位移约束与机械载荷。在视窗中点选外表面分配热边界。</p>
           <div class="solid3d-actions">
@@ -1810,6 +1908,7 @@
           <label><input id="solid3dThermoFixedColor" type="checkbox" checked /> <span id="solid3dThermoRangeTitle">全过程统一色标</span></label>
           <label>变形显示倍率<input id="solid3dThermoScale" type="number" min="0" step="any" value="1" /></label>
           <div class="solid3d-actions">
+            <button id="solid3dThermoSendToDynamics" type="button" hidden>传递温度场至三维动力学（热-振耦合） →</button>
             <button id="solid3dThermoAutoScale" type="button">自动倍率</button>
             <button type="button" data-open-page="thermo">返回热力设置</button>
             <button id="solid3dExportThermo" type="button" disabled>导出结果 JSON</button>
@@ -2123,6 +2222,7 @@
         <div class="blast-heading-actions"><button id="materialBindingsOpenLibrary" type="button">编辑专业材料卡 →</button></div>
       </header>
       <section class="blast-card material-bindings-card">
+        <div id="materialBindingsMultiphysicsSummary" class="mp-readiness-strip"></div>
         <p id="materialBindingsStorage" class="blast-note mb-notice" role="status" hidden></p>
         <p id="materialBindingsModuleOff" class="blast-note mb-notice" hidden>对应的专业模块未开启；绑定会保存，开启模块后生效。</p>
         <div class="mb-toolbar">
@@ -2161,6 +2261,19 @@
           </div>
           <strong id="materialCount">0</strong>
         </div>
+        <div class="material-filter-bar">
+          <select id="materialCategoryFilter" aria-label="材料分类筛选">
+            <option value="all">全部分类</option>
+            <option value="steel">钢材与铸铁</option>
+            <option value="nonferrous">有色金属合金</option>
+            <option value="heatsink">热管理与电子封装</option>
+            <option value="concrete">混凝土与水泥基</option>
+            <option value="rock">岩石与地质体</option>
+            <option value="ceramic">陶瓷与玻璃</option>
+            <option value="polymer">高分子与隔热</option>
+          </select>
+          <input id="materialLocalSearch" type="search" placeholder="筛选本地材料名称或备注" aria-label="筛选本地材料" />
+        </div>
         <div id="materialList" class="material-list" aria-live="polite"></div>
       </aside>
 
@@ -2175,10 +2288,24 @@
             <div id="materialPreview" class="material-preview" aria-hidden="true"></div>
           </div>
 
+          <div id="materialCouplingReadiness" class="mp-readiness-strip" hidden></div>
+
           <div class="material-form-grid">
-            <label class="material-field wide">
+            <label class="material-field">
               <span>材料名称</span>
               <input id="materialNameInput" type="text" placeholder="例如：Q235 钢、混凝土 C30" required />
+            </label>
+            <label class="material-field">
+              <span>材料分类</span>
+              <select id="materialCategoryInput">
+                <option value="steel">钢材与铸铁</option>
+                <option value="nonferrous">有色金属合金</option>
+                <option value="heatsink">热管理与电子封装</option>
+                <option value="concrete">混凝土与水泥基</option>
+                <option value="rock">岩石与地质体</option>
+                <option value="ceramic">陶瓷与玻璃</option>
+                <option value="polymer">高分子与隔热</option>
+              </select>
             </label>
             <label class="material-field">
               <span>弹性模量 E</span>
@@ -2446,6 +2573,7 @@
     <script src="./src/pages/thermo-results.js"></script>
     <script src="./src/pages/material-bindings.js"></script>
     <script src="./src/pages/preflight-pages.js"></script>
+    <script src="./src/core/multiphysics-couplings.js"></script>
     <script src="./app.js"></script>
     <script type="module" src="./src/pages/solid3d.js"></script>
   </body>
