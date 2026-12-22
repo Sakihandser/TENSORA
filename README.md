@@ -8,7 +8,7 @@ Build or import geometry, generate a mesh, solve locally, and inspect or export 
 
 TENSORA 是一款开源 Windows 仿真软件。在同一应用中完成几何建模、网格划分、本地求解、结果查看与导出。支持二维与三维静力学、非线性变形与断裂、结构动力学、调用 CalculiX 与 MFEM 的热力耦合、调用 SU2、MFEM 和 OpenCourant 的流固耦合，以及跨模块多物理场联动（流-热-固共轭传热与三场应力、热-振预应力模态/谐响应/瞬态）。桌面提供中英文界面，本机程序也可通过支持端口控制的后台服务提交计算。
 
-[Windows x64 download / Windows x64 下载](https://github.com/Sakihandser/TENSORA/releases/tag/windows-x64-20261208) · [v1.2.8](https://github.com/Sakihandser/TENSORA/releases/tag/v1.2.8) · [Workspaces / 功能](#workspaces) · [Documentation / 文档](#documentation) · [Full ASTM application study / ASTM 应用论文全文](#application-study-astm-e1820-01-seb)
+[Windows x64 download / Windows x64 下载](https://github.com/Sakihandser/TENSORA/releases/tag/windows-x64-20261208) · [v1.2.8](https://github.com/Sakihandser/TENSORA/releases/tag/v1.2.8) · [Workspaces / 功能](#workspaces) · [Port control / 端口控制](#backend-port-control--headless-service--后端端口控制与后台服务) · [Documentation / 文档](#documentation) · [Full ASTM application study / ASTM 应用论文全文](#application-study-astm-e1820-01-seb)
 
 ## Quick start
 
@@ -18,7 +18,7 @@ To run from a Git checkout, fetch the solver and browser files managed by Git LF
 2. Run **TENSORA.exe** from the extracted folder. The launcher starts the local solver service and opens the application. / 在解压目录运行启动器，它会启动本地求解服务并打开应用。
 3. For 2D statics, follow **Structure → Analysis → Results**. Enable **3D Analysis**, **Dynamics**, **Thermo-mechanical**, **Deformation**, **Blast**, or **Fluid–structure interaction** in **Specialties** to switch workspaces. / 二维静力学按**结构绘制 → 计算 → 计算结果**操作，其他工作区从**专业计算**启用。
 
-**Headless access & backend port control / 后台调用与后端端口控制。** Run `TENSORA.exe --headless` (or `node server.js --port <N> --strict-port --port-range <N> --port-file <path> --instance <name> --no-open`) to start the local HTTP service on a fixed, auto-fallback, or ephemeral port (`0`) with atomic port-file publishing and cleanup on exit. Query `GET /api/health`, `GET /api/server-info`, and `GET /api/automation` for runtime status, bound port metadata, and solver operations. / 运行 `TENSORA.exe --headless` 或 `node server.js --port <N> --strict-port --port-range <N> --port-file <路径> --instance <名称> --no-open` 启动本机 HTTP 服务，支持固定端口、冲突顺延、随机端口（`0`）、端口文件原子写入与退出自动清理；通过 `GET /api/health`、`GET /api/server-info` 与 `GET /api/automation` 查询服务状态、端口信息与自动化接口。[Headless API & port control / 后台接口与端口控制](docs/WINDOWS_LAUNCHER.md#后台自动化接口)
+**Headless access & backend port control / 后台调用与后端端口控制。** Run `TENSORA.exe --headless` (or `node server.js --port <N> --strict-port --port-range <N> --port-file <path> --instance <name> --no-open`) to start the local HTTP service on a fixed, auto-fallback, or ephemeral port (`0`) with atomic port-file publishing and cleanup on exit. Query `GET /api/health`, `GET /api/server-info`, and `GET /api/automation` for runtime status, bound port metadata, and solver operations. / 运行 `TENSORA.exe --headless` 或 `node server.js --port <N> --strict-port --port-range <N> --port-file <路径> --instance <名称> --no-open` 启动本机 HTTP 服务，支持固定端口、冲突顺延、随机端口（`0`）、端口文件原子写入与退出自动清理；通过 `GET /api/health`、`GET /api/server-info` 与 `GET /api/automation` 查询服务状态、端口信息与自动化接口。[Port control & headless API / 端口控制与后台接口](#backend-port-control--headless-service--后端端口控制与后台服务) · [Full launcher guide / 启动器完整文档](docs/WINDOWS_LAUNCHER.md#端口控制与后台自动化接口)
 
 The Windows x64 package includes Node.js, Chromium, Gmsh, and the runtimes for the native solvers, CalculiX, PhAST, Code_Aster, OOFEM, OpenCourant, MFEM and SU2. GPU solving requires an OpenCL driver with FP64 support. / Windows x64 便携包包含 Node.js、Chromium、Gmsh，以及原生求解器、CalculiX、PhAST、Code_Aster、OOFEM、OpenCourant、MFEM 和 SU2 的运行环境。GPU 求解需要支持 FP64 的 OpenCL 驱动。
 
@@ -165,10 +165,43 @@ The 2D and 3D static and deformation workspaces offer a CPU thread setting. Use 
 
 The v1.2.1 performance check ran end to end on a mesh of about 1.41 million tetrahedra. On that mesh, the iteration phase took 5.99 s on an RTX 4070 Laptop GPU and 7.73 s with the native CPU solver. / v1.2.1 的性能验证使用了约 141 万四面体的算例。同一网格上，RTX 4070 Laptop GPU 的迭代耗时为 5.99 秒，原生 CPU 求解器为 7.73 秒。
 
+## Backend port control & headless service / 后端端口控制与后台服务
+
+`TENSORA.exe` (desktop & headless modes), `start.bat`, and `server.js` all share unified backend port control with precedence: **CLI flags > `PORT` environment variable > saved `port.txt` > defaults (`5173` desktop / `5183` headless)**. On port conflicts (`EADDRINUSE`) or Windows reserved port ranges (`EACCES`), non-strict mode automatically advances across up to `--port-range` ports, while `--strict-port` fails fast without address drift. / `TENSORA.exe`（桌面与后台模式）、`start.bat` 与 `server.js` 均支持统一的后端端口控制，优先级为：**命令行参数 > 环境变量 `PORT` > 状态目录 `port.txt` > 默认端口（桌面 `5173` / 后台 `5183`）**。默认模式下遇到端口占用（`EADDRINUSE`）或 Windows 系统保留端口段（`EACCES`）会自动向后顺延，开启 `--strict-port` 则直接报错退出以避免地址漂移。
+
+| Flag / Environment variable / 参数与环境变量 | Applies to / 适用入口 | Behavior / 作用 |
+| --- | --- | --- |
+| `--port <N>` / `-p <N>` / `PORT=<N>` | `TENSORA.exe`, `start.bat`, `server.js` | Bind port `N` (`0` = OS-assigned ephemeral port; fixed ports `1024–65535`). / 指定监听端口（`0` 由系统自动分配空闲端口，常规固定端口 `1024–65535`）。 |
+| `--strict-port` / `TENSORA_STRICT_PORT=1` | All / 全部入口 | Fail immediately if the requested port is busy or reserved instead of falling back. / 严格端口模式：目标端口不可用时立即报错退出，不向后顺延。 |
+| `--port-range <N>` / `TENSORA_PORT_ATTEMPTS=<N>` | All / 全部入口 | Max consecutive fallback attempts on conflict (`0–1000`, default `20`). / 非严格模式下最多向后顺延尝试 `N` 个端口（`0–1000`，默认 `20`）。 |
+| `--port-file <path>` / `TENSORA_PORT_FILE=<path>` | `start.bat`, `server.js` | Atomically write the actual bound port after `listen()` and clean up on graceful exit. / 监听成功后原子写入实际端口号并在退出时自动清理，便于脚本可靠发现端口。 |
+| `--instance <name>` / `TENSORA_INSTANCE=<name>` | `TENSORA.exe`, `server.js`, `automation-api.js` | Named instance (`1–32` chars `[A-Za-z0-9_-]`) isolating mutex, stop event, and state directory so multiple instances can run concurrently on different ports. / 命名实例隔离互斥锁、停止事件与状态目录，支持同目录多端口并发运行。 |
+| `--no-open` / `FEM_OPEN_BROWSER=0` | `start.bat`, `server.js` | Start the local HTTP server without auto-opening a browser tab. / 仅启动本机服务，不自动打开系统浏览器。 |
+| `--headless` / `--stop-headless` | `TENSORA.exe` | Start or stop a background HTTP service (combinable with `--port`, `--strict-port`, `--instance`). / 启动或停止独立后台服务（可与 `--port`、`--strict-port`、`--instance` 组合）。 |
+
+**Runtime discovery & health endpoints / 运行状态与实例发现接口：**
+- `GET /api/health` — lightweight liveness probe returning `{ ok, application, pid, port, uptimeSec }`. / 轻量存活探针，返回进程号、实际端口与运行时长。
+- `GET /api/server-info` — full backend status including `port`, `requestedPort`, `portFallbackUsed`, `strictPort`, `maxPortAttempts`, `instance`, `portFile`, active specialty runs, and available solvers. / 返回完整后端端口策略、实例标识、活跃求解任务与可用求解器状态。
+- `GET /api/automation` & `POST/DELETE /api/automation/session` — machine-readable HTTP operation catalog and on-demand headless Chromium CDP session management. / 机器可读的自动化操作目录与按需无头 Chromium 会话管理。
+
+~~~powershell
+# Fixed strict port + named background instance / 固定严格端口 + 命名后台实例
+.\TENSORA.exe --headless --port 5200 --strict-port --instance worker1
+
+# Ephemeral port with atomic port-file discovery / 自动分配空闲端口并写出端口文件
+node server.js --port 0 --no-open --port-file .\tmp\tensora-port.txt
+
+# Discover running instances and endpoints / 发现本机在线实例与端口地址
+node automation-api.js --all
+node automation-api.js --instance worker1 --url-only
+~~~
+
+[Detailed launcher, port control & headless API reference / 启动器、端口控制与后台接口完整文档](docs/WINDOWS_LAUNCHER.md#端口控制与后台自动化接口)
+
 ## Documentation
 
-- [Windows launcher & port control / Windows 启动器与端口控制](docs/WINDOWS_LAUNCHER.md) · [3D workflow and limits / 三维操作与限制](docs/SOLID_3D.md) · [2D blast materials and gas / 二维爆破本构与气体](docs/BLAST_DYNAMICS.md#材料)
-- [Structural dynamics / 结构动力学](docs/DYNAMICS.md) · [Thermo-mechanical coupling / 热力耦合](docs/THERMO.md) · [Multiphysics couplings / 多物理场联动](docs/MULTIPHYSICS.md) · [Headless API / 后台接口](docs/WINDOWS_LAUNCHER.md#后台自动化接口)
+- [Windows launcher & port control / Windows 启动器与端口控制](docs/WINDOWS_LAUNCHER.md#端口控制与后台自动化接口) · [3D workflow and limits / 三维操作与限制](docs/SOLID_3D.md) · [2D blast materials and gas / 二维爆破本构与气体](docs/BLAST_DYNAMICS.md#材料)
+- [Structural dynamics / 结构动力学](docs/DYNAMICS.md) · [Thermo-mechanical coupling / 热力耦合](docs/THERMO.md) · [Multiphysics couplings / 多物理场联动](docs/MULTIPHYSICS.md) · [Headless API / 后台接口](docs/WINDOWS_LAUNCHER.md#端口控制与后台自动化接口)
 - [Project structure / 项目结构](docs/PROJECT_STRUCTURE.md) · [Result export format / 结果导出格式](docs/CALCULATION_EXPORT_FORMAT.md) · [2D GPU scope / 二维 GPU 计算范围](docs/GPU_COMPUTE.md) · [3D blast / 三维爆破](docs/BLAST_3D.md) · [Fluid–structure interaction / 流固耦合](docs/FSI.md) · [Pre-run checks / 计算前检查](docs/PREFLIGHT.md)
 - [Changelog / 更新日志](CHANGELOG.md) · [All releases / 全部发布](https://github.com/Sakihandser/TENSORA/releases)
 - [Main branch / 桌面仿真版](https://github.com/Sakihandser/TENSORA/tree/main) · [Machine-learning branch / 网格预测版](https://github.com/Sakihandser/TENSORA/tree/machine-learning) adds dataset generation and GNN mesh-size prediction with finite element verification. / 提供数据集生成、GNN 网格尺寸预测和有限元验证。
