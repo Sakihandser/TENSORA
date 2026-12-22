@@ -596,7 +596,6 @@ function initializeDynamics(){
     }
     syncDynamicsForm();
   });
-  $dyn('dynLoadThermalDemo')?.addEventListener('click',()=>{window.tensoraMultiphysics?.loadThermoDynamicsDemoScene();});
   window.addEventListener('tensora-multiphysics-changed',()=>{syncDynamicsThermalControls();if(currentPageKey()==='dynamics')syncDynamicsForm();});
   window.addEventListener('tensora-thermo-run-updated',()=>{syncDynamicsThermalControls();});
   $dyn('dynRayleighApply').addEventListener('click',()=>{

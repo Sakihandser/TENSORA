@@ -720,7 +720,6 @@ function initializeFsi(){
     }
     renderFsiSetup();
   });
-  $fsi('fsiLoadChtDemo')?.addEventListener('click',()=>{window.tensoraMultiphysics?.loadChtDemoScene();});
   document.querySelectorAll('[data-cht-preset]').forEach(btn=>btn.addEventListener('click',()=>applyChtPreset(btn.dataset.chtPreset)));
   $fsi('fsiFluid').addEventListener('change',event=>{fsiState().fluidId=event.target.value;renderFsiFluidSelect();renderFsiPreview();renderFsiReynolds();if(typeof refreshPreflight==='function')refreshPreflight('fsi');});
   $fsi('startFsi').addEventListener('click',runFsi2d);

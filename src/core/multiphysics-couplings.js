@@ -1,6 +1,6 @@
 // Multiphysics coupling registry, smart control-center orchestration,
 // bidirectional toggle-on/off workflow hubs (top bar, base 2D/3D calculation pages,
-// and in-page specialty docks), cross-module handoff, boundary-layer analysis and demos.
+// and in-page specialty docks), cross-module handoff and boundary-layer analysis.
 (function initializeMultiphysicsCouplings(){
   'use strict';
 
@@ -396,130 +396,6 @@
     return {Tw,Tinf,dT,deltaT,deltaU,vmax,wallGrad,qw,hLocal,length:pts.at(-1).y};
   }
 
-  // One-tap 2D CHT/FTSI demo scene: heated 6063-T5 aluminum block cooled in an air channel.
-  async function loadChtDemoScene(){
-    if(typeof scene==='undefined'||typeof rebuildDerivedRegions!=='function')return;
-    if((scene.curves?.length||0)>0&&!window.confirm('加载“发热铝块风冷散热”二维联动示例将替换当前画布模型，是否继续？'))return;
-    if(!moduleEnabled('fsi'))setModuleEnabled('fsi',true);
-    if(!moduleEnabled('thermo'))setModuleEnabled('thermo',true);
-    const is3d=document.getElementById('enableSolid3dModule');
-    if(is3d?.checked){is3d.checked=false;is3d.dispatchEvent(new Event('change'));}
-    const demo={
-      version:6,name:'发热铝块风冷散热（流-热-固联动示例）',staticPlaneMode:0,
-      geometryNodes:[
-        {id:'G1',x:0,y:0,mechanicalState:'free'},
-        {id:'G2',x:0.12,y:0,mechanicalState:'free'},
-        {id:'G3',x:0.24,y:0,mechanicalState:'free'},
-        {id:'G4',x:0.4,y:0,mechanicalState:'free'},
-        {id:'G5',x:0.4,y:0.12,mechanicalState:'free'},
-        {id:'G6',x:0,y:0.12,mechanicalState:'free'},
-        {id:'G7',x:0.12,y:-0.03,mechanicalState:'static'},
-        {id:'G8',x:0.24,y:-0.03,mechanicalState:'static'}
-      ],
-      curves:[
-        {id:'C1',type:'line',geometryNodeIds:['G1','G2'],mechanicalState:'free'},
-        {id:'C2',type:'line',geometryNodeIds:['G2','G3'],mechanicalState:'free'},
-        {id:'C3',type:'line',geometryNodeIds:['G3','G4'],mechanicalState:'free'},
-        {id:'C4',type:'line',geometryNodeIds:['G4','G5'],mechanicalState:'free'},
-        {id:'C5',type:'line',geometryNodeIds:['G5','G6'],mechanicalState:'free'},
-        {id:'C6',type:'line',geometryNodeIds:['G6','G1'],mechanicalState:'free'},
-        {id:'C7',type:'line',geometryNodeIds:['G2','G7'],mechanicalState:'free'},
-        {id:'C8',type:'line',geometryNodeIds:['G7','G8'],mechanicalState:'static'},
-        {id:'C9',type:'line',geometryNodeIds:['G8','G3'],mechanicalState:'free'}
-      ],
-      regions:[],pointLoads:[],distributedLoads:[],bodyLoads:[]
-    };
-    if(typeof normalizeScene==='function')scene=normalizeScene(demo);
-    if(typeof clearFsiState==='function')clearFsiState();
-    rebuildDerivedRegions();
-    const al=(typeof materialLibrary!=='undefined'?materialLibrary:[]).find(m=>m.id==='mat-al-6063-t5'||m.id==='mat-al-6061-t6')||materialLibrary?.[0];
-    const fState=typeof fsiState==='function'?fsiState():null;
-    if(fState){
-      fState.roles={};fState.boundaries={};fState.solidThermalBoundaries={};
-      for(const r of scene.regions){
-        const pts=r.polygon||r.points||[];
-        const cy=pts.length?pts.reduce((s,p)=>s+p.y,0)/pts.length:0;
-        if(cy<0){
-          if(al&&typeof assignMaterialToRegion==='function')assignMaterialToRegion(r.id,al.id);
-          fState.roles[String(r.id)]='solid';
-        }else{
-          fState.roles[String(r.id)]='fluid';
-        }
-      }
-      const air=(typeof fsiFluids!=='undefined'?fsiFluids:[]).find(f=>f.id==='fluid-air-20c-low-speed')||fsiFluids?.[0];
-      if(air)fState.fluidId=air.id;
-      fState.boundaries.C6={kind:'inlet',velocity:0.3,temperature:20};
-      fState.boundaries.C4={kind:'outlet',pressure:0};
-      fState.solidThermalBoundaries.C8={kind:'temperature',temperature:100};
-      fState.form={
-        ...(fState.form||{}),
-        engine:'ftsi',analysis:'steady',plane:'stress',turbulence:'none',
-        outerIterations:'30',fluidIterations:'60',solidIterations:'25',
-        fluidInitialTemp:'20',solidInitialTemp:'60',referenceTemp:'20',
-        flowFirstOrder:'true'
-      };
-    }
-    const nameEl=document.getElementById('modelName');
-    if(nameEl)nameEl.value=scene.name;
-    if(typeof fitViewToScene==='function')fitViewToScene();
-    if(typeof autoGenerateAnalysisMesh==='function')await autoGenerateAnalysisMesh({maxNodes:280,regenerateNodes:true});
-    if(typeof updatePanel==='function')updatePanel();
-    if(typeof restoreFsiForm==='function')restoreFsiForm();
-    if(typeof setPage==='function')setPage('fsi');
-    if(typeof renderFsiSetup==='function')renderFsiSetup();
-    syncMultiphysicsUI();
-    const st=document.getElementById('fsiStatus');
-    if(st)st.textContent='已加载“发热铝块风冷散热”联动示例（流-热-固三场耦合已就绪，可直接点击运行）。';
-  }
-
-  // One-tap 2D Thermo-Dynamics demo scene: clamped-clamped heated Q235 steel beam.
-  async function loadThermoDynamicsDemoScene(){
-    if(typeof scene==='undefined'||typeof rebuildDerivedRegions!=='function')return;
-    if((scene.curves?.length||0)>0&&!window.confirm('加载“受热两端固支钢梁”热-振联动示例将替换当前画布模型，是否继续？'))return;
-    if(!moduleEnabled('thermo'))setModuleEnabled('thermo',true);
-    if(!moduleEnabled('dynamics'))setModuleEnabled('dynamics',true);
-    const is3d=document.getElementById('enableSolid3dModule');
-    if(is3d?.checked){is3d.checked=false;is3d.dispatchEvent(new Event('change'));}
-    const demo={
-      version:6,name:'受热两端固支钢梁（热-振预应力联动示例）',staticPlaneMode:0,
-      geometryNodes:[
-        {id:'G1',x:0,y:0,mechanicalState:'static'},
-        {id:'G2',x:1.0,y:0,mechanicalState:'static'},
-        {id:'G3',x:1.0,y:0.04,mechanicalState:'static'},
-        {id:'G4',x:0,y:0.04,mechanicalState:'static'}
-      ],
-      curves:[
-        {id:'C1',type:'line',geometryNodeIds:['G1','G2'],mechanicalState:'free'},
-        {id:'C2',type:'line',geometryNodeIds:['G2','G3'],mechanicalState:'static'},
-        {id:'C3',type:'line',geometryNodeIds:['G3','G4'],mechanicalState:'free'},
-        {id:'C4',type:'line',geometryNodeIds:['G4','G1'],mechanicalState:'static'}
-      ],
-      regions:[],pointLoads:[],distributedLoads:[],bodyLoads:[]
-    };
-    if(typeof normalizeScene==='function')scene=normalizeScene(demo);
-    if(typeof clearDynamicsState==='function')clearDynamicsState();
-    rebuildDerivedRegions();
-    const steel=(typeof materialLibrary!=='undefined'?materialLibrary:[]).find(m=>m.id==='mat-q235-steel')||materialLibrary?.[0];
-    if(steel&&scene.regions[0]&&typeof assignMaterialToRegion==='function')assignMaterialToRegion(scene.regions[0].id,steel.id);
-    if(typeof dynamicsState==='function'){
-      const ds=dynamicsState();
-      ds.analysis='modal';
-      ds.form={...(ds.form||{}),planeMode:0,elementOrder:'quadratic',modes:6};
-      ds.thermalPrestress={enabled:true,source:'uniform',referenceTemp:20,targetTemp:100,compareCold:true};
-    }
-    const nameEl=document.getElementById('modelName');
-    if(nameEl)nameEl.value=scene.name;
-    if(typeof fitViewToScene==='function')fitViewToScene();
-    if(typeof autoGenerateAnalysisMesh==='function')await autoGenerateAnalysisMesh({maxNodes:120,regenerateNodes:true});
-    if(typeof updatePanel==='function')updatePanel();
-    if(typeof restoreDynamicsForm==='function')restoreDynamicsForm();
-    if(typeof setPage==='function')setPage('dynamics');
-    if(typeof renderDynamicsSetup==='function')renderDynamicsSetup();
-    syncMultiphysicsUI();
-    const st=document.getElementById('dynStatus');
-    if(st)st.textContent='已加载“受热两端固支钢梁”热-振联动示例（ΔT = +80 °C 热预应力与冷态频移对比已开启，可直接点击运行）。';
-  }
-
   function wireMultiphysicsControls(){
     // Top-right Control Center: clicking an active scenario toggles it OFF!
     document.querySelectorAll('[data-mp-scenario]').forEach(btn=>{
@@ -551,8 +427,6 @@
         else{setFsiThermalMode(btn.dataset.calcFsiMode);syncMultiphysicsUI();}
       });
     });
-    document.getElementById('calcLoadChtDemo')?.addEventListener('click',()=>loadChtDemoScene());
-    document.getElementById('calcLoadThermoDynDemo')?.addEventListener('click',()=>loadThermoDynamicsDemoScene());
     document.getElementById('calcMpResetBasic')?.addEventListener('click',resetToBasic);
     document.querySelectorAll('[data-calc-module-toggle]').forEach(input=>{
       input.addEventListener('change',()=>{
@@ -610,8 +484,6 @@
     toggleScenario,
     resetToBasic,
     analyzeBoundaryLayer,
-    loadChtDemoScene,
-    loadThermoDynamicsDemoScene,
     wire:wireMultiphysicsControls,
     setLastThermoRun(dim,summary){
       lastThermoRuns[dim===3?3:2]=summary?{

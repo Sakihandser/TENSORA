@@ -467,7 +467,6 @@
               </div>
               <div class="calc-mp-action-row">
                 <button type="button" class="calc-mp-go" data-open-page="fsi">进入设置 →</button>
-                <button id="calcLoadChtDemo" type="button" class="calc-mp-demo">风冷示例</button>
               </div>
             </div>
           </div>
@@ -479,7 +478,6 @@
             <div id="calcThermoDynBody" class="calc-mp-card-body" hidden>
               <div class="calc-mp-action-row">
                 <button type="button" class="calc-mp-go" data-open-page="dynamics">进入设置 →</button>
-                <button id="calcLoadThermoDynDemo" type="button" class="calc-mp-demo">固支梁示例</button>
               </div>
             </div>
           </div>
@@ -756,7 +754,6 @@
 <div class="mp-coupling-banner-info"><span id="fsiBannerEyebrow" class="mp-coupling-eyebrow">流-热-固多物理场联动</span><h2 id="fsiBannerTitle">可一键联动热力耦合 · 求解流体温度边界层与固体散热</h2><p id="fsiBannerDesc">开启后调用 SU2 8.6.0 多区共轭传热（CHT）同步求解流体流动、温度边界层与固体导热，并可联动 CalculiX 2.22 计算热膨胀与流体载荷综合结构应力。</p></div>
 <div class="mp-coupling-actions">
 <div id="fsiBannerModes" class="mp-mode-switch" role="group" aria-label="耦合模式切换" hidden><button type="button" class="mp-mode-btn" data-fsi-mode="su2">纯流固耦合</button><button type="button" class="mp-mode-btn" data-fsi-mode="cht">共轭传热 · 散热</button><button type="button" class="mp-mode-btn" data-fsi-mode="ftsi">流-热-固三场耦合</button></div>
-<button id="fsiLoadChtDemo" type="button">加载发热块风冷示例</button>
 <button id="fsiToggleThermalCoupling" type="button" class="mp-link-toggle-btn">开启流-热联动</button>
 </div>
 </section>
@@ -943,7 +940,6 @@
 <section id="dynMultiphysicsBanner" class="mp-coupling-banner" data-coupled="false">
 <div class="mp-coupling-banner-info"><span id="dynBannerEyebrow" class="mp-coupling-eyebrow">热-振多物理场联动</span><h2 id="dynBannerTitle">可一键联动热力耦合 · 求解热预应力与温变刚度下的振动频移</h2><p id="dynBannerDesc">通过 CalculiX 2.22 非线性热平衡（*STEP, NLGEOM）计算热应力几何刚度与温变模量 E(T)，再执行微扰模态 / 谐响应 / 瞬态分析，自动输出冷热态频移 Δf (%) 与热屈曲预警。</p></div>
 <div class="mp-coupling-actions">
-<button id="dynLoadThermalDemo" type="button">加载受热固支梁示例</button>
 <button id="dynGoThermoBtn" type="button" data-open-page="thermo" hidden>前往热力耦合设置 →</button>
 <button id="dynToggleThermalCoupling" type="button" class="mp-link-toggle-btn">开启热-振联动</button>
 </div>

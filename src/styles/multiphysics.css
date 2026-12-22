@@ -354,17 +354,6 @@
   cursor: pointer;
 }
 .calc-mp-go:hover { background: #006773; }
-.calc-mp-demo {
-  flex: 0 0 auto;
-  border: 1px solid #c6dce4;
-  background: #fff;
-  color: #21515f;
-  border-radius: 6px;
-  padding: 5px 7px;
-  font-size: 11px;
-  cursor: pointer;
-}
-.calc-mp-demo:hover { border-color: #007c89; color: #007c89; }
 
 .calc-mp-drawer {
   border: 1px solid #dbe6ed;

@@ -681,9 +681,44 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
     const fsiBannerShown = !document.getElementById('fsiMultiphysicsBanner').hidden;
     const chtCardShown = !document.getElementById('fsiChtCard').hidden;
     const fsiPage = currentPageKey();
-    // 2. Load 1-tap CHT/FTSI heated block air-cooling demo
-    await window.tensoraMultiphysics.loadChtDemoScene();
-    await new Promise(r => setTimeout(r, 120));
+    // 2. Build a tiny fluid+solid geometry inside the test to verify CHT solid thermal boundaries & material linkage
+    scene = normalizeScene({
+      version: 6, name: 'Test CHT Geometry', staticPlaneMode: 0,
+      geometryNodes: [
+        { id: 'G1', x: 0, y: 0, mechanicalState: 'free' },
+        { id: 'G2', x: 0.2, y: 0, mechanicalState: 'free' },
+        { id: 'G3', x: 0.2, y: 0.1, mechanicalState: 'free' },
+        { id: 'G4', x: 0, y: 0.1, mechanicalState: 'free' },
+        { id: 'G5', x: 0, y: -0.04, mechanicalState: 'static' },
+        { id: 'G6', x: 0.2, y: -0.04, mechanicalState: 'static' }
+      ],
+      curves: [
+        { id: 'C1', type: 'line', geometryNodeIds: ['G1', 'G2'], mechanicalState: 'free' },
+        { id: 'C2', type: 'line', geometryNodeIds: ['G2', 'G3'], mechanicalState: 'free' },
+        { id: 'C3', type: 'line', geometryNodeIds: ['G3', 'G4'], mechanicalState: 'free' },
+        { id: 'C4', type: 'line', geometryNodeIds: ['G4', 'G1'], mechanicalState: 'free' },
+        { id: 'C5', type: 'line', geometryNodeIds: ['G1', 'G5'], mechanicalState: 'free' },
+        { id: 'C6', type: 'line', geometryNodeIds: ['G5', 'G6'], mechanicalState: 'static' },
+        { id: 'C7', type: 'line', geometryNodeIds: ['G6', 'G2'], mechanicalState: 'free' }
+      ],
+      regions: [], pointLoads: [], distributedLoads: [], bodyLoads: []
+    });
+    clearFsiState();
+    rebuildDerivedRegions();
+    const al = materialLibrary.find(m => m.id === 'mat-al-6063-t5') || materialLibrary[0];
+    const fSt = fsiState();
+    fSt.roles = {};
+    for (const r of scene.regions) {
+      const pts = r.polygon || r.points || [];
+      const cy = pts.reduce((s, p) => s + p.y, 0) / Math.max(1, pts.length);
+      if (cy < 0) { assignMaterialToRegion(r.id, al.id); fSt.roles[String(r.id)] = 'solid'; }
+      else { fSt.roles[String(r.id)] = 'fluid'; }
+    }
+    await autoGenerateAnalysisMesh({ maxNodes: 80, regenerateNodes: true });
+    document.getElementById('fsiEngine').value = 'ftsi';
+    document.getElementById('fsiEngine').dispatchEvent(new Event('change'));
+    renderFsiSetup();
+    await new Promise(r => setTimeout(r, 80));
     const chtDemoRegions = scene.regions.length;
     const chtDemoElems = scene.mesh?.elements?.length || 0;
     const chtDemoEngine = document.getElementById('fsiEngine').value;
@@ -700,15 +735,19 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
     document.getElementById('materialCategoryFilter').value = 'heatsink';
     document.getElementById('materialCategoryFilter').dispatchEvent(new Event('change'));
     const heatsinkCount = document.querySelectorAll('#materialList .material-item').length;
-    // 5. Activate 1-tap Thermo-Dynamics scenario & load heated clamped beam demo
+    // 5. Activate 1-tap Thermo-Dynamics scenario & verify no embedded demo buttons remain
     document.querySelector('[data-mp-scenario="thermo-dynamics"]').click();
     await new Promise(r => setTimeout(r, 80));
     const dynBannerShown = !document.getElementById('dynMultiphysicsBanner').hidden;
     const dynThermalShown = !document.getElementById('dynThermalCard').hidden;
     const dynThermalChecked = document.getElementById('dynThermalEnable').checked;
-    await window.tensoraMultiphysics.loadThermoDynamicsDemoScene();
-    await new Promise(r => setTimeout(r, 120));
     const dynDemoElems = scene.mesh?.elements?.length || 0;
+    const noEmbeddedDemoButtons = !document.getElementById('fsiLoadChtDemo')
+      && !document.getElementById('dynLoadThermalDemo')
+      && !document.getElementById('calcLoadChtDemo')
+      && !document.getElementById('calcLoadThermoDynDemo')
+      && typeof window.tensoraMultiphysics.loadChtDemoScene === 'undefined'
+      && typeof window.tensoraMultiphysics.loadThermoDynamicsDemoScene === 'undefined';
     // 6. Toggle language EN -> ZH and verify no exceptions or untranslated Chinese on pill
     window.femI18n.setLanguage('en');
     await new Promise(r => setTimeout(r, 80));
@@ -747,7 +786,7 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
     return { fsiActive, fsiBannerShown, chtCardShown, fsiPage, chtDemoRegions, chtDemoElems, chtDemoEngine,
       solidThRows, solidMatItems, fluidTotal, fluidComputed, heatsinkCount,
       dynBannerShown, dynThermalShown, dynThermalChecked, dynDemoElems, pillEn,
-      dynToggledOff, fsiToggledOff, calcSubUnfolded, inPageClosedCleanly, resetBasicClean };
+      dynToggledOff, fsiToggledOff, calcSubUnfolded, inPageClosedCleanly, resetBasicClean, noEmbeddedDemoButtons };
   })()`);
 
   assert.equal(errors.length,0,`Browser runtime/network errors: ${errors.join('; ')}`);
@@ -756,7 +795,7 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
   assert.equal(uiCheck.chtCardShown,true);
   assert.equal(uiCheck.fsiPage,'fsi');
   assert.ok(uiCheck.chtDemoRegions>=2,`expected fluid+solid regions, got ${uiCheck.chtDemoRegions}`);
-  assert.ok(uiCheck.chtDemoElems>20,`expected meshed CHT demo, got ${uiCheck.chtDemoElems} elems`);
+  assert.ok(uiCheck.chtDemoElems>20,`expected meshed CHT geometry, got ${uiCheck.chtDemoElems} elems`);
   assert.equal(uiCheck.chtDemoEngine,'ftsi');
   assert.ok(uiCheck.solidThRows>=1,'solid exterior thermal boundary rows should render');
   assert.ok(uiCheck.solidMatItems>=1,'solid thermal material linkage should render');
@@ -766,11 +805,12 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
   assert.equal(uiCheck.dynBannerShown,true);
   assert.equal(uiCheck.dynThermalShown,true);
   assert.equal(uiCheck.dynThermalChecked,true);
-  assert.ok(uiCheck.dynDemoElems>10,`expected meshed thermal-dynamics demo, got ${uiCheck.dynDemoElems}`);
+  assert.ok(uiCheck.dynDemoElems>10,`expected meshed geometry, got ${uiCheck.dynDemoElems}`);
   assert.doesNotMatch(uiCheck.pillEn,/[\u3400-\u9fff]/u,`pill should translate to English: ${uiCheck.pillEn}`);
   assert.equal(uiCheck.dynToggledOff,true,'re-clicking active thermo-dynamics scenario should toggle it OFF');
   assert.equal(uiCheck.fsiToggledOff,true,'re-clicking active fsi-thermo scenario should toggle it OFF');
   assert.equal(uiCheck.calcSubUnfolded,true,'base calculation page switch should unfold inline sub-drawer and workflow hub');
   assert.equal(uiCheck.inPageClosedCleanly,true,'in-page FSI off-switch should stay on FSI, collapse Step 05 and reset engine to su2');
   assert.equal(uiCheck.resetBasicClean,true,'reset-to-basic button should return summary to 基础');
+  assert.equal(uiCheck.noEmbeddedDemoButtons,true,'embedded demo buttons and loaders should be removed');
 });
