@@ -99,6 +99,7 @@ function initializeProfessionalCalculations() {
     const enabled=solid3dToggle.checked;
     localStorage.setItem('fem.solid3d.enabled',enabled?'1':'0');
     setPage(currentPageKey());
+    window.tensoraMultiphysics?.sync();
   });
   document.addEventListener("pointerdown", event => { if (!menu.contains(event.target)) menu.open = false; });
   document.addEventListener("keydown", event => {
@@ -116,6 +117,7 @@ function renderSpecialtyMeshStatus() {
       ? `当前网格已过期（${scene.analysisNodes.length} 节点 / ${elements} 单元），请在基础计算页重新划分。`
       : `当前网格：${scene.analysisNodes.length} 节点 / ${elements} 单元。`;
   document.querySelectorAll("[data-specialty-mesh-status]").forEach(element => { element.textContent = text; });
+  window.tensoraMultiphysics?.sync();
 }
 
 function renderBlastSetup() {

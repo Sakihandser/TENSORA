@@ -1,5 +1,6 @@
-/* Multiphysics coupling UX: smart control center, coupling pills, banners,
-   material readiness badges, and boundary-layer KPI cards. */
+/* Multiphysics coupling UX: smartphone toggle switches, control center,
+   base 2D/3D calculation launchpad, in-page coupling docks, collapsible
+   advanced drawers, material readiness badges, and boundary-layer KPI cards. */
 
 /* Clean horizontal scrolling for ribbon tabs when multiple modules are active. */
 .window-shell > * { min-width: 0; }
@@ -49,20 +50,96 @@
   box-shadow: 0 0 0 3px rgba(0, 137, 123, .22);
 }
 
+/* Smartphone-style sliding toggle switch (works on native checkboxes). */
+.mp-toggle-input,
+.mp-switch-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 19px;
+  margin: 2px 0 0;
+  border-radius: 999px;
+  background: #ccd9e2;
+  border: 1px solid #bcccd6;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+.mp-toggle-input::after,
+.mp-switch-row input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 35, 48, .22);
+  transition: transform .18s ease;
+}
+.mp-toggle-input:checked,
+.mp-switch-row input[type="checkbox"]:checked {
+  background: #007c89;
+  border-color: #007c89;
+}
+.mp-toggle-input:checked::after,
+.mp-switch-row input[type="checkbox"]:checked::after {
+  transform: translateX(15px);
+}
+.mp-toggle-input:focus-visible,
+.mp-switch-row input[type="checkbox"]:focus-visible {
+  outline: 2px solid rgba(0, 124, 137, .35);
+  outline-offset: 2px;
+}
+.mp-toggle-input:disabled,
+.mp-switch-row input[type="checkbox"]:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
 /* Upgraded smartphone-style Multiphysics Control Center popover. */
 .professional-popover {
-  width: 356px;
+  width: 368px;
   max-height: calc(100vh - 70px);
   overflow-y: auto;
   scrollbar-width: thin;
   padding: 16px 18px;
 }
-.professional-popover label {
-  padding: 7px 6px;
+.mp-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
+.mp-popover-head > strong { font-size: 15px; color: #193845; }
+.mp-reset-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #e6c9cc;
+  background: #fff6f7;
+  color: #a6343e;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mp-reset-btn:hover { background: #fde9eb; border-color: #d69ba1; }
+.mp-reset-btn[hidden] { display: none !important; }
+
+.professional-popover label.mp-switch-row {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 6px;
+}
+.professional-popover label.mp-switch-row > span { flex: 1 1 auto; min-width: 0; }
+
 .mp-quick-section {
-  margin: 10px 0 14px;
-  padding: 12px;
+  margin: 10px 0 12px;
+  padding: 11px;
   border-radius: 10px;
   background: linear-gradient(145deg, #f1f9fa 0%, #fff8ef 100%);
   border: 1px solid #d2e6e9;
@@ -72,7 +149,7 @@
   font-size: 11px;
   font-weight: 700;
   color: #0a6873;
-  letter-spacing: .3px;
+  letter-spacing: .2px;
   margin-bottom: 8px;
 }
 .mp-quick-grid {
@@ -83,8 +160,8 @@
 .mp-quick-btn {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  align-items: stretch;
+  gap: 4px;
   padding: 9px 10px;
   border: 1px solid #cde1e6;
   border-radius: 9px;
@@ -100,9 +177,30 @@
 }
 .mp-quick-btn.active {
   border-color: #007c89;
-  background: #e6f6f7;
+  background: #e5f6f7;
+  box-shadow: inset 0 0 0 1px rgba(0, 124, 137, .18);
+}
+.mp-quick-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
 .mp-quick-btn strong { font-size: 12px; color: #0a5861; }
+.mp-quick-state {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #edf3f7;
+  color: #607887;
+  white-space: nowrap;
+}
+.mp-quick-btn.active .mp-quick-state {
+  background: #007c89;
+  color: #fff;
+}
 .mp-quick-btn small { font-size: 10.5px; color: #617887; line-height: 1.35; margin: 0; }
 
 .mp-active-list {
@@ -112,26 +210,285 @@
   margin: 0 0 10px;
 }
 .mp-active-list:empty { display: none; }
+.mp-active-chip-group {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid #b6e2dc;
+  background: #e3f5f3;
+}
 .mp-active-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #e3f5f3;
+  padding: 4px 8px 4px 10px;
+  border: 0;
+  background: transparent;
   color: #085c54;
   font-size: 11px;
   font-weight: 600;
-  border: 1px solid #b6e2dc;
   cursor: pointer;
 }
 .mp-active-chip:hover { background: #d0efeb; }
+.mp-active-chip-close {
+  border: 0;
+  border-left: 1px solid #b6e2dc;
+  background: transparent;
+  color: #0b6960;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.mp-active-chip-close:hover { background: #fbe5e7; color: #a82a34; }
 
-/* In-page Smart Multiphysics Coupling Banner */
+/* Base 2D Calculation page: expandable Multiphysics & Specialty Hub */
+.calc-mp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.calc-mp-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.calc-mp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #edf3f7;
+  color: #466170;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calc-mp-badge.is-coupled {
+  background: #e2f5f4;
+  color: #085d66;
+  border: 1px solid #9fd4d9;
+}
+.calc-mp-reset {
+  border: 0;
+  background: transparent;
+  color: #a6343e;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+.calc-mp-reset:hover { text-decoration: underline; }
+.calc-mp-reset[hidden] { display: none !important; }
+
+.calc-mp-card {
+  border: 1px solid #d5e3eb;
+  border-radius: 9px;
+  background: #f9fcfd;
+  overflow: hidden;
+  transition: border-color .15s, background .15s;
+}
+.calc-mp-card:has(.mp-toggle-input:checked) {
+  border-color: #7cc4cc;
+  background: linear-gradient(145deg, #eef9fa 0%, #fffaf2 100%);
+}
+.calc-mp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.calc-mp-card-head > span { min-width: 0; }
+.calc-mp-card-head strong { display: block; font-size: 12px; color: #193b49; }
+.calc-mp-card-head small { display: block; font-size: 10.5px; color: #647b89; line-height: 1.3; margin-top: 2px; }
+.calc-mp-card-body {
+  padding: 0 10px 9px;
+  border-top: 1px dashed #d2e4ea;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+}
+.calc-mp-card-body[hidden] { display: none !important; }
+.calc-mp-chip-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.calc-mp-chip {
+  border: 1px solid #c6dce4;
+  background: #fff;
+  color: #365665;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.calc-mp-chip.active {
+  background: #007c89;
+  border-color: #007c89;
+  color: #fff;
+}
+.calc-mp-action-row {
+  display: flex;
+  gap: 5px;
+}
+.calc-mp-go {
+  flex: 1 1 auto;
+  border: 1px solid #007c89;
+  background: #007c89;
+  color: #fff;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.calc-mp-go:hover { background: #006773; }
+.calc-mp-demo {
+  flex: 0 0 auto;
+  border: 1px solid #c6dce4;
+  background: #fff;
+  color: #21515f;
+  border-radius: 6px;
+  padding: 5px 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.calc-mp-demo:hover { border-color: #007c89; color: #007c89; }
+
+.calc-mp-drawer {
+  border: 1px solid #dbe6ed;
+  border-radius: 8px;
+  background: #fff;
+  padding: 6px 9px;
+}
+.calc-mp-drawer > summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #355564;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.calc-mp-drawer > summary::-webkit-details-marker { display: none; }
+.calc-mp-drawer > summary::after { content: "▸"; color: #6c8391; transition: transform .15s; }
+.calc-mp-drawer[open] > summary::after { transform: rotate(90deg); color: #007c89; }
+.calc-mp-mod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid #edf3f6;
+}
+.calc-mp-mod-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.calc-mp-mod-row > label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: #2a4756;
+  cursor: pointer;
+  min-width: 0;
+}
+.calc-mp-mod-row > label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calc-mp-mini-go {
+  border: 1px solid #b6d9de;
+  background: #eef8f9;
+  color: #0a636d;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.calc-mp-mini-go:hover { background: #007c89; border-color: #007c89; color: #fff; }
+.calc-mp-mini-go[hidden] { display: none !important; }
+
+/* Base 2D Calculation right-inspector Workflow Hub */
+.calc-wf-hint {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #5a7280;
+}
+.calc-wf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.calc-wf-empty {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #f5f9fb;
+  border: 1px dashed #d3e1e8;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #657c8a;
+}
+.calc-wf-btn {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid #cce0e7;
+  background: #f7fbfc;
+  color: #1f4c5c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.calc-wf-btn:hover { background: #e8f6f8; border-color: #007c89; }
+.calc-wf-btn.is-primary {
+  background: linear-gradient(135deg, #e5f7f7 0%, #fff4e6 100%);
+  border-color: #82cbd2;
+  color: #085861;
+}
+.calc-wf-btn.is-primary:hover { border-color: #007c89; }
+
+/* 3D Base Calculation collapsible drawer */
+.calc-mp-3d-drawer { margin-top: 10px; }
+.calc-mp-3d-drawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.calc-mp-3d-badge {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e6f4f6;
+  color: #0a636d;
+}
+
+/* In-page Smart Multiphysics Coupling Banner (compact OFF -> vibrant ON) */
 .mp-coupling-banner {
   max-width: 1560px;
   margin: 0 auto 20px;
-  padding: 16px 20px;
+  padding: 14px 18px;
   border-radius: 12px;
   border: 1px solid #9dd4d9;
   background: linear-gradient(125deg, #edf9fa 0%, #ffffff 55%, #fff6ea 100%);
@@ -139,9 +496,18 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 20px;
+  gap: 12px 18px;
+  transition: border-color .18s, background .18s;
 }
 .mp-coupling-banner[hidden] { display: none !important; }
+.mp-coupling-banner[data-coupled="false"] {
+  border-color: #d6e3ea;
+  background: #f8fbfd;
+  padding: 12px 16px;
+}
+.mp-coupling-banner[data-coupled="false"] .mp-coupling-eyebrow {
+  background: #5b7786;
+}
 .mp-coupling-banner-info { flex: 1 1 320px; min-width: 0; }
 .mp-coupling-eyebrow {
   display: inline-flex;
@@ -153,24 +519,102 @@
   color: #fff;
   font-size: 11px;
   font-weight: 600;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 .mp-coupling-banner h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 3px;
+  font-size: 15px;
   color: #163844;
 }
 .mp-coupling-banner p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: #4f6b7a;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 .mp-coupling-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.mp-link-toggle-btn {
+  background: #007c89 !important;
+  border-color: #007c89 !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+.mp-link-toggle-btn:hover { background: #006672 !important; color: #fff !important; }
+.mp-link-toggle-btn.is-active {
+  background: #fff6f7 !important;
+  border-color: #e3b8bd !important;
+  color: #a6343e !important;
+}
+.mp-link-toggle-btn.is-active:hover {
+  background: #fde8ea !important;
+  border-color: #cf8c93 !important;
+  color: #8f222b !important;
+}
+
+/* 2-way Multiphysics Dock on Thermo page */
+.mp-thermo-dock-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(230px, 1fr));
+  gap: 10px;
+  flex: 1 1 480px;
+}
+.mp-dock-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #d5e3eb;
+  background: #fff;
+}
+.mp-dock-item[data-coupled="true"] {
+  border-color: #7cc4cc;
+  background: #eef9fa;
+}
+.mp-dock-item strong { display: block; font-size: 12.5px; color: #163844; }
+.mp-dock-item small { display: block; font-size: 11px; color: #5b7482; margin-top: 2px; }
+.mp-dock-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.mp-dock-btns button { padding: 6px 10px !important; font-size: 11.5px !important; }
+
+/* Collapsible advanced settings drawers inside specialty cards */
+.mp-adv-drawer {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #e1ebf1;
+  border-radius: 9px;
+  background: #fafcfd;
+}
+.mp-adv-drawer > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #365766;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mp-adv-drawer > summary::-webkit-details-marker { display: none; }
+.mp-adv-drawer > summary::after { content: "▸"; color: #6c8391; transition: transform .15s; }
+.mp-adv-drawer[open] > summary { color: #007c89; margin-bottom: 12px; }
+.mp-adv-drawer[open] > summary::after { transform: rotate(90deg); color: #007c89; }
+
+/* Balanced 2-column interior for full-width Step 05 CHT card */
+.mp-cht-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1020px) {
+  .mp-cht-two-col { grid-template-columns: minmax(0, 1fr); }
+  .mp-thermo-dock-cards { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Segmented 3-mode switch for FSI / CHT / FTSI */
@@ -182,6 +626,7 @@
   border: 1px solid #d1e0e8;
   gap: 3px;
 }
+.mp-mode-switch[hidden] { display: none !important; }
 .mp-mode-btn {
   border: 0 !important;
   background: transparent !important;
@@ -234,7 +679,8 @@
   gap: 8px;
   margin-top: 10px;
 }
-.cht-solid-mat-row {
+.cht-solid-mat-row,
+.cht-solid-mat-item {
   padding: 9px 12px;
   border: 1px solid #dce6ec;
   border-radius: 8px;
@@ -247,7 +693,8 @@
   justify-content: space-between;
   gap: 6px 12px;
 }
-.cht-solid-mat-row small { color: #5b7382; }
+.cht-solid-mat-row small,
+.cht-solid-mat-item small { color: #5b7382; }
 
 /* Thermal-Dynamics shift badges in modal table */
 .mp-shift-drop { color: #b45309; font-weight: 600; }
@@ -326,9 +773,18 @@
   background: linear-gradient(135deg, #ecf9fa 0%, #fff7ec 100%);
   margin-bottom: 10px;
 }
+.solid3d-mp-banner[data-coupled="false"] {
+  border-color: #d7e4ec;
+  background: #f7fafc;
+}
 .solid3d-mp-banner[hidden] { display: none !important; }
 .solid3d-mp-banner strong { display: block; font-size: 12.5px; color: #0a5861; margin-bottom: 3px; }
 .solid3d-mp-banner p { margin: 0 0 6px; font-size: 11.5px; color: #4c6876; line-height: 1.45; }
+.solid3d-mp-banner button.is-active {
+  background: #fff5f6;
+  border-color: #e3b8bd;
+  color: #a6343e;
+}
 
 /* Boundary-layer summary strip under 2D FSI line profile */
 .fsi-bl-summary {

@@ -715,9 +715,39 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
     const pillEn = document.getElementById('multiphysicsActivePillText').textContent;
     window.femI18n.setLanguage('zh-CN');
     await new Promise(r => setTimeout(r, 80));
+    // 7. Verify 1-click toggle OFF on top-right scenario card, base Calculation hub toggle, and in-page FSI off-switch
+    document.querySelector('[data-mp-scenario="thermo-dynamics"]').click();
+    await new Promise(r => setTimeout(r, 80));
+    const dynToggledOff = !window.tensoraMultiphysics.isCouplingActive('thermo-dynamics') && !document.getElementById('dynThermalEnable').checked;
+    // Toggle FSI+Thermo OFF via top-right scenario button (re-click closes!)
+    document.querySelector('[data-mp-scenario="fsi-thermo"]').click();
+    await new Promise(r => setTimeout(r, 80));
+    const fsiToggledOff = !window.tensoraMultiphysics.isCouplingActive('fsi-thermo') && document.getElementById('multiphysicsActivePill').hidden;
+    // Base Calculation page expandable hub: toggle FSI+Thermo ON in-place and verify inline sub-drawer unfolds
+    setPage('calculation');
+    await new Promise(r => setTimeout(r, 60));
+    const calcSw = document.getElementById('calcToggleFsiThermo');
+    calcSw.checked = true;
+    calcSw.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 60));
+    const calcSubUnfolded = !document.getElementById('calcFsiThermoBody').hidden && document.querySelectorAll('#calcWorkflowHub .calc-wf-btn').length >= 1;
+    // Navigate to FSI page and click in-page "关闭流-热联动" -> stays on FSI, collapses Step 05 & resets engine to su2
+    setPage('fsi');
+    await new Promise(r => setTimeout(r, 60));
+    document.getElementById('fsiToggleThermalCoupling').click();
+    await new Promise(r => setTimeout(r, 60));
+    const inPageClosedCleanly = currentPageKey() === 'fsi'
+      && document.getElementById('fsiChtCard').hidden
+      && document.getElementById('fsiEngine').value === 'su2'
+      && document.getElementById('fsiMultiphysicsBanner').dataset.coupled === 'false';
+    // Reset to pure basic via #mpResetBasic
+    document.getElementById('mpResetBasic').click();
+    await new Promise(r => setTimeout(r, 60));
+    const resetBasicClean = document.getElementById('professionalSummary').textContent === '基础';
     return { fsiActive, fsiBannerShown, chtCardShown, fsiPage, chtDemoRegions, chtDemoElems, chtDemoEngine,
       solidThRows, solidMatItems, fluidTotal, fluidComputed, heatsinkCount,
-      dynBannerShown, dynThermalShown, dynThermalChecked, dynDemoElems, pillEn };
+      dynBannerShown, dynThermalShown, dynThermalChecked, dynDemoElems, pillEn,
+      dynToggledOff, fsiToggledOff, calcSubUnfolded, inPageClosedCleanly, resetBasicClean };
   })()`);
 
   assert.equal(errors.length,0,`Browser runtime/network errors: ${errors.join('; ')}`);
@@ -738,4 +768,9 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
   assert.equal(uiCheck.dynThermalChecked,true);
   assert.ok(uiCheck.dynDemoElems>10,`expected meshed thermal-dynamics demo, got ${uiCheck.dynDemoElems}`);
   assert.doesNotMatch(uiCheck.pillEn,/[\u3400-\u9fff]/u,`pill should translate to English: ${uiCheck.pillEn}`);
+  assert.equal(uiCheck.dynToggledOff,true,'re-clicking active thermo-dynamics scenario should toggle it OFF');
+  assert.equal(uiCheck.fsiToggledOff,true,'re-clicking active fsi-thermo scenario should toggle it OFF');
+  assert.equal(uiCheck.calcSubUnfolded,true,'base calculation page switch should unfold inline sub-drawer and workflow hub');
+  assert.equal(uiCheck.inPageClosedCleanly,true,'in-page FSI off-switch should stay on FSI, collapse Step 05 and reset engine to su2');
+  assert.equal(uiCheck.resetBasicClean,true,'reset-to-basic button should return summary to 基础');
 });

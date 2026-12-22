@@ -176,11 +176,29 @@ function syncDynamicsThermalControls(){
   const analysis=selectedDynamicsAnalysis();
   const coupled=Boolean(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'));
   const banner=$dyn('dynMultiphysicsBanner');
-  if(banner)banner.hidden=!coupled;
+  if(banner){
+    banner.hidden=false;
+    banner.dataset.coupled=coupled?'true':'false';
+    const eyebrow=$dyn('dynBannerEyebrow'),title=$dyn('dynBannerTitle'),desc=$dyn('dynBannerDesc');
+    const goBtn=$dyn('dynGoThermoBtn'),toggle=$dyn('dynToggleThermalCoupling');
+    if(eyebrow)eyebrow.textContent=coupled?'热-振多物理场联动（已开启）':'热-振多物理场联动';
+    if(title)title.textContent=coupled
+      ?'已联动热力耦合 · 可求解热预应力与温变刚度下的固有频率及振动'
+      :'可一键联动热力耦合 · 求解热预应力与温变刚度下的振动频移';
+    if(desc)desc.textContent=coupled
+      ?'通过 CalculiX 2.22 非线性热平衡（*STEP, NLGEOM）计算热应力几何刚度与温变模量 E(T)，再执行微扰模态 / 谐响应 / 瞬态分析，自动输出冷热态频移 Δf (%) 与热屈曲预警。'
+      :'开启后自动激活热力耦合，调用 CalculiX 2.22 计算热预应力刚度与冷热态模态频移 Δf (%)；再次点击可一键关闭。';
+    if(goBtn)goBtn.hidden=!coupled;
+    if(toggle){
+      toggle.textContent=coupled?'关闭热-振联动':'开启热-振联动';
+      toggle.classList.toggle('is-active',coupled);
+    }
+  }
   const card=$dyn('dynThermalCard');
   const cb=$dyn('dynThermalEnable');
   if(card&&cb){
-    card.hidden=analysis==='explicit'||(!coupled&&!cb.checked);
+    if(!coupled&&cb.checked)cb.checked=false;
+    card.hidden=analysis==='explicit'||!coupled;
     const body=$dyn('dynThermalBody');if(body)body.hidden=!cb.checked;
     const src=$dyn('dynThermalSource')?.value||'uniform';
     if($dyn('dynThermalTargetRow'))$dyn('dynThermalTargetRow').hidden=src!=='uniform';
@@ -570,6 +588,14 @@ function initializeDynamics(){
   document.querySelectorAll('input[name="dynAnalysis"]').forEach(input=>input.addEventListener('change',()=>{changed();renderDynamicsSetup();}));
   for(const [id] of [...Object.values(DYN_FORM),...Object.values(DYN_LOAD)])$dyn(id).addEventListener('change',changed);
   for(const id of ['dynLoadTable','dynGx','dynGy','dynThermalEnable','dynThermalSource','dynThermalRefTemp','dynThermalTargetTemp','dynThermalCompareCold'])$dyn(id)?.addEventListener('change',changed);
+  $dyn('dynToggleThermalCoupling')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics')){
+      window.tensoraMultiphysics.deactivateScenario('thermo-dynamics',{keepPrimary:'dynamics'});
+    }else{
+      window.tensoraMultiphysics?.activateScenario('thermo-dynamics',{navigate:false});
+    }
+    syncDynamicsForm();
+  });
   $dyn('dynLoadThermalDemo')?.addEventListener('click',()=>{window.tensoraMultiphysics?.loadThermoDynamicsDemoScene();});
   window.addEventListener('tensora-multiphysics-changed',()=>{syncDynamicsThermalControls();if(currentPageKey()==='dynamics')syncDynamicsForm();});
   window.addEventListener('tensora-thermo-run-updated',()=>{syncDynamicsThermalControls();});

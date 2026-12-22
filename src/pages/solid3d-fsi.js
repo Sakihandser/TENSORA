@@ -114,12 +114,22 @@ export function createFsiPanel(ctx){
 
   // ------------------------------------------------------------ view
   function syncForm(){
-    const eng=$('solid3dFsiEngineSelect').value;
+    const thermoOn=Boolean(window.tensoraMultiphysics?.moduleEnabled('thermo'));
+    const engEl=$('solid3dFsiEngineSelect');
+    if((engEl.value==='cht'||engEl.value==='ftsi')&&!thermoOn)engEl.value='su2';
+    const eng=engEl.value;
     const sph=eng==='sph',oneway=eng==='oneway',cht=eng==='cht',ftsi=eng==='ftsi',thermal=cht||ftsi;
+    const coupled=Boolean(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'));
     const mpBanner=$('solid3dFsiMpBanner');
-    if(mpBanner)mpBanner.hidden=!window.tensoraMultiphysics?.isCouplingActive('fsi-thermo');
+    if(mpBanner){
+      mpBanner.hidden=false;
+      mpBanner.dataset.coupled=coupled?'true':'false';
+      if($('solid3dFsiMpTitle'))$('solid3dFsiMpTitle').textContent=coupled?'三维流-热-固多物理场联动已开启':'可联动热力耦合（三维共轭传热）';
+      const btn=$('solid3dFsiToggleThermal');
+      if(btn){btn.textContent=coupled?'关闭三维流-热联动':'开启三维流-热联动';btn.classList.toggle('is-active',coupled);}
+    }
     $('solid3dFsiSphBlock').hidden=!sph;$('solid3dFsiSu2Block').hidden=sph;
-    const chtBlock=$('solid3dFsiChtBlock');if(chtBlock)chtBlock.hidden=!thermal;
+    const chtBlock=$('solid3dFsiChtBlock');if(chtBlock)chtBlock.hidden=!(thermal&&thermoOn);
     for(const id of ['solid3dFsiRefTempRow','solid3dFsiChtOrderRow','solid3dFsiChtFiniteRow']){const el=$(id);if(el)el.hidden=!ftsi;}
     const solidThKind=$('solid3dFsiSolidThKind')?.value||'temperature';
     if($('solid3dFsiSolidThValLabel'))$('solid3dFsiSolidThValLabel').textContent=solidThKind==='heatFlux'?'表面热流密度 (W/m²)':'固定温度 (°C)';
@@ -463,6 +473,15 @@ export function createFsiPanel(ctx){
   $('solid3dFsiClearSolidTh')?.addEventListener('click',()=>{const face=ctx.selectedFace();if(face!=null){delete solidThFaces[String(face)];renderLists();ctx.draw();}});
   $('solid3dFsiClearFace').addEventListener('click',()=>{const face=ctx.selectedFace();if(face!=null){delete faces[String(face)];renderLists();ctx.draw();}});
   $('solid3dFsiClearAll').addEventListener('click',()=>{faces={};solidThFaces={};renderLists();ctx.draw();});
+  $('solid3dFsiToggleThermal')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'))window.tensoraMultiphysics.deactivateScenario('fsi-thermo',{keepPrimary:'fsi'});
+    else window.tensoraMultiphysics?.activateScenario('fsi-thermo',{navigate:false});
+    syncForm();
+  });
+  $('solid3dFsiEngineSelect')?.addEventListener('change',()=>{
+    const v=$('solid3dFsiEngineSelect').value;
+    if((v==='cht'||v==='ftsi')&&!window.tensoraMultiphysics?.moduleEnabled('thermo'))window.tensoraMultiphysics?.setModuleEnabled('thermo',true);
+  });
   window.addEventListener('tensora-multiphysics-changed',()=>{syncForm();});
   $('solid3dRunFsi').addEventListener('click',guard(event=>runFsi(event.target)));
   $('solid3dCancelFsi').addEventListener('click',e=>window.cancelSpecialtyRun(request,e.currentTarget,ctx.status));

@@ -157,8 +157,20 @@ function syncThermoForm(){
   const shape=$th('thermoLoadShape').value;
   document.querySelectorAll('.thermo-page [data-thermo-load]').forEach(el=>{el.hidden=!el.dataset.thermoLoad.split(' ').includes(shape);});
   $th('startThermo').textContent={steady:'运行稳态热力耦合',transient:'运行瞬态热力耦合',thermal:transient?'运行瞬态传热分析':'运行稳态传热分析'}[analysis];
+  const fsiOn=Boolean(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'));
+  const dynOn=Boolean(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'));
   const fsiBanner=$th('thermoFsiSynergyBanner');
-  if(fsiBanner)fsiBanner.hidden=!window.tensoraMultiphysics?.isCouplingActive('fsi-thermo');
+  if(fsiBanner)fsiBanner.hidden=false;
+  const dockFsi=$th('thermoDockFsi');
+  if(dockFsi)dockFsi.dataset.coupled=fsiOn?'true':'false';
+  if($th('thermoJumpToCht'))$th('thermoJumpToCht').hidden=!fsiOn;
+  const tFsi=$th('thermoToggleFsi');
+  if(tFsi){tFsi.textContent=fsiOn?'关闭联动':'开启联动';tFsi.classList.toggle('is-active',fsiOn);}
+  const dockDyn=$th('thermoDockDyn');
+  if(dockDyn)dockDyn.dataset.coupled=dynOn?'true':'false';
+  if($th('thermoJumpToDyn'))$th('thermoJumpToDyn').hidden=!dynOn;
+  const tDyn=$th('thermoToggleDyn');
+  if(tDyn){tDyn.textContent=dynOn?'关闭联动':'开启联动';tDyn.classList.toggle('is-active',dynOn);}
 }
 
 function renderThermoBoundaries(){
@@ -683,7 +695,16 @@ function initializeThermo(){
   $th('thermoResetBoundaries').addEventListener('click',()=>{thermoState().boundaries={};renderThermoSetup();if(typeof refreshPreflight==='function')refreshPreflight('thermo');});
   $th('startThermo').addEventListener('click',runThermo2d);
   $th('cancelThermo').addEventListener('click',e=>window.cancelSpecialtyRun(thermoController,e.currentTarget,message=>{$th('thermoStatus').textContent=message;}));
-  $th('thermoJumpToCht')?.addEventListener('click',()=>{window.tensoraMultiphysics?.activateScenario('fsi-thermo');});
+  $th('thermoJumpToCht')?.addEventListener('click',()=>{window.tensoraMultiphysics?.activateScenario('fsi-thermo',{navigate:true});});
+  $th('thermoToggleFsi')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'))window.tensoraMultiphysics.deactivateScenario('fsi-thermo',{keepPrimary:'thermo'});
+    else window.tensoraMultiphysics?.activateScenario('fsi-thermo',{navigate:false});
+  });
+  $th('thermoJumpToDyn')?.addEventListener('click',()=>{window.tensoraMultiphysics?.activateScenario('thermo-dynamics',{navigate:true});});
+  $th('thermoToggleDyn')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'))window.tensoraMultiphysics.deactivateScenario('thermo-dynamics',{keepPrimary:'thermo'});
+    else window.tensoraMultiphysics?.activateScenario('thermo-dynamics',{navigate:false});
+  });
   window.addEventListener('tensora-multiphysics-changed',()=>{syncThermoForm();});
   window.addEventListener('resize',()=>{if(currentPageKey()==='thermo'){renderThermoPreview();renderThermoLoadPreview();}});
   window.addEventListener('tensora-thermo-materials-changed',()=>{if(currentPageKey()==='thermo')renderThermoMaterials();});

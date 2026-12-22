@@ -158,7 +158,22 @@ function syncFsiMultiphysicsBanner(){
   const banner=$fsi('fsiMultiphysicsBanner');
   if(!banner)return;
   const active=Boolean(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'));
-  banner.hidden=!active;
+  banner.hidden=false;
+  banner.dataset.coupled=active?'true':'false';
+  const eyebrow=$fsi('fsiBannerEyebrow'),title=$fsi('fsiBannerTitle'),desc=$fsi('fsiBannerDesc');
+  const modes=$fsi('fsiBannerModes'),toggle=$fsi('fsiToggleThermalCoupling');
+  if(eyebrow)eyebrow.textContent=active?'流-热-固多物理场联动（已开启）':'流-热-固多物理场联动';
+  if(title)title.textContent=active
+    ?'已联动热力耦合 · 可直接求解流体温度边界层与固体散热'
+    :'可一键联动热力耦合 · 求解流体温度边界层与固体散热';
+  if(desc)desc.textContent=active
+    ?'通过 SU2 8.6.0 多区共轭传热（CHT）同步求解流体流动、温度边界层与固体导热，并可联动 CalculiX 2.22 计算热膨胀与流体载荷综合结构应力。'
+    :'开启后自动激活热力耦合，调用 SU2 8.6.0 多区共轭传热（CHT）与 CalculiX 2.22 求解散热与热-流应力；再次点击可一键关闭。';
+  if(modes)modes.hidden=!active;
+  if(toggle){
+    toggle.textContent=active?'关闭流-热联动':'开启流-热联动';
+    toggle.classList.toggle('is-active',active);
+  }
   const engine=$fsi('fsiEngine')?.value||'su2';
   banner.querySelectorAll('[data-fsi-mode]').forEach(btn=>{
     const mode=btn.dataset.fsiMode;
@@ -166,7 +181,14 @@ function syncFsiMultiphysicsBanner(){
   });
 }
 function syncFsiForm(){
-  const engine=$fsi('fsiEngine').value;
+  const thermoOn=Boolean(window.tensoraMultiphysics?.moduleEnabled('thermo'));
+  const engineEl=$fsi('fsiEngine');
+  let engine=engineEl.value;
+  if((engine==='cht'||engine==='ftsi')&&!thermoOn){
+    engine='su2';
+    engineEl.value='su2';
+    if(fsiState().form)fsiState().form.engine='su2';
+  }
   const oneway=engine==='oneway',cht=engine==='cht',ftsi=engine==='ftsi',thermal=cht||ftsi;
   if(oneway)$fsi('fsiAnalysis').value='steady';
   $fsi('fsiAnalysis').disabled=oneway;
@@ -179,7 +201,7 @@ function syncFsiForm(){
   if(oneway||thermal)$fsi('fsiStructure').value='linear';
   $fsi('fsiPlane').disabled=cht;
   const chtCard=$fsi('fsiChtCard');
-  if(chtCard)chtCard.hidden=!thermal;
+  if(chtCard)chtCard.hidden=!(thermal&&thermoOn);
   for(const id of ['fsiRefTempRow','fsiChtOrderRow','fsiChtFiniteRow','fsiChtFluidLoadsRow']){
     const el=$fsi(id);if(el)el.hidden=!ftsi;
   }
@@ -677,8 +699,11 @@ function initializeFsi(){
   for(const id of Object.values(FSI_FORM)){
     const el=$fsi(id);if(!el)continue;
     el.addEventListener('change',()=>{
+      if(id==='fsiEngine'&&(el.value==='cht'||el.value==='ftsi')&&!window.tensoraMultiphysics?.moduleEnabled('thermo')){
+        window.tensoraMultiphysics?.setModuleEnabled('thermo',true);
+      }
       fsiState().form=readFsiForm();syncFsiForm();
-      if(id==='fsiEngine'){renderFsiSetup();}else{renderFsiReynolds();}
+      if(id==='fsiEngine'){renderFsiSetup();window.tensoraMultiphysics?.sync();}else{renderFsiReynolds();}
       $fsi('fsiStatus').textContent='参数已更新，运行后生效。';
       if(typeof refreshPreflight==='function')refreshPreflight('fsi');
     });
@@ -687,6 +712,14 @@ function initializeFsi(){
     const eng=$fsi('fsiEngine');if(!eng)return;
     eng.value=btn.dataset.fsiMode;eng.dispatchEvent(new Event('change'));
   }));
+  $fsi('fsiToggleThermalCoupling')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo')){
+      window.tensoraMultiphysics.deactivateScenario('fsi-thermo',{keepPrimary:'fsi'});
+    }else{
+      window.tensoraMultiphysics?.activateScenario('fsi-thermo',{navigate:false});
+    }
+    renderFsiSetup();
+  });
   $fsi('fsiLoadChtDemo')?.addEventListener('click',()=>{window.tensoraMultiphysics?.loadChtDemoScene();});
   document.querySelectorAll('[data-cht-preset]').forEach(btn=>btn.addEventListener('click',()=>applyChtPreset(btn.dataset.chtPreset)));
   $fsi('fsiFluid').addEventListener('change',event=>{fsiState().fluidId=event.target.value;renderFsiFluidSelect();renderFsiPreview();renderFsiReynolds();if(typeof refreshPreflight==='function')refreshPreflight('fsi');});

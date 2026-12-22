@@ -207,10 +207,18 @@ export function createDynamicsPanel(ctx){
     for(const el of document.querySelectorAll('#solid3dPage [data-dyn3-method]'))el.hidden=el.dataset.dyn3Method!==$('solid3dDynTransientMethod').value;
     $('solid3dDynHelp').textContent=DS.ANALYSES.find(a=>a.id===analysis)?.help||'';
     const coupled=Boolean(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'));
-    const mpBanner=$('solid3dDynMpBanner');if(mpBanner)mpBanner.hidden=!coupled;
+    const mpBanner=$('solid3dDynMpBanner');
+    if(mpBanner){
+      mpBanner.hidden=false;
+      mpBanner.dataset.coupled=coupled?'true':'false';
+      if($('solid3dDynMpTitle'))$('solid3dDynMpTitle').textContent=coupled?'三维热-振多物理场联动已开启':'可联动热力耦合（三维热-振预应力）';
+      const btn=$('solid3dDynToggleThermal');
+      if(btn){btn.textContent=coupled?'关闭三维热-振联动':'开启三维热-振联动';btn.classList.toggle('is-active',coupled);}
+    }
     const tpBlock=$('solid3dDynThermalBlock'),tpCb=$('solid3dDynThermalEnable');
     if(tpBlock&&tpCb){
-      tpBlock.hidden=analysis==='explicit'||(!coupled&&!tpCb.checked);
+      if(!coupled&&tpCb.checked)tpCb.checked=false;
+      tpBlock.hidden=analysis==='explicit'||!coupled;
       const fields=$('solid3dDynThermalFields');if(fields)fields.hidden=!tpCb.checked;
       const src=$('solid3dDynThermalSource')?.value||'uniform';
       if($('solid3dDynThermalTargetRow'))$('solid3dDynThermalTargetRow').hidden=src!=='uniform';
@@ -601,6 +609,11 @@ export function createDynamicsPanel(ctx){
   // ------------------------------------------------------------ events
   const guard=fn=>async event=>{try{await fn(event);}catch(error){ctx.status(error.message);}};
   for(const id of FORM_IDS)$(id)?.addEventListener('change',()=>{syncForm();persist();if(id==='solid3dDynAnalysis'){renderLists();ctx.draw();}});
+  $('solid3dDynToggleThermal')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'))window.tensoraMultiphysics.deactivateScenario('thermo-dynamics',{keepPrimary:'dynamics'});
+    else window.tensoraMultiphysics?.activateScenario('thermo-dynamics',{navigate:false});
+    syncForm();
+  });
   window.addEventListener('tensora-multiphysics-changed',()=>{syncForm();});
   window.addEventListener('tensora-thermo-run-updated',()=>{syncForm();});
   $('solid3dDynRayleighApply').addEventListener('click',guard(()=>{

@@ -160,8 +160,19 @@ export function createThermoPanel(ctx){
     const radOpt=$('solid3dThermoBcKind').querySelector('option[value="radiation"]');
     if(radOpt)radOpt.disabled=mfem;
     $('solid3dRunThermo').textContent={steady:'运行三维稳态热力耦合',transient:'运行三维瞬态热力耦合',thermal:transient?'运行三维瞬态传热':'运行三维稳态传热'}[analysis];
+    const fsiOn=Boolean(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'));
+    const dynOn=Boolean(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'));
     const fsiHint=$('solid3dThermoFsiHint');
-    if(fsiHint)fsiHint.hidden=!window.tensoraMultiphysics?.isCouplingActive('fsi-thermo');
+    if(fsiHint){
+      fsiHint.hidden=false;
+      fsiHint.dataset.coupled=(fsiOn||dynOn)?'true':'false';
+      const bFsi=$('solid3dThermoToggleFsi'),gFsi=$('solid3dThermoGoFsi');
+      if(bFsi){bFsi.textContent=fsiOn?'关闭三维流-热':'开启三维流-热';bFsi.classList.toggle('is-active',fsiOn);}
+      if(gFsi)gFsi.hidden=!fsiOn;
+      const bDyn=$('solid3dThermoToggleDyn'),gDyn=$('solid3dThermoGoDyn');
+      if(bDyn){bDyn.textContent=dynOn?'关闭三维热-振':'开启三维热-振';bDyn.classList.toggle('is-active',dynOn);}
+      if(gDyn)gDyn.hidden=!dynOn;
+    }
   }
 
   const numInput=(val,onChange,min=null)=>{
@@ -600,6 +611,16 @@ export function createThermoPanel(ctx){
     window.tensoraMultiphysics?.setLastThermoRun(3,run);
     ctx.sendToDynamics?.(run);
     ctx.setPage('dynamics');
+  });
+  $('solid3dThermoToggleFsi')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('fsi-thermo'))window.tensoraMultiphysics.deactivateScenario('fsi-thermo',{keepPrimary:'thermo'});
+    else window.tensoraMultiphysics?.activateScenario('fsi-thermo',{navigate:false});
+    syncForm();
+  });
+  $('solid3dThermoToggleDyn')?.addEventListener('click',()=>{
+    if(window.tensoraMultiphysics?.isCouplingActive('thermo-dynamics'))window.tensoraMultiphysics.deactivateScenario('thermo-dynamics',{keepPrimary:'thermo'});
+    else window.tensoraMultiphysics?.activateScenario('thermo-dynamics',{navigate:false});
+    syncForm();
   });
   window.addEventListener('tensora-multiphysics-changed',()=>{syncForm();updateResultControls();});
   window.addEventListener('tensora-thermo-materials-changed',()=>renderLists());
