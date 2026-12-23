@@ -42,8 +42,10 @@ tests/native/x64/
 /third_party/gmsh/gmsh-4.15.0-Windows64/tutorials/
 
 calculation-data/recovery/
+calculation-data/service.json
 calculation-data/deformation/
 calculation-data/blast3d/
 calculation-data/fsi/
 calculation-data/dynamics/
 calculation-data/thermo/
+calculation-data/studies/

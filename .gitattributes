@@ -24,3 +24,19 @@
 /third_party/phast/runtime-win-x64/**/*.dll filter=lfs diff=lfs merge=lfs -text
 /third_party/phast/runtime-win-x64/**/*.lib filter=lfs diff=lfs merge=lfs -text
 /third_party/phast/runtime-win-x64/**/*.pyd filter=lfs diff=lfs merge=lfs -text
+/third_party/elmer/runtime-win-x64/** -text -whitespace
+/third_party/elmer/runtime-win-x64/**/*.exe filter=lfs diff=lfs merge=lfs -text
+/third_party/elmer/runtime-win-x64/**/*.dll filter=lfs diff=lfs merge=lfs -text
+/third_party/elmer/runtime-win-x64/**/*.pyd filter=lfs diff=lfs merge=lfs -text
+/third_party/opengeosys/runtime-win-x64/** -text -whitespace
+/third_party/opengeosys/runtime-win-x64/**/*.exe filter=lfs diff=lfs merge=lfs -text
+/third_party/opengeosys/runtime-win-x64/**/*.dll filter=lfs diff=lfs merge=lfs -text
+/third_party/opengeosys/runtime-win-x64/**/*.pyd filter=lfs diff=lfs merge=lfs -text
+/third_party/pylife/site-packages/** -text -whitespace
+/third_party/pylife/site-packages/**/*.dll filter=lfs diff=lfs merge=lfs -text
+/third_party/pylife/site-packages/**/*.pyd filter=lfs diff=lfs merge=lfs -text
+/third_party/beso/** -text -whitespace
+
+/third_party/libredwg/*.dll filter=lfs diff=lfs merge=lfs -text
+/third_party/libredwg/*.exe filter=lfs diff=lfs merge=lfs -text
+/third_party/ezdxf/site-packages/** -text -whitespace

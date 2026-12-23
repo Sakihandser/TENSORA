@@ -1,6 +1,24 @@
 {
   "components": [
     {
+      "directory": "ezdxf",
+      "repository": "https://github.com/mozman/ezdxf",
+      "version": "1.4.5",
+      "asset": "ezdxf-1.4.5-py3-none-any.whl",
+      "sha256": "70a79ec7d40990f60453e3c87ffe9f668907ee061cf6f4c0a3794d032ec2b40e",
+      "license": "MIT",
+      "use": "Read DXF model space using the shared Python runtime"
+    },
+    {
+      "directory": "libredwg",
+      "repository": "https://github.com/LibreDWG/libredwg",
+      "version": "0.14",
+      "asset": "libredwg-0.14-win64.zip",
+      "sha256": "1ad7e15344d20b3426c3435b078d82fb84b35062815946b2cca9c5fc9810fea8",
+      "license": "GPL-3.0-or-later",
+      "use": "Run dwg2dxf as a separate process to convert DWG drawings locally"
+    },
+    {
       "directory": "phast",
       "repository": "https://github.com/CEMS-Lab/PhAST",
       "commit": "086b899ffbba1a52bcbec139a2a567e3bf93da56",
@@ -57,6 +75,44 @@
       "license": "LGPL-2.1",
       "use": "Unmodified official SU2_CFD executable for the fluid-structure interaction workspace (SOLVER= MULTIPHYSICS: incompressible/compressible flow, FEA elasticity, mesh deformation, block Gauss-Seidel coupling)",
       "manifest": "third_party/su2/README.md"
+    },
+    {
+      "directory": "elmer",
+      "repository": "https://github.com/ElmerCSC/elmerfem",
+      "version": "26.2",
+      "asset": "ElmerFEM-nogui-nompi-Windows-AMD64.zip",
+      "sha256": "e9072fe8db3c15ae3bef36e3f6d5ac59241376002b1d78eb171c9242756b1fc8",
+      "license": "LGPL-2.1-or-later (solver); component notices in runtime-win-x64/license_texts",
+      "use": "Unmodified official ElmerSolver for current conduction, Joule heating, heat, electrostatics, 2D magnetostatics and the Helmholtz equation",
+      "manifest": "third_party/elmer/README.md"
+    },
+    {
+      "directory": "opengeosys",
+      "repository": "https://gitlab.opengeosys.org/ogs/ogs",
+      "version": "6.5.9",
+      "asset": "ogs-6.5.9-cp312-cp312-win_amd64.whl",
+      "sha256": "74c30850205e53681205928df92d44c29bfe3b04a255dbd725eb14b0024b0b39",
+      "license": "BSD-3-Clause",
+      "use": "Unmodified simulator of the official wheel for LIQUID_FLOW and HYDRO_MECHANICS (seepage, Biot consolidation)",
+      "manifest": "third_party/opengeosys/README.md"
+    },
+    {
+      "directory": "pylife",
+      "repository": "https://github.com/boschresearch/pylife",
+      "version": "2.3.1 (with pandas 3.1.2)",
+      "sha256": "487be0d82083c292c5db1803854ba33e541aefa731ccc847f97911641fb2ec77",
+      "license": "Apache-2.0; pandas BSD-3-Clause",
+      "use": "Unmodified wheels: rainflow counting, mean stress correction and S-N damage for the fatigue module",
+      "manifest": "third_party/pylife/README.md"
+    },
+    {
+      "directory": "beso",
+      "repository": "https://github.com/calculix/beso",
+      "asset": "master branch archive",
+      "sha256": "78383058a5981e97b0759dc84339d4fb95c2947caf29dd76a5dd05483a4939f2",
+      "license": "LGPL-3.0",
+      "use": "Unmodified BESO topology optimisation driver running the bundled CalculiX",
+      "manifest": "third_party/beso/README.md"
     }
   ]
 }
