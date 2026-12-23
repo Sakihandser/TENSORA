@@ -16,7 +16,7 @@ test('headless HTTP solver and on-demand workspaces work without desktop windows
   skip:process.platform!=='win32', timeout:200000
 }, async () => {
   const {chromium} = require(process.env.PLAYWRIGHT_MODULE ||
-    'C:/Users/hongm/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+    'playwright');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(),'tensora-control-'));
   const exe = path.join(dir,'TENSORA.exe');
   let app, closed, browser, state;
@@ -24,9 +24,9 @@ test('headless HTTP solver and on-demand workspaces work without desktop windows
     const files = (await fs.readdir(root)).filter(name=>name.endsWith('.js'));
     for (const name of [...files,'index.html','styles.css','TENSORA.exe'])
       await fs.copyFile(path.join(root,name),path.join(dir,name));
-    for (const name of ['materials','fluids','gases','explosives'])
+    for (const name of ['materials','fluids','gases','explosives','thermals','dynamics','studies'])
       await fs.cp(path.join(root,name),path.join(dir,name),{recursive:true});
-    for (const name of ['assets','src','browser','third_party','node-v24.21.0-win-x64'])
+    for (const name of ['assets','src','examples','cad','scripts','browser','third_party','node-v24.21.0-win-x64'])
       await fs.symlink(path.join(root,name),path.join(dir,name),'junction');
     await fs.cp(path.join(root,'TensoraCore/x64/Release'),path.join(dir,'TensoraCore/x64/Release'),{recursive:true});
 
@@ -109,11 +109,19 @@ test('headless HTTP solver and on-demand workspaces work without desktop windows
     for (const id of ['enableDynamicsModule','enableDeformationModule','enableFsiModule','enableBlastModule'])
       await page.check('#'+id);
     await page.locator('#professionalMenu summary').click();
-    const tabs = await page.locator('[data-page-tab]:visible').evaluateAll(elements=>elements.map(el=>el.dataset.pageTab));
-    assert.equal(tabs.length,16);
-    for (const tab of tabs) {
+    // Results and material libraries are context tabs, visible only inside their module.
+    const visit = async tab => {
       await page.locator(`[data-page-tab="${tab}"]`).click();
       assert.equal(await page.evaluate(()=>currentPageKey()),tab);
+    };
+    for (const tab of ['home','calculation','results','materials','material-bindings']) await visit(tab);
+    for (const id of ['blast','deformation','fsi','dynamics']) {
+      await page.click('#findModule');
+      await page.click('#find-'+id);
+      await page.locator(`[data-module-setup="${id}"]`).click();
+      assert.equal(await page.evaluate(()=>currentPageKey()),id);
+      await visit(id+'-results');
+      await visit(id+'-library');
     }
     await page.locator('[data-page-tab="home"]').click();
     const beam = require('../examples/classic-models/models-2d.cjs').cantileverHarmonic();
@@ -140,8 +148,7 @@ test('headless HTTP solver and on-demand workspaces work without desktop windows
     await page.locator('#dynModeTable tbody tr').nth(1).click();
     await page.waitForFunction(()=>document.querySelector('#dynFrame').value==='1');
 
-    await page.locator('#professionalMenu summary').click();
-    await page.check('#enableSolid3dModule');
+    await page.click('[data-dimension="3d"]');
     await page.locator('[data-page-tab="home"]').click();
     await page.click('#solid3dAddBox');
     await page.locator('[data-page-tab="calculation"]').click();

@@ -1,8 +1,6 @@
 // Open the picker during the click gesture, before generating or fetching data.
 async function chooseExportFile(name, mime, extension) {
-  if (typeof window.showSaveFilePicker !== 'function') {
-    throw new Error('当前环境不支持选择保存位置，请使用启动器打开程序。');
-  }
+  if (typeof window.showSaveFilePicker !== 'function') return downloadHandle(name, mime);
   try {
     return await window.showSaveFilePicker({
       id: 'fem-exports',
@@ -13,6 +11,25 @@ async function chooseExportFile(name, mime, extension) {
     if (error.name === 'AbortError') return null;
     throw error;
   }
+}
+
+// Browsers without a save dialog (Firefox, for example) store the file in their download folder.
+function downloadHandle(name, mime) {
+  return {async createWritable() {
+    const parts = [];
+    return {
+      async write(chunk) { parts.push(chunk); },
+      async close() {
+        const url = URL.createObjectURL(new Blob(parts, {type: mime}));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      },
+      async abort() { parts.length = 0; },
+    };
+  }};
 }
 
 // close() commits the file; abort() preserves an existing file on failure.

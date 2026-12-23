@@ -40,6 +40,20 @@ function browser(model, radius = .5) {
   return {api, element};
 }
 
+test("a linked library card participates in both model comparison passes", () => {
+  const original=scaledRing(10), {api}=browser(original);
+  api.calculationInputPayloadToDirectModel=()=>structuredClone(original);
+  let card={revision:1};
+  api.linkedBlastMaterialCard=()=>({card});
+  api.Blast3dCards={validate:value=>value};
+  const signature=()=>api.blastModelSignature(api.buildBlastRunModel({}).model);
+  const first=signature();
+  assert.match(first,/blastCard/);
+  assert.equal(signature(),first);
+  card={revision:2};
+  assert.notEqual(signature(),first);
+});
+
 test("detecting the real wall preserves the smaller charge and the original mesh", () => {
   const model = scaledRing(10), original = JSON.stringify(model), h = browser(model);
   assert.throws(() => h.api.validateBlastCavity(model, {x:0,y:0,radius:.5}), /当前参数：x = 0, y = 0, r = 0.5 m[\s\S]*最近圆孔：x = 0, y = 0, r = 1 m/);

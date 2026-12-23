@@ -205,6 +205,7 @@ function fsiRunInfoText(r){
   }
   if(r.mfem)lines.push(`MFEM 结构求解：PCG ${r.mfem.iterations} 次迭代 · 界面载荷合力 (${r.mfem.resultant.map(v=>v.toExponential(3)).join(', ')}) N${r.dimension===2?'/m':''}`);
   if((r.engine==='su2'||cht)&&s.analysis==='steady')lines.push(m.converged?'界面残差达到收敛判据。':'达到耦合迭代上限，界面残差未达到收敛判据，请查看收敛曲线并考虑增大迭代次数。');
+  lines.push(...FsiMaterials.strengthLines(r));
   if(m.stoppedEarly)lines.push('SU2 提前停止，只保留已输出的时间帧。');
   lines.push(`计算用时 ${(r.elapsedMs/1000).toFixed(1)} s · 任务 ${r.runId}`);
   return lines.join('\n');
@@ -704,7 +705,7 @@ function renderFsiHistory(){
   for(const [,label,color] of series){const s=document.createElement('span');const i=document.createElement('i');i.className='fsi-swatch';i.style.background=color;s.append(i,label);legend.append(s);}
 }
 async function exportFsiResult(){
-  if(!fsiResult)throw Error('还没有流固耦合结果。');
+  if(!fsiResult)throw Error('暂无流固耦合结果。');
   const handle=await window.chooseExportFile(window.uiText('TENSORA-流固耦合结果.json'),'application/json','.json');
   if(!handle)return;
   await window.writeExportFile(handle,async writer=>{

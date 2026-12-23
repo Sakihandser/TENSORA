@@ -15,6 +15,8 @@ async function fixture(t) {
   t.after(() => fs.rm(directory, {recursive:true, force:true}));
   const root = path.join(__dirname, "..");
   for (const file of await fs.readdir(root)) if (file.endsWith(".js")) await fs.copyFile(path.join(root,file), path.join(directory,file));
+  await fs.cp(path.join(root, "studies"), path.join(directory, "studies"), {recursive:true});
+  await fs.cp(path.join(root, "examples", "library"), path.join(directory, "examples", "library"), {recursive:true});
   const core = path.join("src", "core");
   await fs.mkdir(path.join(directory, core), {recursive:true});
   for (const file of ["solid3d-restraint-data.js", "mesh-refinements.js", "solid3d-mesh-io.js"]) {
@@ -91,6 +93,22 @@ test("desktop service skips an occupied port without attaching to or stopping it
   assert.doesNotMatch(app.errors(),/MaxListenersExceededWarning|ERR_SERVER_NOT_RUNNING/);
 });
 
+test("zero fallback range uses an ephemeral port when the requested port is busy",async t=>{
+  const directory=await fixture(t);
+  const occupied=net.createServer();
+  await new Promise(resolve=>occupied.listen(0,"127.0.0.1",resolve));
+  t.after(()=>occupied.close());
+  const app=launch(t,directory,occupied.address().port,{args:['--port-range','0'],env:{TENSORA_STRICT_PORT:''}});
+  const ready=await app.ready;
+  assert.notEqual(ready.port,occupied.address().port);
+  const info=JSON.parse((await get(ready.url+'api/server-info')).body);
+  assert.equal(info.portFallbackUsed,true);
+  assert.equal(info.maxPortAttempts,0);
+  assert.equal(info.strictPort,false);
+  app.child.stdin.end();
+  assert.equal((await within(app.closed))[0],0,app.errors());
+});
+
 test("desktop shutdown also closes active HTTP connections", async t => {
   const directory=await fixture(t);
   const app=launch(t,directory,0);
@@ -163,7 +181,8 @@ test('strict-port rejects occupied port, CLI --port overrides PORT env, and heal
   assert.ok(auto.features.includes('detach') && auto.features.includes('pause-all'));
   assert.equal(auto.runControl.modules.dynamics, '/api/dynamics-runs');
   assert.equal(auto.runControl.modules.thermo, '/api/thermo-runs');
-  assert.deepEqual(info.activeRuns, {blast3d:0, fsi:0, dynamics:0, thermo:0, total:0, streaming:0, detached:0, paused:0});
+  assert.deepEqual(info.activeRuns, {blast3d:0, fsi:0, dynamics:0, thermo:0,
+    ...Object.fromEntries(require('../studies/registry').MODULES.map(module => [module.id, 0])), total:0, streaming:0, detached:0, paused:0});
   const runs = JSON.parse(require('node:child_process').execFileSync(process.execPath, [path.join(directory, 'automation-api.js'), '--port', String(ready.port), '--runs'], {encoding: 'utf8', timeout: 5000}));
   assert.deepEqual([runs.ok, runs.runs, runs.finished], [true, [], []]);
   const {execFileSync} = require('node:child_process');

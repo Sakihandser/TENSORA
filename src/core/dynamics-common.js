@@ -179,6 +179,8 @@
 
   const PALETTE=['#007c89','#c2410c','#6d28d9','#1b7f3b','#b42318','#2f4858','#a16207'];
   // Line (or grouped bar) chart. series: [{label,x,y}], options {unit,xLabel,log,bars,marker}.
+  // Enough digits to tell neighbouring ticks apart when the range is narrow (103.2 … 104.1).
+  const digits=(a,b)=>Math.min(6,Math.max(3,Math.ceil(Math.log10(Math.max(Math.abs(a),Math.abs(b))/(b-a)))+2));
   function drawChart(canvas,series,{unit='',xLabel='',log=false,bars=false,marker=null}={}){
     const box=canvas.getBoundingClientRect();if(!box.width||!box.height)return;
     const dpr=window.devicePixelRatio||1,width=Math.round(box.width*dpr),height=Math.round(box.height*dpr);
@@ -227,10 +229,11 @@
     for(let k=0;k<=4;k++){
       const v=y0+(y1-y0)*k/4,py=Y(v);
       g.beginPath();g.moveTo(pad.l,py);g.lineTo(w-pad.r,py);g.stroke();
-      g.fillText(useLog?(10**v).toExponential(1):fmt(v,3),pad.l-6,py);
+      g.fillText(useLog?(10**v).toExponential(1):fmt(v,digits(y0,y1)),pad.l-6,py);
     }
     g.textAlign='center';g.textBaseline='top';
-    for(let k=0;k<=5;k++){const v=x0+(x1-x0)*k/5;g.fillText(bars?String(Math.round(v)):fmt(v,3),X(v),h-pad.b+6);}
+    if(bars){const count=Math.round(x1-x0),step=Math.ceil(count/12);for(let k=0;k<count;k+=step)g.fillText(String(Math.round(x0+.5+k)),X(x0+.5+k),h-pad.b+6);}
+    else for(let k=0;k<=5;k++){const v=x0+(x1-x0)*k/5;g.fillText(fmt(v,digits(x0,x1)),X(v),h-pad.b+6);}
     g.fillText(xLabel,(pad.l+w-pad.r)/2,h-14);
     g.save();g.translate(12,(pad.t+h-pad.b)/2);g.rotate(-Math.PI/2);g.fillText(unit?`(${unit})`:'',0,0);g.restore();
     g.strokeStyle='#9fb3bf';g.beginPath();g.moveTo(pad.l,pad.t);g.lineTo(pad.l,h-pad.b);g.lineTo(w-pad.r,h-pad.b);g.stroke();

@@ -5,7 +5,7 @@
 */
 window.PROJECT_MATERIAL_LIBRARY = {
   "version": 1,
-  "updatedAt": "2026-12-22T09:48:45.742Z",
+  "updatedAt": "2026-12-22T17:25:03.705Z",
   "materials": [
     {
       "id": "mat-q235-steel",
@@ -48,6 +48,39 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-q235-steel",
         "dyn-q355-steel"
       ],
+      "bucklingMaterialId": "buckling-q235",
+      "bucklingMaterialIds": [
+        "buckling-q235"
+      ],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": "fatigue-q235",
+      "fatigueMaterialIds": [
+        "fatigue-q235",
+        "fatigue-fat90",
+        "fatigue-fat71",
+        "fatigue-fat100",
+        "fatigue-fat225",
+        "fatigue-fat160"
+      ],
+      "topologyMaterialId": "topology-q235",
+      "topologyMaterialIds": [
+        "topology-q235"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-carbon-steel",
+      "electricMaterialIds": [
+        "electric-carbon-steel"
+      ],
+      "acousticMaterialId": "acoustic-steel",
+      "acousticMaterialIds": [
+        "acoustic-steel"
+      ],
+      "fsiMaterialId": "fsi-q235",
+      "fsiMaterialIds": [
+        "fsi-q235"
+      ],
       "color": "#475569",
       "sourceUrl": "https://www.theworldmaterial.com/q235-steel/",
       "sourceUrls": [
@@ -55,7 +88,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "普通碳素结构钢。泊松比取0.24-0.28范围中值；抗拉强度按370-500 MPa取下限，适合做初步有限元材料卡。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-11-03T07:28:55.264Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-astm-a36-steel",
@@ -91,6 +124,37 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-a36-steel",
         "dyn-q235-steel"
       ],
+      "bucklingMaterialId": "buckling-a36",
+      "bucklingMaterialIds": [
+        "buckling-a36"
+      ],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": "fatigue-a36",
+      "fatigueMaterialIds": [
+        "fatigue-a36",
+        "fatigue-fat90",
+        "fatigue-fat100",
+        "fatigue-fat225"
+      ],
+      "topologyMaterialId": "topology-a36",
+      "topologyMaterialIds": [
+        "topology-a36"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-carbon-steel",
+      "electricMaterialIds": [
+        "electric-carbon-steel"
+      ],
+      "acousticMaterialId": "acoustic-steel",
+      "acousticMaterialIds": [
+        "acoustic-steel"
+      ],
+      "fsiMaterialId": "fsi-a36",
+      "fsiMaterialIds": [
+        "fsi-a36"
+      ],
       "color": "#596579",
       "sourceUrl": "https://www.theworldmaterial.com/astm-a36-steel/",
       "sourceUrls": [
@@ -98,7 +162,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "常用热轧低碳结构钢。抗拉强度按400-550 MPa取下限。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-aisi-1045-steel",
@@ -133,6 +197,34 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-45-steel",
         "dyn-4340-steel"
       ],
+      "bucklingMaterialId": "buckling-45",
+      "bucklingMaterialIds": [
+        "buckling-45"
+      ],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": "fatigue-45",
+      "fatigueMaterialIds": [
+        "fatigue-45"
+      ],
+      "topologyMaterialId": "topology-45",
+      "topologyMaterialIds": [
+        "topology-45"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-carbon-steel",
+      "electricMaterialIds": [
+        "electric-carbon-steel"
+      ],
+      "acousticMaterialId": "acoustic-steel",
+      "acousticMaterialIds": [
+        "acoustic-steel"
+      ],
+      "fsiMaterialId": "fsi-45steel",
+      "fsiMaterialIds": [
+        "fsi-45steel"
+      ],
       "color": "#334155",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6130",
       "sourceUrls": [
@@ -140,7 +232,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "中碳钢，性能随热处理明显变化；这里采用AZoM表中的典型/基础值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-aisi-304-stainless",
@@ -181,6 +273,36 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-304-stainless",
         "dyn-316l-stainless"
       ],
+      "bucklingMaterialId": "buckling-304",
+      "bucklingMaterialIds": [
+        "buckling-304"
+      ],
+      "creepMaterialId": "creep-304",
+      "creepMaterialIds": [
+        "creep-304"
+      ],
+      "fatigueMaterialId": "fatigue-304",
+      "fatigueMaterialIds": [
+        "fatigue-304"
+      ],
+      "topologyMaterialId": "topology-304",
+      "topologyMaterialIds": [
+        "topology-304"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-stainless",
+      "electricMaterialIds": [
+        "electric-stainless"
+      ],
+      "acousticMaterialId": "acoustic-steel",
+      "acousticMaterialIds": [
+        "acoustic-steel"
+      ],
+      "fsiMaterialId": "fsi-s30408",
+      "fsiMaterialIds": [
+        "fsi-s30408"
+      ],
       "color": "#94a3b8",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=965",
       "sourceUrls": [
@@ -189,7 +311,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "奥氏体不锈钢。弹性模量、密度和强度来自304典型表；泊松比参考18-8不锈钢典型值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-11-03T07:14:55.998Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-aisi-316l-stainless",
@@ -231,6 +353,36 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-316l-stainless",
         "dyn-304-stainless"
       ],
+      "bucklingMaterialId": "buckling-316l",
+      "bucklingMaterialIds": [
+        "buckling-316l"
+      ],
+      "creepMaterialId": "creep-316",
+      "creepMaterialIds": [
+        "creep-316"
+      ],
+      "fatigueMaterialId": "fatigue-316l",
+      "fatigueMaterialIds": [
+        "fatigue-316l"
+      ],
+      "topologyMaterialId": "topology-316l",
+      "topologyMaterialIds": [
+        "topology-316l"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-stainless",
+      "electricMaterialIds": [
+        "electric-stainless"
+      ],
+      "acousticMaterialId": "acoustic-steel",
+      "acousticMaterialIds": [
+        "acoustic-steel"
+      ],
+      "fsiMaterialId": "fsi-316l",
+      "fsiMaterialIds": [
+        "fsi-316l"
+      ],
       "color": "#7c95aa",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=2382",
       "sourceUrls": [
@@ -238,7 +390,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "奥氏体耐热不锈钢 316L（常温典型值，适用于高温热力耦合分析；高温 400 °C 下 E≈160 GPa、σy≈180 MPa）。",
       "createdAt": "2026-12-15T08:00:00.000Z",
-      "updatedAt": "2026-12-15T08:00:00.000Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-al-6061-t6",
@@ -279,6 +431,39 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-al6061-t6",
         "dyn-al7075-t6"
       ],
+      "bucklingMaterialId": "buckling-6061-t6",
+      "bucklingMaterialIds": [
+        "buckling-6061-t6"
+      ],
+      "creepMaterialId": "creep-aluminium",
+      "creepMaterialIds": [
+        "creep-aluminium"
+      ],
+      "fatigueMaterialId": "fatigue-6061-t6",
+      "fatigueMaterialIds": [
+        "fatigue-6061-t6",
+        "fatigue-al-fat40",
+        "fatigue-al-fat71",
+        "fatigue-al-base-fat71"
+      ],
+      "topologyMaterialId": "topology-6061-t6",
+      "topologyMaterialIds": [
+        "topology-6061-t6"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-6061-t6",
+      "electricMaterialIds": [
+        "electric-6061-t6"
+      ],
+      "acousticMaterialId": "acoustic-aluminium",
+      "acousticMaterialIds": [
+        "acoustic-aluminium"
+      ],
+      "fsiMaterialId": "fsi-6061",
+      "fsiMaterialIds": [
+        "fsi-6061"
+      ],
       "color": "#8ecae6",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6636",
       "sourceUrls": [
@@ -286,7 +471,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "常用可热处理铝合金，颜色使用浅蓝灰以区别钢材。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-11-03T07:14:55.998Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-c30-concrete",
@@ -327,6 +512,30 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-concrete-c30",
         "dyn-concrete-c40"
       ],
+      "bucklingMaterialId": "buckling-c30",
+      "bucklingMaterialIds": [
+        "buckling-c30"
+      ],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-concrete",
+      "seepageMaterialIds": [
+        "seepage-concrete"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": "acoustic-concrete",
+      "acousticMaterialIds": [
+        "acoustic-concrete"
+      ],
+      "fsiMaterialId": "fsi-c30",
+      "fsiMaterialIds": [
+        "fsi-c30"
+      ],
       "color": "#9ca3af",
       "sourceUrl": "https://eurocodeapplied.com/design/en1992/concrete-design-properties",
       "sourceUrls": [
@@ -334,7 +543,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "按EN 1992 C30/37近似录入：Ecm=32.837 GPa，fck=30 MPa，fctm=2.90 MPa。普通混凝土有限元可按项目规范再调整。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-c40-concrete",
@@ -373,6 +582,30 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-concrete-c40",
         "dyn-concrete-c30"
       ],
+      "bucklingMaterialId": "buckling-c40",
+      "bucklingMaterialIds": [
+        "buckling-c40"
+      ],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-concrete",
+      "seepageMaterialIds": [
+        "seepage-concrete"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": "acoustic-concrete",
+      "acousticMaterialIds": [
+        "acoustic-concrete"
+      ],
+      "fsiMaterialId": "fsi-c40",
+      "fsiMaterialIds": [
+        "fsi-c40"
+      ],
       "color": "#737b82",
       "sourceUrl": "https://eurocodeapplied.com/design/en1992/concrete-design-properties",
       "sourceUrls": [
@@ -380,7 +613,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "按EN 1992 C40/50近似录入：Ecm=35.220 GPa，fck=40 MPa，fctm=3.51 MPa。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-ht200-gray-cast-iron",
@@ -414,6 +647,26 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-ht200-cast-iron"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": "fatigue-ht200",
+      "fatigueMaterialIds": [
+        "fatigue-ht200"
+      ],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": "fsi-ht200",
+      "fsiMaterialIds": [
+        "fsi-ht200"
+      ],
       "color": "#3f4854",
       "sourceUrl": "https://www.materialhub.de/en/materials/key-to-metals-ht-200-gb",
       "sourceUrls": [
@@ -423,7 +676,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "灰铸铁没有明显屈服平台，屈服强度留空；弹性模量取HT200 88-113 GPa范围内的工程近似值。 2026-10-29补充：GB/T 9439-2010资料性附录A表A.1（φ30 mm试棒）抗压强度参考值720 MPa、泊松比0.26；抗拉仍取牌号最低值200 MPa。抗压参考值不等于铸件保证值。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-qt450-10-ductile-iron",
@@ -457,6 +710,30 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-cast-iron-qt450"
       ],
+      "bucklingMaterialId": "buckling-qt450",
+      "bucklingMaterialIds": [
+        "buckling-qt450"
+      ],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": "fatigue-qt450",
+      "fatigueMaterialIds": [
+        "fatigue-qt450"
+      ],
+      "topologyMaterialId": "topology-qt450",
+      "topologyMaterialIds": [
+        "topology-qt450"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": "fsi-qt450",
+      "fsiMaterialIds": [
+        "fsi-qt450"
+      ],
       "color": "#28313d",
       "sourceUrl": "https://www.caishuku.com/material/detail.php?mid=azhlNWIxMjgzNzU%3D",
       "sourceUrls": [
@@ -465,7 +742,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "铁素体球墨铸铁。数据采用GB/T 1348相关材料表和有限元算例常用MAT1参数。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-c11000-copper",
@@ -499,6 +776,32 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-copper-ofhc"
       ],
+      "bucklingMaterialId": "buckling-c11000",
+      "bucklingMaterialIds": [
+        "buckling-c11000"
+      ],
+      "creepMaterialId": "creep-copper",
+      "creepMaterialIds": [
+        "creep-copper"
+      ],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-copper",
+      "electricMaterialIds": [
+        "electric-copper"
+      ],
+      "acousticMaterialId": "acoustic-copper",
+      "acousticMaterialIds": [
+        "acoustic-copper"
+      ],
+      "fsiMaterialId": "fsi-c11000",
+      "fsiMaterialIds": [
+        "fsi-c11000"
+      ],
       "color": "#b87333",
       "sourceUrl": "https://alloys.copper.org/alloy/C11000",
       "sourceUrls": [
@@ -507,7 +810,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "C11000电解韧铜。强度随冷加工状态变化很大，这里采用退火/低强度端参考值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-c28000-brass",
@@ -541,6 +844,28 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-brass-c28000"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-brass",
+      "electricMaterialIds": [
+        "electric-brass"
+      ],
+      "acousticMaterialId": "acoustic-brass",
+      "acousticMaterialIds": [
+        "acoustic-brass"
+      ],
+      "fsiMaterialId": "fsi-c28000",
+      "fsiMaterialIds": [
+        "fsi-c28000"
+      ],
       "color": "#c49a35",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=6380",
       "sourceUrls": [
@@ -548,7 +873,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "黄铜使用金黄色材料色，便于与紫铜和钢材区分。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-ti-6al-4v",
@@ -582,6 +907,31 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-ti6al4v"
       ],
+      "bucklingMaterialId": "buckling-ti64",
+      "bucklingMaterialIds": [
+        "buckling-ti64"
+      ],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": "topology-ti64",
+      "topologyMaterialIds": [
+        "topology-ti64",
+        "topology-eos-ti64"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-ti64",
+      "electricMaterialIds": [
+        "electric-ti64"
+      ],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": "fsi-ti64",
+      "fsiMaterialIds": [
+        "fsi-ti64"
+      ],
       "color": "#7c6f91",
       "sourceUrl": "https://www.azom.com/article.aspx?ArticleID=1547",
       "sourceUrls": [
@@ -590,7 +940,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "常用Grade 5钛合金。泊松比采用纯钛/钛合金工程典型值。 静力默认使用von Mises屈服校核；未找到同状态单轴抗压破坏数据，抗压强度留空，切换第一/第二理论前须补齐。",
       "createdAt": "2026-09-01T12:55:00.000Z",
-      "updatedAt": "2026-11-12T08:26:45.096Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "thesis43-granite",
@@ -650,12 +1000,31 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-granite"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-charcoal",
+      "seepageMaterialIds": [
+        "seepage-charcoal",
+        "seepage-westerly"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#92c9ca",
       "sourceUrl": "",
       "sourceUrls": [],
       "notes": "供参考 静力校核待补充同一试样的单轴抗压强度；现有抗拉值与JH2静水拉伸参数相同，来源待核实，不能直接视为实测单轴抗拉强度。保留原数据，勿用通用岩石数值替代。",
       "createdAt": "2026-10-27T10:36:35.306Z",
-      "updatedAt": "2026-11-17T13:04:12.314Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "thesis43-sandstone",
@@ -715,12 +1084,31 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-sandstone"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-weber",
+      "seepageMaterialIds": [
+        "seepage-weber",
+        "seepage-ruhr"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#dfeacb",
       "sourceUrl": "",
       "sourceUrls": [],
       "notes": "供参考 静力校核待补充同一试样的单轴抗压强度；现有抗拉值与JH2静水拉伸参数相同，来源待核实，不能直接视为实测单轴抗拉强度。保留原数据，勿用通用岩石数值替代。",
       "createdAt": "2026-10-27T10:36:35.306Z",
-      "updatedAt": "2026-11-17T13:04:20.938Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-blanco-mera",
@@ -756,6 +1144,25 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-granite-blanco-mera",
         "dyn-granite"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-charcoal",
+      "seepageMaterialIds": [
+        "seepage-charcoal",
+        "seepage-westerly"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#82786f",
       "sourceUrl": "https://link.springer.com/article/10.1007/s00603-023-03751-z",
       "sourceUrls": [
@@ -765,7 +1172,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "论文 §2.1 与 §4.1。E、ν 和抗压强度采用文中汇总的压缩试验值，抗拉强度采用四实验室直接拉伸的合并均值。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-cotta-parallel",
@@ -801,6 +1208,27 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-sandstone-cotta",
         "dyn-sandstone"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-berea",
+      "seepageMaterialIds": [
+        "seepage-berea",
+        "seepage-ohio",
+        "seepage-pecos",
+        "seepage-boise"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#ba8b60",
       "sourceUrl": "https://link.springer.com/article/10.1007/s00603-023-03751-z",
       "sourceUrls": [
@@ -808,7 +1236,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "论文 §2.1 与 §4.1。压缩和直接拉伸的加载轴均平行层理。E、ν 采用压缩试验值，当前各向同性输入仅近似该取向。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-marble-wang2023",
@@ -842,6 +1270,24 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-marble-limestone"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-tennessee",
+      "seepageMaterialIds": [
+        "seepage-tennessee"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#a3a2ab",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -849,7 +1295,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "Wang 等（2023）表 1 的静态试样均值。密度取干态值，E 与 ν 取单轴压缩试验，抗拉强度取巴西劈裂试验。 2026-11-12 修订：原表 1 弹性模量 121 GPa 与同表纵波速度不自洽（ρVp² = 73.4 GPa 为约束模量上限，E 应小于该值），改用 E = ρVp²(1+ν)(1−2ν)/(1−ν) = 68.3 GPa（干密度 2.7 g/cm³、Vp = 5214 m/s、ν = 0.17，均取表 1，https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1）。该值为波速换算的动态模量，通常略高于静态模量。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:16:46.337Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-limestone-wang2023",
@@ -885,6 +1331,22 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-limestone"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#898e78",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -926,6 +1388,22 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-reef-limestone"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#b8a682",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -967,6 +1445,22 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-gypsum"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#a9a0a0",
       "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10628249/#Tab1",
       "sourceUrls": [
@@ -1008,6 +1502,22 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-printed-gypsum"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#d0c5a9",
       "sourceUrl": "https://arxiv.org/html/2403.18369",
       "sourceUrls": [
@@ -1052,6 +1562,26 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-notched-concrete",
         "dyn-concrete-c30"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-concrete",
+      "seepageMaterialIds": [
+        "seepage-concrete"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": "acoustic-concrete",
+      "acousticMaterialIds": [
+        "acoustic-concrete"
+      ],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#7c8c95",
       "sourceUrl": "https://www.mdpi.com/1996-1944/14/8/1913",
       "sourceUrls": [
@@ -1060,7 +1590,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "Navidtehrani 等（2021）§4.2。Gc=0.1 N/mm，ℓ=2 mm。论文使用平面应变与 Miehe 谱分解。单轴强度留空。 密度采用同类材料参考值 2400 kg/m³，来源为表 6-4 的普通混凝土建模密度（https://www.skb.com/publication/2493324/R-19-12.pdf）。",
       "createdAt": "2026-11-12T08:03:43.272Z",
-      "updatedAt": "2026-11-12T10:08:33.552Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-eccentric-hole-mortar",
@@ -1096,6 +1626,22 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-mortar-masonry"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#a39482",
       "sourceUrl": "https://www.mdpi.com/1996-1944/14/8/1913",
       "sourceUrls": [
@@ -1142,6 +1688,26 @@ window.PROJECT_MATERIAL_LIBRARY = {
         "dyn-backfill-concrete",
         "dyn-concrete-c30"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": "seepage-concrete",
+      "seepageMaterialIds": [
+        "seepage-concrete"
+      ],
+      "electricMaterialId": null,
+      "electricMaterialIds": [],
+      "acousticMaterialId": "acoustic-concrete",
+      "acousticMaterialIds": [
+        "acoustic-concrete"
+      ],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#868e89",
       "sourceUrl": "https://www.skb.com/publication/2493324/R-19-12.pdf",
       "sourceUrls": [
@@ -1150,7 +1716,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "SKB R-19-12 表 6-4 的 BHK 回填混凝土参数。密度与弹性常数为该算例采用值。",
       "createdAt": "2026-11-12T08:26:45.096Z",
-      "updatedAt": "2026-11-17T12:55:58.967Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-al-6063-t5",
@@ -1184,6 +1750,39 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-al6063-t5"
       ],
+      "bucklingMaterialId": "buckling-6063-t5",
+      "bucklingMaterialIds": [
+        "buckling-6063-t5"
+      ],
+      "creepMaterialId": "creep-aluminium",
+      "creepMaterialIds": [
+        "creep-aluminium"
+      ],
+      "fatigueMaterialId": "fatigue-6063-t5",
+      "fatigueMaterialIds": [
+        "fatigue-6063-t5",
+        "fatigue-al-fat40",
+        "fatigue-al-fat71",
+        "fatigue-al-base-fat71"
+      ],
+      "topologyMaterialId": "topology-6063-t5",
+      "topologyMaterialIds": [
+        "topology-6063-t5"
+      ],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-6063-t5",
+      "electricMaterialIds": [
+        "electric-6063-t5"
+      ],
+      "acousticMaterialId": "acoustic-aluminium",
+      "acousticMaterialIds": [
+        "acoustic-aluminium"
+      ],
+      "fsiMaterialId": "fsi-6063",
+      "fsiMaterialIds": [
+        "fsi-6063"
+      ],
       "color": "#6b9ac4",
       "sourceUrl": "https://www.matweb.com/",
       "sourceUrls": [
@@ -1191,7 +1790,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "挤压铝散热片与液冷冷板标准合金，高导热系数 k = 209 W/(m·K)，适合流-热-固共轭散热分析。",
       "createdAt": "2026-12-22T09:48:45.743Z",
-      "updatedAt": "2026-12-22T09:48:45.743Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-aln-ceramic",
@@ -1225,6 +1824,24 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-aln-ceramic"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-aln",
+      "electricMaterialIds": [
+        "electric-aln"
+      ],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#c9b896",
       "sourceUrl": "https://www.matweb.com/",
       "sourceUrls": [
@@ -1232,7 +1849,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "高导热绝缘电子封装陶瓷基板，导热系数约 180 W/(m·K)，线膨胀系数与硅匹配，脆性按第一强度理论校核。",
       "createdAt": "2026-12-22T09:48:45.743Z",
-      "updatedAt": "2026-12-22T09:48:45.743Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-fr4-pcb",
@@ -1266,6 +1883,24 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-fr4-pcb"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-fr4",
+      "electricMaterialIds": [
+        "electric-fr4"
+      ],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#3c8c5a",
       "sourceUrl": "https://www.ipc.org/",
       "sourceUrls": [
@@ -1273,7 +1908,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "电子电路板 FR-4 环氧玻璃布层压板，适合 PCB 风冷散热、热翘曲与热-振可靠性多物理场分析。",
       "createdAt": "2026-12-22T09:48:45.743Z",
-      "updatedAt": "2026-12-22T09:48:45.743Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     },
     {
       "id": "mat-silicon-chip",
@@ -1307,6 +1942,24 @@ window.PROJECT_MATERIAL_LIBRARY = {
       "dynamicsMaterialIds": [
         "dyn-silicon-chip"
       ],
+      "bucklingMaterialId": null,
+      "bucklingMaterialIds": [],
+      "creepMaterialId": null,
+      "creepMaterialIds": [],
+      "fatigueMaterialId": null,
+      "fatigueMaterialIds": [],
+      "topologyMaterialId": null,
+      "topologyMaterialIds": [],
+      "seepageMaterialId": null,
+      "seepageMaterialIds": [],
+      "electricMaterialId": "electric-silicon",
+      "electricMaterialIds": [
+        "electric-silicon"
+      ],
+      "acousticMaterialId": null,
+      "acousticMaterialIds": [],
+      "fsiMaterialId": null,
+      "fsiMaterialIds": [],
       "color": "#526278",
       "sourceUrl": "https://www.nist.gov/",
       "sourceUrls": [
@@ -1314,7 +1967,7 @@ window.PROJECT_MATERIAL_LIBRARY = {
       ],
       "notes": "半导体芯片单晶硅（等效各向同性参考），高导热、超低膨胀，适用于芯片流-热-固散热与热应力仿真。",
       "createdAt": "2026-12-22T09:48:45.743Z",
-      "updatedAt": "2026-12-22T09:48:45.743Z"
+      "updatedAt": "2026-12-22T17:25:03.705Z"
     }
   ],
   "deformationMaterials": [

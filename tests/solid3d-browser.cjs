@@ -2,13 +2,13 @@
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const path=require('node:path');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/hongm/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=process.env.TENSORA_TEST_ROOT||path.resolve(__dirname,'..');
 (async()=>{
   const server=spawn(process.env.TENSORA_TEST_NODE||process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0'},windowsHide:true});let browser;
   try{
     const url=await new Promise((resolve,reject)=>{let buf='';server.stdout.on('data',b=>{buf+=b.toString();const found=buf.match(/http:\/\/127\.0\.0\.1:\d+\//);if(found)resolve(found[0]);});server.once('error',reject);server.once('exit',code=>reject(Error(`server exited ${code}`)));});
-    browser=await chromium.launch({...(process.env.TENSORA_TEST_BROWSER?{executablePath:process.env.TENSORA_TEST_BROWSER}:{channel:'msedge'}),headless:true,args:['--use-gl=angle','--use-angle=swiftshader']});
+    browser=await chromium.launch({executablePath:process.env.TENSORA_TEST_BROWSER||path.join(root,'browser/chrome-win64/chrome.exe'),headless:true,args:['--use-gl=angle','--use-angle=swiftshader']});
     const page=await browser.newPage({viewport:{width:1400,height:900}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     page.on('console',message=>{
@@ -22,6 +22,7 @@ const root=process.env.TENSORA_TEST_ROOT||path.resolve(__dirname,'..');
     assert.equal(await page.evaluate(()=>window.femSketchApi.getScene().geometryNodes.length),0);
     await page.click('#restoreDrawingDraft');
     assert.equal(await page.evaluate(()=>window.femSketchApi.getScene().geometryNodes.length),1);
+    assert.equal(await page.evaluate(()=>view.scale),48,'a one-point draft must not zoom to the scale limit');
     await page.locator('#professionalMenu summary').click();
     const previewEndpoint='**/api/solid3d/preview';
     await page.route(previewEndpoint,route=>route.fulfill({status:404,contentType:'text/plain',body:'Not found'}));

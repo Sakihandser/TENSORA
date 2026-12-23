@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "module": "buckling",
+  "revision": 1,
+  "updatedAt": "2026-12-23T00:00:00.000Z",
+  "materials": [
+    {
+      "id": "buckling-q235",
+      "name": "Q235 结构钢",
+      "nameEn": "Q235 structural steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "thermalExpansion": 12,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "yieldStrength": 235
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》设计指标（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures, design values (t ≤ 16 mm)",
+      "notes": "按厚度不超过 16 mm 取值，更厚的板材应按标准折减。",
+      "notesEn": "Values for thickness up to 16 mm; reduce them for thicker plates as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-q355",
+      "name": "Q355 结构钢",
+      "nameEn": "Q355 structural steel",
+      "category": "steel",
+      "color": "#5c7488",
+      "values": {
+        "thermalExpansion": 12,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "yieldStrength": 355
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》设计指标（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures, design values (t ≤ 16 mm)",
+      "notes": "按厚度不超过 16 mm 取值，更厚的板材应按标准折减。",
+      "notesEn": "Values for thickness up to 16 mm; reduce them for thicker plates as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-q390",
+      "name": "Q390 结构钢",
+      "nameEn": "Q390 structural steel",
+      "category": "steel",
+      "color": "#516a80",
+      "values": {
+        "thermalExpansion": 12,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "yieldStrength": 390
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》设计指标（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures, design values (t ≤ 16 mm)",
+      "notes": "按厚度不超过 16 mm 取值，更厚的板材应按标准折减。",
+      "notesEn": "Values for thickness up to 16 mm; reduce them for thicker plates as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-q420",
+      "name": "Q420 结构钢",
+      "nameEn": "Q420 structural steel",
+      "category": "steel",
+      "color": "#466078",
+      "values": {
+        "thermalExpansion": 12,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "yieldStrength": 420
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》设计指标（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures, design values (t ≤ 16 mm)",
+      "notes": "按厚度不超过 16 mm 取值，更厚的板材应按标准折减。",
+      "notesEn": "Values for thickness up to 16 mm; reduce them for thicker plates as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-q460",
+      "name": "Q460 结构钢",
+      "nameEn": "Q460 structural steel",
+      "category": "steel",
+      "color": "#3b5570",
+      "values": {
+        "thermalExpansion": 12,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "yieldStrength": 460
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》设计指标（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures, design values (t ≤ 16 mm)",
+      "notes": "按厚度不超过 16 mm 取值，更厚的板材应按标准折减。",
+      "notesEn": "Values for thickness up to 16 mm; reduce them for thicker plates as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-a36",
+      "name": "A36 结构钢",
+      "nameEn": "A36 structural steel",
+      "category": "steel",
+      "color": "#7b8fa0",
+      "values": {
+        "thermalExpansion": 11.7,
+        "elasticModulus": 200,
+        "poissonRatio": 0.3,
+        "yieldStrength": 250
+      },
+      "basis": "typical",
+      "source": "ASTM A36 最小屈服强度；弹性常数取 AISC 设计值",
+      "sourceEn": "ASTM A36 minimum yield strength; elastic constants: AISC design values",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-45",
+      "name": "45 钢（正火）",
+      "nameEn": "C45 steel (normalised)",
+      "category": "steel",
+      "color": "#58707f",
+      "values": {
+        "thermalExpansion": 11.5,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "yieldStrength": 355
+      },
+      "basis": "typical",
+      "source": "GB/T 699 优质碳素结构钢，正火状态",
+      "sourceEn": "GB/T 699 quality carbon structural steels, normalised",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-304",
+      "name": "06Cr19Ni10（304）不锈钢",
+      "nameEn": "304 stainless steel",
+      "category": "stainless",
+      "color": "#8fa7b3",
+      "values": {
+        "thermalExpansion": 17.2,
+        "elasticModulus": 193,
+        "poissonRatio": 0.3,
+        "yieldStrength": 205
+      },
+      "basis": "typical",
+      "source": "GB/T 4237 规定塑性延伸强度最小值",
+      "sourceEn": "GB/T 4237 minimum proof strength",
+      "notes": "不锈钢的应力-应变曲线无明显屈服平台，弹塑性屈曲承载力应按专门的不锈钢结构标准折减。",
+      "notesEn": "Stainless steel has no yield plateau; reduce the inelastic buckling resistance as stainless design standards require.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-316l",
+      "name": "022Cr17Ni12Mo2（316L）不锈钢",
+      "nameEn": "316L stainless steel",
+      "category": "stainless",
+      "color": "#839daa",
+      "values": {
+        "thermalExpansion": 16,
+        "elasticModulus": 193,
+        "poissonRatio": 0.3,
+        "yieldStrength": 180
+      },
+      "basis": "typical",
+      "source": "GB/T 4237 规定塑性延伸强度最小值",
+      "sourceEn": "GB/T 4237 minimum proof strength",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-6061-t6",
+      "name": "6061-T6 铝合金",
+      "nameEn": "6061-T6 aluminium alloy",
+      "category": "light",
+      "color": "#a9bcc6",
+      "values": {
+        "thermalExpansion": 23,
+        "elasticModulus": 70,
+        "poissonRatio": 0.3,
+        "yieldStrength": 240
+      },
+      "basis": "typical",
+      "source": "EN 1999-1-1 挤压型材标准值",
+      "sourceEn": "EN 1999-1-1 characteristic values for extrusions",
+      "notes": "焊接后热影响区强度显著降低，焊接构件应按标准折减。",
+      "notesEn": "The heat-affected zone of welds is much weaker; reduce the values for welded members.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-6063-t5",
+      "name": "6063-T5 铝合金",
+      "nameEn": "6063-T5 aluminium alloy",
+      "category": "light",
+      "color": "#a9bcc6",
+      "values": {
+        "thermalExpansion": 23,
+        "elasticModulus": 70,
+        "poissonRatio": 0.3,
+        "yieldStrength": 110
+      },
+      "basis": "typical",
+      "source": "GB/T 5237 铝合金建筑型材最小值",
+      "sourceEn": "GB/T 5237 architectural aluminium extrusions, minimum values",
+      "notes": "焊接后热影响区强度显著降低，焊接构件应按标准折减。",
+      "notesEn": "The heat-affected zone of welds is much weaker; reduce the values for welded members.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-6082-t6",
+      "name": "6082-T6 铝合金",
+      "nameEn": "6082-T6 aluminium alloy",
+      "category": "light",
+      "color": "#a9bcc6",
+      "values": {
+        "thermalExpansion": 23,
+        "elasticModulus": 70,
+        "poissonRatio": 0.3,
+        "yieldStrength": 250
+      },
+      "basis": "typical",
+      "source": "EN 1999-1-1 挤压型材标准值（t ≤ 5 mm）",
+      "sourceEn": "EN 1999-1-1 characteristic values for extrusions (t ≤ 5 mm)",
+      "notes": "焊接后热影响区强度显著降低，焊接构件应按标准折减。",
+      "notesEn": "The heat-affected zone of welds is much weaker; reduce the values for welded members.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-ti64",
+      "name": "Ti-6Al-4V 钛合金（退火）",
+      "nameEn": "Ti-6Al-4V titanium (annealed)",
+      "category": "light",
+      "color": "#94a3b0",
+      "values": {
+        "thermalExpansion": 8.6,
+        "elasticModulus": 114,
+        "poissonRatio": 0.32,
+        "yieldStrength": 828
+      },
+      "basis": "typical",
+      "source": "ASTM B265 Grade 5 最小屈服强度",
+      "sourceEn": "ASTM B265 Grade 5 minimum yield strength",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-qt450",
+      "name": "QT450-10 球墨铸铁",
+      "nameEn": "QT450-10 ductile iron",
+      "category": "other",
+      "color": "#72808a",
+      "values": {
+        "thermalExpansion": 11.5,
+        "elasticModulus": 169,
+        "poissonRatio": 0.275,
+        "yieldStrength": 310
+      },
+      "basis": "typical",
+      "source": "GB/T 1348 规定最小值",
+      "sourceEn": "GB/T 1348 specified minimum values",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-c11000",
+      "name": "C11000 紫铜（退火）",
+      "nameEn": "C11000 copper (annealed)",
+      "category": "other",
+      "color": "#c07f52",
+      "values": {
+        "thermalExpansion": 16.5,
+        "elasticModulus": 117,
+        "poissonRatio": 0.34,
+        "yieldStrength": 69
+      },
+      "basis": "typical",
+      "source": "铜加工材手册常用值",
+      "sourceEn": "Usual handbook values for wrought copper",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-c30",
+      "name": "C30 混凝土",
+      "nameEn": "C30 concrete",
+      "category": "other",
+      "color": "#a8a69c",
+      "values": {
+        "thermalExpansion": 10,
+        "elasticModulus": 30,
+        "poissonRatio": 0.2,
+        "yieldStrength": 20.1
+      },
+      "basis": "typical",
+      "source": "GB 50010《混凝土结构设计规范》弹性模量与轴心抗压强度标准值",
+      "sourceEn": "GB 50010 Code for design of concrete structures: elastic modulus and characteristic axial compressive strength",
+      "notes": "屈服强度栏填写轴心抗压强度标准值，仅用于判断弹性屈曲假设是否成立；未计入开裂与徐变引起的刚度降低。",
+      "notesEn": "The yield entry holds the characteristic compressive strength and only serves the validity check; cracking and creep are not included.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "buckling-c40",
+      "name": "C40 混凝土",
+      "nameEn": "C40 concrete",
+      "category": "other",
+      "color": "#a8a69c",
+      "values": {
+        "thermalExpansion": 10,
+        "elasticModulus": 32.5,
+        "poissonRatio": 0.2,
+        "yieldStrength": 26.8
+      },
+      "basis": "typical",
+      "source": "GB 50010《混凝土结构设计规范》弹性模量与轴心抗压强度标准值",
+      "sourceEn": "GB 50010 Code for design of concrete structures: elastic modulus and characteristic axial compressive strength",
+      "notes": "屈服强度栏填写轴心抗压强度标准值，仅用于判断弹性屈曲假设是否成立；未计入开裂与徐变引起的刚度降低。",
+      "notesEn": "The yield entry holds the characteristic compressive strength and only serves the validity check; cracking and creep are not included.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    }
+  ]
+}

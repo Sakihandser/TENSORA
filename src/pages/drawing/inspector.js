@@ -156,6 +156,25 @@ function applySelectedLoadEditor() {
   render();
 }
 
+// 选中区域时，在右侧直接设置区域类型与材料（与右键菜单相同）。
+function syncRegionEditor() {
+  const editor = document.getElementById("regionEditor");
+  if (!editor) return;
+  const region = selected?.type === "region" ? regionById(selected.id) : null;
+  editor.classList.toggle("hidden", !region);
+  if (!region) return;
+  const air = isAirRegion(region);
+  document.getElementById("regionEditorTitle").textContent = uiText(region.name || region.id);
+  document.getElementById("regionEditorKind").value = air ? REGION_KIND_AIR : REGION_KIND_STRUCTURE;
+  const picker = document.getElementById("regionEditorMaterial");
+  const material = materialSnapshotForRegion(region);
+  const options = [new Option(uiText("未指定"), ""), ...materialLibrary.map((item) => new Option(uiText(item.name), item.id))];
+  if (material?.id && !materialLibrary.some((item) => item.id === material.id)) options.push(new Option(uiText(material.name), material.id));
+  picker.replaceChildren(...options);
+  picker.value = material?.id || "";
+  picker.disabled = air;
+}
+
 // 将数值整理成适合 input 显示的短字符串。
 function inputNumber(value) {
   const n = Number(value);
@@ -219,7 +238,17 @@ function updateCalculationPanel() {
 function calculationConstraintNodeCount() {
   const staticAnalysisNodes = scene.analysisNodes.filter((node) => normalizeMechanicalState(node.mechanicalState) !== "free").length;
   if (staticAnalysisNodes) return staticAnalysisNodes;
-  return scene.geometryNodes.filter((node) => !node.construction && getGeometryStateAtPoint(node).mechanicalState !== "free").length;
+  // The count needs nearby supports only. A full material and region lookup
+  // at every node on every zoom/pan made imported drawings unresponsive.
+  const constrained = item => !item.construction && normalizeMechanicalState(item.mechanicalState) !== "free";
+  const supports = scene.geometryNodes.filter(constrained);
+  const edges = scene.curves.filter(constrained);
+  if (!supports.length && !edges.length) return 0;
+  const tol = DEFAULT_CLASSIFICATION_TOLERANCE;
+  return scene.geometryNodes.filter(node => !node.construction && (
+    constrained(node) || supports.some(other => distance(node, other) <= tol) ||
+    edges.some(curve => distanceToCurveWorld(node, curve, tol) <= tol)
+  )).length;
 }
 
 // 刷新右侧统计、缩放显示、选择详情和载荷编辑器。
@@ -236,6 +265,7 @@ function updatePanel(updateSelection = true) {
   updateCalculationPanel();
   syncGeometryEditor();
   syncLoadEditor();
+  syncRegionEditor();
   if (!updateSelection) return;
   selectionDetails.textContent = selected ? describeSelection(selected) : "无";
 }

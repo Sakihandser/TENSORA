@@ -1,5 +1,6 @@
 'use strict';
 const RunControl=require('./run-control');
+const {meshKey}=require('./studies/mesh-key');
 // Thermo-mechanical coupling workspace runner: steady-state & transient coupled
 // thermo-mechanical analysis and pure heat transfer using CalculiX 2.22 or MFEM 4.10.
 // Manages run directories under calculation-data/thermo/run-*, Float32 frame storage,
@@ -85,7 +86,7 @@ async function runThermo(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runsD
   const summary={
     ok:true,runId,analysis:s.analysis,transient:TS.isTransient(s),dimension:model.dimension,
     solver:outcome.solver,solverId:s.solver,cpuThreads:outcome.cpuThreads,
-    settings:s,nodeCount:model.coords.length,fields:writer.fields(),frames,
+    settings:s,meshKey:meshKey(model),nodeCount:model.coords.length,fields:writer.fields(),frames,
     meta:{
       ...outcome.meta,
       nodes:model.coords.length,elements:model.elements.length,

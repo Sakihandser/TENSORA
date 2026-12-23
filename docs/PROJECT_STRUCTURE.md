@@ -8,6 +8,12 @@
 
 本次整理把原来集中在 `app.js` 和 `styles.css` 的代码拆成了“全局 -> 核心 -> 标签页 -> 页面内功能”的层级。根目录的 `app.js` 现在只负责启动、事件注册和对外 API，后续新增功能不要再把大段业务逻辑堆回入口文件。
 
+## 图纸和工作区
+
+`src/pages/workspace-nav.js` 负责工作区切换、文件分发、快捷键和示例库入口，`src/pages/panel-layout.js` 负责侧栏布局，`src/styles/workspace-nav.css` 提供对应样式。`examples/library/` 提供示例模型。
+
+`cad-import.js` 接收图纸字节并调用 `cad/read_dxf.py`。`src/core/cad-geometry.js` 处理单位、端点和重叠线，`src/core/cad-worker.js` 在后台复用 `regions.js` 识别交点和闭合区域。`src/pages/cad-import.js` 管理预览和绘图历史。接口及验证方法见 [CAD_IMPORT.md](CAD_IMPORT.md)。
+
 ## 启动和端口
 
 - 推荐启动方式：双击 `TENSORA.exe`，后台启动服务并打开独立浏览器应用窗口，关窗时结束本次服务。详见 `docs/WINDOWS_LAUNCHER.md`。
@@ -29,6 +35,7 @@
 - `styles.css`：样式入口，只通过 `@import` 引入拆分后的样式文件。
 - `app.js`：应用入口，只保留 `wireEvents()`、启动初始化和 `window.femSketchApi`。
 - `server.js`：本地 HTTP 服务、材料库读写 API、计算请求路由和 C++ 子进程管理。
+- `service-control.js`：端口规则、启动端口设置与访问范围校验；界面为 `src/pages/service-panel.js`。
 - `calculation-ipc.js`：Node.js 端有限元模型二进制编码与结果解码。
 - `TENSORA.exe`：面向用户的 Windows 双击启动入口；源码及构建测试在 `windows-launcher/`。
 - `start.bat`：Windows 本地服务启动脚本，会自动打开浏览器。
@@ -48,6 +55,7 @@
 - `fsi-runner.js`：协调 SU2、MFEM 与 OpenCourant 求解，在 `calculation-data/fsi` 下生成作业文件和逐帧结果（`/api/fsi-runs`）。
 - `fsi-sph.js`：三维显式瞬态路径，生成 OpenCourant SPH 粒子 + 结构 + 容器壁 + 接触卡片，运行 Starter / Engine / anim_to_vtk 并保存结构场与粒子数据。
 - `fluid-library.js`、`fluids/library.json`：流体材料库（`/api/fluids`）。
+- `fsi-materials.js`、`studies/materials/fsi/library.json`、`src/pages/fsi-materials.js`：结构材料卡的取值、强度校核、数据与选择界面；库页面沿用 `src/pages/study-library.js`。
 - `src/pages/fsi.js`、`fsi-results.js`、`fsi-library.js`：二维设置页、结果页和流体材料库页；`src/pages/solid3d-fsi.js`：三维工作区的流固耦合阶段。
 - `TensoraCore/MfemFsi`、`scripts/build-mfem-fsi.ps1`：MFEM 驱动源码与构建脚本。说明见 `docs/FSI.md`。
 
@@ -58,6 +66,14 @@
 - `thermo-calculix.js`、`thermo-mfem.js`、`thermo-runner.js`：分别调用随包 CalculiX 2.22（`third_party/calculix/bin/ccx.exe`）与 MFEM 4.10（`third_party/mfem/runtime-win-x64/mfem_thermo.exe`），在 `calculation-data/thermo` 下保存逐帧二进制结果（`/api/thermo-runs`）。
 - `TensoraCore/MfemThermo`、`scripts/build-mfem-thermo.ps1`：基于未修改 MFEM 4.10 源码静态编译的独立热力耦合驱动。
 - `src/core/thermo-common.js`、`src/pages/thermo-library.js`、`src/pages/thermo.js`、`src/pages/thermo-results.js`、`src/pages/solid3d-thermo.js`、`src/styles/thermo.css`：热力材料库页与二维 / 三维热力耦合设置及结果页。说明见 `docs/THERMO.md`。
+
+## 屈曲、蠕变、疲劳、拓扑优化、渗流、电热与电磁、声学模块
+
+- `studies/`：七个模块的说明表（`registry.js`）、求解器适配与运行接口（`/api/studies/<module>/runs`、`/api/study-links`），结果在 `calculation-data/studies`。
+- `studies/materials/<module>/library.json`、`studies/materials/library.js`：七个模块的专业材料库（147 张材料卡）与离线镜像，接口为 `/api/study-materials`，支持“材料绑定”。
+- `src/core/study-common.js`、`study-results.js`、`study-messages.js`：二维和三维共用的设置表单、结果面板、联动与英文文本。
+- `src/pages/study-shell.js`、`studies.js`、`solid3d-studies.js`，`src/styles/studies.css`：标签页与菜单、二维工作区、三维工作区。
+- `third_party/elmer`、`opengeosys`、`pylife`、`beso`：新增的开源求解程序。说明见 `docs/STUDIES.md`。
 
 ## 计算暂停与检查点（2026-12-02）
 

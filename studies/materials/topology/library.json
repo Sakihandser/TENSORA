@@ -1,0 +1,266 @@
+{
+  "version": 1,
+  "module": "topology",
+  "revision": 1,
+  "updatedAt": "2026-12-23T00:00:00.000Z",
+  "materials": [
+    {
+      "id": "topology-q235",
+      "name": "Q235 结构钢",
+      "nameEn": "Q235 structural steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "allowableStress": 157,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》设计指标（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures, design values (t ≤ 16 mm)",
+      "notes": "许用应力 = 235 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 235 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-a36",
+      "name": "A36 结构钢",
+      "nameEn": "A36 structural steel",
+      "category": "steel",
+      "color": "#7b8fa0",
+      "values": {
+        "allowableStress": 167,
+        "elasticModulus": 200,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "ASTM A36 最小屈服强度",
+      "sourceEn": "ASTM A36 minimum yield strength",
+      "notes": "许用应力 = 250 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 250 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-q355",
+      "name": "Q355 结构钢",
+      "nameEn": "Q355 structural steel",
+      "category": "steel",
+      "color": "#5c7488",
+      "values": {
+        "allowableStress": 237,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》设计指标（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures, design values (t ≤ 16 mm)",
+      "notes": "许用应力 = 355 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 355 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-45",
+      "name": "45 钢（正火）",
+      "nameEn": "C45 steel (normalised)",
+      "category": "steel",
+      "color": "#58707f",
+      "values": {
+        "allowableStress": 237,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB/T 699",
+      "notes": "许用应力 = 355 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 355 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-304",
+      "name": "304 不锈钢",
+      "nameEn": "304 stainless steel",
+      "category": "steel",
+      "color": "#8fa7b3",
+      "values": {
+        "allowableStress": 137,
+        "elasticModulus": 193,
+        "poissonRatio": 0.3,
+        "density": 7930
+      },
+      "basis": "typical",
+      "source": "GB/T 4237",
+      "notes": "许用应力 = 205 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 205 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-316l",
+      "name": "316L 不锈钢",
+      "nameEn": "316L stainless steel",
+      "category": "steel",
+      "color": "#839daa",
+      "values": {
+        "allowableStress": 120,
+        "elasticModulus": 193,
+        "poissonRatio": 0.3,
+        "density": 7980
+      },
+      "basis": "typical",
+      "source": "GB/T 4237",
+      "notes": "许用应力 = 180 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 180 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-qt450",
+      "name": "QT450-10 球墨铸铁",
+      "nameEn": "QT450-10 ductile iron",
+      "category": "steel",
+      "color": "#72808a",
+      "values": {
+        "allowableStress": 207,
+        "elasticModulus": 169,
+        "poissonRatio": 0.275,
+        "density": 7100
+      },
+      "basis": "typical",
+      "source": "GB/T 1348",
+      "notes": "许用应力 = 310 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 310 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-6061-t6",
+      "name": "6061-T6 铝合金",
+      "nameEn": "6061-T6 aluminium alloy",
+      "category": "light",
+      "color": "#a9bcc6",
+      "values": {
+        "allowableStress": 160,
+        "elasticModulus": 70,
+        "poissonRatio": 0.33,
+        "density": 2700
+      },
+      "basis": "typical",
+      "source": "EN 1999-1-1",
+      "notes": "许用应力 = 240 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 240 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-6063-t5",
+      "name": "6063-T5 铝合金",
+      "nameEn": "6063-T5 aluminium alloy",
+      "category": "light",
+      "color": "#b5c6cf",
+      "values": {
+        "allowableStress": 73.3,
+        "elasticModulus": 70,
+        "poissonRatio": 0.33,
+        "density": 2700
+      },
+      "basis": "typical",
+      "source": "GB/T 5237",
+      "notes": "许用应力 = 110 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 110 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-7075-t6",
+      "name": "7075-T6 铝合金",
+      "nameEn": "7075-T6 aluminium alloy",
+      "category": "light",
+      "color": "#94aab6",
+      "values": {
+        "allowableStress": 307,
+        "elasticModulus": 71.7,
+        "poissonRatio": 0.33,
+        "density": 2810
+      },
+      "basis": "typical",
+      "source": "EN 755-2",
+      "notes": "许用应力 = 460 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 460 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-ti64",
+      "name": "Ti-6Al-4V 钛合金（退火）",
+      "nameEn": "Ti-6Al-4V titanium (annealed)",
+      "category": "light",
+      "color": "#94a3b0",
+      "values": {
+        "allowableStress": 552,
+        "elasticModulus": 114,
+        "poissonRatio": 0.32,
+        "density": 4430
+      },
+      "basis": "typical",
+      "source": "ASTM B265 Grade 5",
+      "notes": "许用应力 = 828 MPa / 1.5；实际安全系数应按适用规范确定。",
+      "notesEn": "Allowable stress = 828 MPa / 1.5; take the safety factor from the applicable code.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-eos-ti64",
+      "name": "Ti64 增材制件（激光粉末床熔融，热处理）",
+      "nameEn": "Ti64 (laser powder bed fusion, heat treated)",
+      "category": "additive",
+      "color": "#8896a3",
+      "values": {
+        "allowableStress": 630,
+        "elasticModulus": 110,
+        "density": 4410
+      },
+      "basis": "primary",
+      "source": "EOS Titanium Ti64 材料数据表：屈服强度 945 MPa（水平方向），E = 110 ± 15 GPa，密度 4.41 g/cm³",
+      "sourceEn": "EOS Titanium Ti64 data sheet: yield strength 945 MPa (horizontal), E = 110 ± 15 GPa, density 4.41 g/cm³",
+      "sourceUrl": "https://eos.info/metal-solutions/metal-materials/data-sheets/mds-eos-titanium-ti64",
+      "notes": "许用应力 = 945 MPa / 1.5。数据表未给出泊松比，沿用基础材料数值。增材制件的疲劳性能与表面状态和建造方向有关，应另行校核。",
+      "notesEn": "Allowable stress = 945 MPa / 1.5. The data sheet gives no Poisson ratio; the base value is used. Fatigue strength depends on surface and build direction and needs its own check.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-eos-ms1",
+      "name": "MS1 马氏体时效钢（激光粉末床熔融，时效）",
+      "nameEn": "MS1 maraging steel (laser powder bed fusion, aged)",
+      "category": "additive",
+      "color": "#5f6f7c",
+      "values": {
+        "allowableStress": 1320,
+        "elasticModulus": 190,
+        "density": 8050
+      },
+      "basis": "primary",
+      "source": "EOS MaragingSteel MS1 材料数据表：屈服强度约 1990 MPa，E = 190 GPa，密度 8.0～8.1 g/cm³",
+      "sourceEn": "EOS MaragingSteel MS1 data sheet: yield strength about 1990 MPa, E = 190 GPa, density 8.0–8.1 g/cm³",
+      "sourceUrl": "https://additivemanufacturingllc.com/wp-content/uploads/2015/04/MS1.pdf",
+      "notes": "许用应力 = 1990 MPa / 1.5，取两位有效精度。数据表未给出泊松比，沿用基础材料数值。",
+      "notesEn": "Allowable stress = 1990 MPa / 1.5, rounded. The data sheet gives no Poisson ratio; the base value is used.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "topology-eos-alsi10mg",
+      "name": "AlSi10Mg（激光粉末床熔融，去应力）",
+      "nameEn": "AlSi10Mg (laser powder bed fusion, stress relieved)",
+      "category": "additive",
+      "color": "#b0bcc3",
+      "values": {
+        "allowableStress": 133,
+        "elasticModulus": 70,
+        "density": 2670
+      },
+      "basis": "primary",
+      "source": "EOS Aluminium AlSi10Mg 材料数据表：去应力状态屈服强度 200 MPa",
+      "sourceEn": "EOS Aluminium AlSi10Mg data sheet: yield strength 200 MPa, stress relieved",
+      "sourceUrl": "https://EOS.info/05-datasheet-images/Assets_MDS_Metal/EOS_Aluminium_AlSi10Mg/Material_Datasheet_EOS_Aluminium_AlSi10Mg_EN.pdf",
+      "notes": "许用应力 = 200 MPa / 1.5。弹性模量与密度为铝硅合金常用值。",
+      "notesEn": "Allowable stress = 200 MPa / 1.5. Modulus and density are usual values for aluminium-silicon alloys.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    }
+  ]
+}

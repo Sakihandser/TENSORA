@@ -169,6 +169,7 @@ function normalizeMaterial(raw = {}, index = 0) {
     thermoMaterialIds: materialBindingIds(raw.thermoMaterialIds, raw.thermoMaterialId),
     dynamicsMaterialId: String(raw.dynamicsMaterialId??'').trim() || null,
     dynamicsMaterialIds: materialBindingIds(raw.dynamicsMaterialIds, raw.dynamicsMaterialId),
+    ...studyMaterialBindings(raw),
     color: normalizeColor(raw.color),
     sourceUrl: String(raw.sourceUrl || "").trim(),
     sourceUrls: Array.isArray(raw.sourceUrls) ? raw.sourceUrls.map((url) => String(url).trim()).filter(Boolean) : [],
@@ -176,6 +177,23 @@ function normalizeMaterial(raw = {}, index = 0) {
     createdAt: String(raw.createdAt || new Date().toISOString()),
     updatedAt: String(raw.updatedAt || new Date().toISOString()),
   };
+}
+
+// 屈曲、蠕变、疲劳等专业计算模块的材料卡绑定。
+function studyMaterialBindings(raw = {}) {
+  const out = {};
+  if (typeof StudyMaterials === "undefined") return out;
+  for (const module of StudyRegistry.LIBRARIES) {
+    const { active, list } = StudyMaterials.bindingKeys(module.id);
+    out[active] = String(raw[active] ?? "").trim() || null;
+    out[list] = materialBindingIds(raw[list], raw[active]);
+  }
+  return out;
+}
+
+// 已开启的专业计算模块；材料列表和就绪度只显示这些模块。
+function enabledStudyModules() {
+  return typeof StudyRegistry === "undefined" ? [] : StudyRegistry.LIBRARIES.filter((module) => isProfessionalCalculationEnabled(module.id));
 }
 
 // 一个基础材料可绑定同一专业库中的多张材料卡（同一材料的不同本构）；激活卡始终在绑定列表中。
@@ -315,6 +333,7 @@ function readMaterialForm() {
     thermoMaterialIds: existing?.thermoMaterialIds || [],
     dynamicsMaterialId: existing?.dynamicsMaterialId || null,
     dynamicsMaterialIds: existing?.dynamicsMaterialIds || [],
+    ...studyMaterialBindings(existing || {}),
     notes: materialUi.notes.value,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
@@ -373,6 +392,7 @@ function updateMaterialCouplingReadiness(material) {
     { label: "热力卡", ok: Boolean(material.thermoMaterialId) },
     { label: "动力学卡", ok: Boolean(material.dynamicsMaterialId) },
     { label: "损伤变形卡", ok: Boolean(material.deformationMaterialId) },
+    ...enabledStudyModules().map((module) => ({ label: `${module.short[0]}卡`, ok: Boolean(material[`${module.id}MaterialId`]) })),
   ];
   host.hidden = false;
   host.replaceChildren(...badges.map((b) => {
@@ -454,6 +474,15 @@ function createMaterialListItem(material, activeId) {
     fTag.className = "material-bind-tag def";
     fTag.textContent = "损伤✓";
     badges.append(fTag);
+  }
+  const studyModules = enabledStudyModules();
+  const boundStudies = studyModules.filter((module) => material[`${module.id}MaterialId`]);
+  if (boundStudies.length) {
+    const tag = document.createElement("em");
+    tag.className = "material-bind-tag study";
+    tag.textContent = `专业卡 ${boundStudies.length}/${studyModules.length}`;
+    tag.title = boundStudies.map((module) => (window.uiText?.(module.name[0]) ?? module.name[0])).join(" · ");
+    badges.append(tag);
   }
   summary.append(name, detail, badges);
 

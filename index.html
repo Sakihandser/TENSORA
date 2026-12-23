@@ -134,20 +134,36 @@
           <button class="ribbon-tab" type="button" data-page-tab="materials">材料库</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="material-bindings" data-professional="any" hidden>材料绑定</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="blast-library" data-professional="blast" hidden>爆破库</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="blast" data-professional="blast" hidden>爆破设置</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="blast-results" data-professional="blast" hidden>爆破结果</button>
-<button class="ribbon-tab professional-tab" type="button" data-page-tab="deformation" data-professional="deformation" hidden>损伤变形</button><button class="ribbon-tab professional-tab" type="button" data-page-tab="deformation-results" data-professional="deformation" hidden>变形结果</button><button class="ribbon-tab professional-tab" type="button" data-page-tab="deformation-library" data-professional="deformation" hidden>损伤变形材料库</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi-library" data-professional="fsi" hidden>流体材料库</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="blast" data-professional="blast" hidden>爆破模拟</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="blast-results" data-professional="blast" hidden>结果</button>
+<button class="ribbon-tab professional-tab" type="button" data-page-tab="deformation" data-professional="deformation" hidden>损伤变形</button><button class="ribbon-tab professional-tab" type="button" data-page-tab="deformation-results" data-professional="deformation" hidden>结果</button><button class="ribbon-tab professional-tab" type="button" data-page-tab="deformation-library" data-professional="deformation" hidden>材料库</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi-library" data-professional="fsi" hidden>材料库</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi" data-professional="fsi" hidden>流固耦合</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi-results" data-professional="fsi" hidden>流固耦合结果</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics-library" data-professional="dynamics" hidden>动力学材料库</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="fsi-results" data-professional="fsi" hidden>结果</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics-library" data-professional="dynamics" hidden>材料库</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics" data-professional="dynamics" hidden>结构动力学</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics-results" data-professional="dynamics" hidden>动力学结果</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-library" data-professional="thermo" hidden>热力材料库</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="dynamics-results" data-professional="dynamics" hidden>结果</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-library" data-professional="thermo" hidden>材料库</button>
           <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo" data-professional="thermo" hidden>热力耦合</button>
-          <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-results" data-professional="thermo" hidden>热力结果</button>
+          <button class="ribbon-tab professional-tab" type="button" data-page-tab="thermo-results" data-professional="thermo" hidden>结果</button>
         </nav>
-        <div class="ribbon-options"><button id="multiphysicsActivePill" class="mp-ribbon-pill" type="button" hidden><i class="mp-ribbon-dot"></i><span id="multiphysicsActivePillText">多物理场联动</span></button><details id="professionalMenu" class="professional-menu"><summary>专业计算 <span id="professionalSummary">基础</span></summary><div class="professional-popover"><div class="mp-popover-head"><strong>专业计算与多物理场联动</strong><button id="mpResetBasic" type="button" class="mp-reset-btn" hidden>全部关闭</button></div><p>基础功能始终启用；点击联动场景可一键开启或再次点击一键关闭，也可自由组合下方单个模块。</p><div class="mp-quick-section"><span>一键多物理场联动（点击开启 / 再点关闭）</span><div class="mp-quick-grid"><button type="button" class="mp-quick-btn" data-mp-scenario="fsi-thermo" aria-pressed="false"><span class="mp-quick-top"><strong>流-热-固散热</strong><em class="mp-quick-state">未开启</em></span><small>共轭传热 · 温度边界层 · 热流应力</small></button><button type="button" class="mp-quick-btn" data-mp-scenario="thermo-dynamics" aria-pressed="false"><span class="mp-quick-top"><strong>热-振预应力</strong><em class="mp-quick-state">未开启</em></span><small>热应力刚度 · 温变模态频移</small></button></div></div><div id="mpActiveCouplings" class="mp-active-list"></div><label class="mp-switch-row"><input type="checkbox" checked disabled /><span>基础 · 静力学<small>几何、载荷、网格与静力计算</small></span></label><label class="mp-switch-row"><input id="enableSolid3dModule" type="checkbox" /><span>三维计算<small>CAD 建模、四面体网格、载荷与结果</small></span></label><label class="mp-switch-row"><input id="enableBlastModule" type="checkbox" /><span>爆破模拟<small>瞬态应力波、损伤与 TNT 可视化</small></span></label><label class="mp-switch-row"><input id="enableDeformationModule" type="checkbox" /><span>损伤变形<small>塑性、有限变形与损伤起始评估 · 独立工作区</small></span></label><label class="mp-switch-row"><input id="enableFsiModule" type="checkbox" /><span>流固耦合<small>SU2 流场与结构双向耦合 · MFEM 单向评估 · 开启热力自动联动共轭传热</small></span></label><label class="mp-switch-row"><input id="enableDynamicsModule" type="checkbox" /><span>结构动力学<small>模态 · 谐响应 · 瞬态 · 碰撞冲击 · 开启热力自动联动热预应力振动</small></span></label><label class="mp-switch-row"><input id="enableThermoModule" type="checkbox" /><span>热力耦合<small>稳态 / 瞬态传热与热应力 · 可联动流固共轭传热与热-振预应力</small></span></label></div></details>
+        <div class="ribbon-options"><button id="multiphysicsActivePill" class="mp-ribbon-pill" type="button" hidden><i class="mp-ribbon-dot"></i><span id="multiphysicsActivePillText">多物理场联动</span></button><details id="professionalMenu" class="professional-menu"><summary>专业计算 <span id="professionalSummary">基础</span></summary><div class="professional-popover"><div class="mp-popover-head"><div><strong>专业计算与多物理场联动</strong><p>启用模块后，对应页签显示在顶部功能栏；也可直接选用下方的联动应用。</p></div><button id="mpResetBasic" type="button" class="mp-reset-btn" hidden>全部关闭</button></div>
+<div class="mp-module-columns">
+<section data-module-group="base"><h3>基础与动力</h3>
+<label class="mp-switch-row"><input type="checkbox" checked disabled /><span>基础 · 静力学<small>几何、载荷、网格与静力计算</small></span></label>
+<label class="mp-switch-row"><input id="enableSolid3dModule" type="checkbox" /><span>三维计算<small>CAD 建模、四面体网格、载荷与结果</small></span></label>
+<label class="mp-switch-row"><input id="enableDynamicsModule" type="checkbox" /><span>结构动力学<small>模态 · 谐响应 · 瞬态 · 碰撞冲击</small></span></label>
+<label class="mp-switch-row"><input id="enableBlastModule" type="checkbox" /><span>爆破模拟<small>瞬态应力波、损伤与 TNT 可视化</small></span></label>
+</section>
+<section data-module-group="structure"><h3>结构校核</h3>
+<label class="mp-switch-row"><input id="enableDeformationModule" type="checkbox" /><span>损伤变形<small>塑性、有限变形与损伤起始评估</small></span></label>
+</section>
+<section data-module-group="field"><h3>场与介质</h3>
+<label class="mp-switch-row"><input id="enableThermoModule" type="checkbox" /><span>热力耦合<small>稳态 / 瞬态传热与热应力</small></span></label>
+<label class="mp-switch-row"><input id="enableFsiModule" type="checkbox" /><span>流固耦合<small>SU2 流场与结构双向耦合 · MFEM 单向评估</small></span></label>
+</section>
+</div>
+<section class="mp-quick-section"><div class="mp-quick-head"><h3>联动应用</h3><span>一键启用所需模块并建立数据关联</span><div id="mpActiveCouplings" class="mp-active-list"></div></div><div class="mp-quick-grid"><button type="button" class="mp-quick-btn" data-mp-scenario="fsi-thermo" aria-pressed="false"><span class="mp-quick-top"><strong>流-热-固散热</strong><em class="mp-quick-state">未开启</em></span><small>共轭传热 · 温度边界层 · 热流应力</small></button><button type="button" class="mp-quick-btn" data-mp-scenario="thermo-dynamics" aria-pressed="false"><span class="mp-quick-top"><strong>热-振预应力</strong><em class="mp-quick-state">未开启</em></span><small>热应力刚度 · 温变模态频移</small></button></div></section></div></details>
         <label class="language-switcher" for="interfaceLanguage">
           <span>界面语言</span>
           <select id="interfaceLanguage" aria-label="界面语言">
@@ -175,26 +191,26 @@
         <section class="panel-section">
           <h2>几何</h2>
           <div class="tool-grid">
-            <button class="tool-button active" data-tool="select" title="选择 / 拖动">
-              <svg><use href="#icon-select"></use></svg>
+            <button class="tool-button active" data-tool="select" title="选择 / 拖动" aria-keyshortcuts="V">
+              <svg><use href="#icon-select"></use></svg><span>选择</span>
             </button>
-            <button class="tool-button" data-tool="node" title="几何节点">
-              <svg><use href="#icon-node"></use></svg>
+            <button class="tool-button" data-tool="node" title="几何节点" aria-keyshortcuts="N">
+              <svg><use href="#icon-node"></use></svg><span>节点</span>
             </button>
-            <button class="tool-button" data-tool="line" title="直线">
-              <svg><use href="#icon-line"></use></svg>
+            <button class="tool-button" data-tool="line" title="直线" aria-keyshortcuts="L">
+              <svg><use href="#icon-line"></use></svg><span>直线</span>
             </button>
             <button class="tool-button" data-tool="quadratic" title="二次曲线">
-              <svg><use href="#icon-quad"></use></svg>
+              <svg><use href="#icon-quad"></use></svg><span>二次曲线</span>
             </button>
-            <button class="tool-button" data-tool="cubic" title="三次曲线">
-              <svg><use href="#icon-cubic"></use></svg>
+            <button class="tool-button" data-tool="cubic" title="三次曲线" aria-keyshortcuts="B">
+              <svg><use href="#icon-cubic"></use></svg><span>三次曲线</span>
             </button>
-            <button class="tool-button" data-tool="arc" title="圆弧">
-              <svg><use href="#icon-arc"></use></svg>
+            <button class="tool-button" data-tool="arc" title="圆弧" aria-keyshortcuts="A">
+              <svg><use href="#icon-arc"></use></svg><span>圆弧</span>
             </button>
-            <button class="tool-button danger" data-tool="eraser" title="橡皮擦">
-              <svg><use href="#icon-eraser"></use></svg>
+            <button class="tool-button danger" data-tool="eraser" title="橡皮擦" aria-keyshortcuts="E">
+              <svg><use href="#icon-eraser"></use></svg><span>橡皮擦</span>
             </button>
           </div>
         </section>
@@ -214,16 +230,16 @@
           F/q 是默认大小；方向既可以拖拽绘制，也可以通过 θ 预输入角度。
         -->
         <section class="panel-section">
-          <h2>载荷</h2>
+          <h2 id="loadTools">载荷</h2>
           <div class="tool-grid">
-            <button class="tool-button" data-tool="force" title="点载荷">
-              <svg><use href="#icon-force"></use></svg>
+            <button class="tool-button" data-tool="force" title="点载荷" aria-keyshortcuts="P">
+              <svg><use href="#icon-force"></use></svg><span>点载荷</span>
             </button>
-            <button class="tool-button" data-tool="distributed" title="分布力">
-              <svg><use href="#icon-load"></use></svg>
+            <button class="tool-button" data-tool="distributed" title="分布力" aria-keyshortcuts="Q">
+              <svg><use href="#icon-load"></use></svg><span>分布力</span>
             </button>
             <button class="tool-button" data-tool="body" title="体力">
-              <svg><use href="#icon-body-load"></use></svg>
+              <svg><use href="#icon-body-load"></use></svg><span>体力</span>
             </button>
           </div>
           <label class="number-field">
@@ -266,18 +282,18 @@
         <!-- 视图工具：适应窗口、动画预览和网格吸附。 -->
         <section class="panel-section">
           <h2>编辑与视图</h2>
-          <button id="undoDrawing" class="segment-button" type="button" title="撤回上一步 (Ctrl+Z)" disabled>↶ 撤回上一步</button>
+          <div class="segmented-control"><button id="undoDrawing" class="segment-button" type="button" title="撤回上一步 (Ctrl+Z)" disabled>↶ 撤回</button><button id="redoDrawing" class="segment-button" type="button" title="重做 (Ctrl+Y)" disabled>↷ 重做</button></div>
           <label class="check-field">
             <input id="constructionMode" type="checkbox" />
             <span>草稿（虚线）</span>
           </label>
           <p class="field-label">草稿支持全部曲线与规则图形；自动标记交点，不划分区域。</p>
           <div class="tool-grid two">
-            <button id="fitView" class="tool-button" title="适应窗口">
-              <svg><use href="#icon-fit"></use></svg>
+            <button id="fitView" class="tool-button" title="适应窗口" aria-keyshortcuts="F">
+              <svg><use href="#icon-fit"></use></svg><span>适应窗口</span>
             </button>
             <button id="toggleAnimation" class="tool-button" title="动画预览">
-              <svg id="animationIcon"><use href="#icon-play"></use></svg>
+              <svg id="animationIcon"><use href="#icon-play"></use></svg><span>动画预览</span>
             </button>
           </div>
           <label class="check-field">
@@ -290,17 +306,21 @@
         <section class="panel-section">
           <h2>文件</h2>
           <div class="tool-grid">
+            <button id="importCad" class="tool-button is-wide" type="button" title="导入 CAD 图纸 (DXF / DWG)">
+              <svg><use href="#icon-export"></use></svg><span>导入 CAD 图纸</span>
+            </button>
             <button id="saveScene" class="tool-button" title="保存 JSON">
-              <svg><use href="#icon-save"></use></svg>
+              <svg><use href="#icon-save"></use></svg><span>保存</span>
             </button>
             <button id="openScene" class="tool-button" title="导入 JSON">
-              <svg><use href="#icon-open"></use></svg>
+              <svg><use href="#icon-open"></use></svg><span>打开</span>
             </button>
             <button id="clearScene" class="tool-button danger" title="清空">
-              <svg><use href="#icon-clear"></use></svg>
+              <svg><use href="#icon-clear"></use></svg><span>清空</span>
             </button>
           </div>
           <input id="fileInput" type="file" accept="application/json,.json" hidden />
+          <input id="cadFileInput" type="file" accept=".dxf,.dwg" hidden />
         </section>
       </aside>
 
@@ -349,6 +369,13 @@
         <section class="panel-section grow">
           <h2>选择</h2>
           <pre id="selectionDetails">无</pre>
+        </section>
+        <!-- 区域属性：选中结构区域时指定类型与材料。 -->
+        <section id="regionEditor" class="panel-section hidden">
+          <h2>区域属性</h2>
+          <div id="regionEditorTitle" class="editor-title">未选择区域</div>
+          <label class="region-editor-row"><span>类型</span><select id="regionEditorKind"><option value="structure">结构区域</option><option value="air">孔洞 / 外部空气</option></select></label>
+          <label class="region-editor-row"><span>材料</span><select id="regionEditorMaterial"></select></label>
         </section>
         <!-- 几何属性编辑器：仅在选中几何节点或边界时显示。 -->
         <section id="geometryEditor" class="panel-section hidden">
@@ -438,7 +465,7 @@
               <svg><use href="#icon-mesh"></use></svg>
               <span>自动划分网格</span>
             </button>
-            <button class="wide-tool-button" type="button" data-calculation-tool="start-calculation" title="开始计算">
+            <button class="wide-tool-button is-primary" type="button" data-calculation-tool="start-calculation" title="开始计算">
               <svg><use href="#icon-play"></use></svg>
               <span>开始计算</span>
             </button>
@@ -738,6 +765,7 @@
 </div>
 <div id="deformationLibraryFields"></div>
 <button id="saveDeformationLibraryCard" type="submit" disabled>保存到损伤变形材料库</button>
+<button id="deleteDeformationLibraryCard" type="button" disabled>删除材料卡</button>
 <output id="deformationLibraryStatus" class="blast-note" role="status"></output>
 </form>
 </div>
@@ -763,7 +791,10 @@
 <section class="blast-card"><h2><span class="blast-step">01</span>区域角色与流体</h2>
 <div id="fsiRoles" class="fsi-role-list"></div><p id="fsiRoleNote" class="blast-note"></p>
 <div class="blast-form-grid"><label class="blast-select-field"><span>流体材料</span><select id="fsiFluid"></select></label><div class="fsi-inline-action"><button type="button" data-open-page="fsi-library">编辑流体材料库</button></div></div>
-<p id="fsiFluidInfo" class="blast-note"></p></section>
+<p id="fsiFluidInfo" class="blast-note"></p>
+<h3>结构材料</h3><div id="fsiStructureCards" class="cht-solid-mat-list"></div>
+<p class="blast-note">材料卡中的弹性模量、泊松比和密度优先于基础材料；强度限值用于计算后的应力校核。流-热-固分析绑定热力材料卡时，以热力材料卡的数值为准。</p>
+<div class="explosive-actions"><button type="button" data-open-page="fsi-structure-library">编辑结构材料库</button><button type="button" data-open-page="material-bindings">管理材料绑定</button></div></section>
 <section class="blast-card"><h2><span class="blast-step">02</span>流体边界</h2>
 <p class="blast-note">在右侧预览中单击边界线或在列表中选择类型。流体与结构的公共边界自动作为流固界面；未指定的流体边界按无滑移壁面处理。结构的固定约束沿用结构绘制中的支撑。</p>
 <div id="fsiBoundaries" class="fsi-boundary-list"></div>
@@ -1630,6 +1661,9 @@
           <div id="solid3dFsiRoles"></div>
           <label>流体材料<select id="solid3dFsiFluid"></select></label>
           <p id="solid3dFsiFluidInfo"></p>
+          <h2>结构材料</h2>
+          <div id="solid3dFsiStructureCards" class="cht-solid-mat-list"></div>
+          <div class="solid3d-actions"><button type="button" data-open-page="fsi-structure-library">结构材料库</button><button type="button" data-open-page="material-bindings">管理材料绑定</button></div>
           <h2>流体边界</h2>
           <p>在视窗中点选流体外表面，再选择类型并点击“设为选中面”。未指定的流体外表面按无滑移壁面处理，流固界面自动识别。</p>
           <label>边界类型<select id="solid3dFsiKind"><option value="inlet">速度入口</option><option value="outlet">压力出口</option><option value="wall">无滑移壁面</option><option value="slip">滑移壁面 / 对称面</option><option value="farfield">远场</option></select></label>
@@ -2008,7 +2042,7 @@
           </div>
           <p id="solid3dThermoRunInfo" class="solid3d-preline"></p>
         </div>
-        <div class="solid3d-stage" data-solid3d-stage="results deformation-results blast-results fsi-results dynamics-results thermo-results" hidden>
+        <div class="solid3d-stage" data-solid3d-stage="results deformation-results blast-results fsi-results dynamics-results thermo-results study-results" hidden>
           <div data-solid3d-stage="results">
           <p>选择位移、应力或应变分量云图。需要更改条件时回到“计算”。</p>
           <div id="solid3dResultSummary"></div><p id="solid3dPerformance"></p>
@@ -2561,6 +2595,14 @@
     -->
     <script src="./materials/materials.js"></script>
     <script src="./src/global/i18n.js"></script>
+    <script src="./studies/registry.js"></script>
+<script src="./studies/material-library.js"></script>
+<script src="./studies/materials/library.js"></script>
+    <script src="./src/core/study-common.js"></script>
+    <script src="./src/core/notify.js"></script>
+    <script src="./src/core/cad-geometry.js"></script>
+    <script src="./src/core/study-messages.js"></script>
+    <script src="./src/pages/study-shell.js"></script>
     <script src="./src/global/state.js"></script>
     <script src="./calculation-rules.js"></script>
     <script src="./src/core/preflight.js"></script>
@@ -2631,6 +2673,8 @@
     <script src="./src/pages/deformation-results.js"></script>
     <script src="./src/pages/results/probe.js"></script>
     <script src="./fluid-library.js"></script>
+    <script src="./src/pages/service-panel.js"></script>
+    <script src="./src/pages/fsi-materials.js"></script>
     <script src="./src/pages/fsi.js"></script>
     <script src="./src/core/result-frame-cache.js"></script>
     <script src="./src/core/fsi-post.js"></script>
@@ -2655,10 +2699,16 @@
     <script src="./src/pages/thermo-library.js"></script>
     <script src="./src/pages/thermo.js"></script>
     <script src="./src/pages/thermo-results.js"></script>
+    <script src="./src/core/study-results.js"></script>
+<script src="./src/pages/study-library.js"></script>
+    <script src="./src/pages/studies.js"></script>
     <script src="./src/pages/material-bindings.js"></script>
     <script src="./src/pages/preflight-pages.js"></script>
     <script src="./src/core/multiphysics-couplings.js"></script>
+    <script src="./src/pages/panel-layout.js"></script>
+    <script src="./src/pages/cad-import.js"></script>
     <script src="./app.js"></script>
+    <script src="./src/pages/workspace-nav.js"></script>
     <script type="module" src="./src/pages/solid3d.js"></script>
   </body>
 </html>

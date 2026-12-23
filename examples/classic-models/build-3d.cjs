@@ -52,6 +52,7 @@ function helpers(mesh) {
   for (const [key, make] of Object.entries(models)) {
     if (only.size && !only.has(key)) continue;
     const spec = make();
+    spec.meshSize *= Number(process.env.MODEL_MESH_SCALE || 1);
     spec.name = names[spec.name] || spec.name;
     const started = Date.now();
     try {

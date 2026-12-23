@@ -12,11 +12,17 @@ test('save picker suggests sanitized Chinese filename and streams bytes before c
   assert.equal(events[0].suggestedName,'模型_一.zip');assert.equal(events[0].types[0].accept['application/zip'][0],'.zip');
   assert.equal(events[1],'open');assert.deepEqual(Array.from(events[2]),[1,2]);assert.deepEqual(Array.from(events[3]),[3]);assert.equal(events[4],'close');
 });
-test('cancel does not open a file; unsupported environments report an error',async()=>{
+test('cancel does not open a file; browsers without a save dialog download the file',async()=>{
   const {context,events}=fixture(async()=>{throw Object.assign(new Error('cancel'),{name:'AbortError'});});
   assert.equal(await vm.runInContext("chooseExportFile('a.json','application/json','.json')",context),null);assert.equal(events.length,0);
   context.window.showSaveFilePicker=undefined;
-  await assert.rejects(vm.runInContext("chooseExportFile('a.json','application/json','.json')",context),/启动器/);
+  const link={click(){this.clicked=true;}},blobs=[];
+  Object.assign(context,{URL:{createObjectURL:blob=>{blobs.push(blob);return 'blob:1';},revokeObjectURL(){}},setTimeout:()=>0,document:{createElement:()=>link}});
+  await vm.runInContext("(async()=>{const h=await chooseExportFile('a:b.json','application/json','.json');await writeExportFile(h,w=>w.write('{}'));})()",context);
+  assert.equal(link.download,'a_b.json');assert.equal(link.clicked,true);assert.equal(await blobs[0].text(),'{}');
+  link.clicked=false;
+  await assert.rejects(vm.runInContext("(async()=>{const h=await chooseExportFile('a.json','application/json','.json');await writeExportFile(h,async()=>{throw new Error('x');});})()",context),/x/);
+  assert.equal(link.clicked,false);
 });
 test('generation and disk failures abort instead of committing a partial file',async()=>{
   for(const diskFailure of [false,true]){

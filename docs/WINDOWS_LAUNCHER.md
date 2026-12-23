@@ -48,17 +48,32 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-launcher\build
 进程组管理依据 [Microsoft Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)；浏览器在暂停状态下创建，加入组后才恢复，避免子进程在登记前逃逸。Node 的所有者管道断开时主动关闭 HTTP 连接，Job 的关闭清理作为最终保障。
 ## 端口控制与后台自动化接口
 
-`TENSORA.exe`（桌面与后台模式）、`start.bat` 及 `server.js` 均支持灵活的端口控制，优先级为：**命令行参数 > 环境变量 `PORT` > 状态目录中的 `port.txt` > 默认端口（桌面 `5173` / 后台 `5183`）**。
+`TENSORA.exe`（桌面与后台模式）、`start.bat` 及 `server.js` 均支持灵活的端口控制，优先级为：**命令行参数 > 环境变量 `PORT` > “计算服务”面板保存的启动端口 > 状态目录中的 `port.txt` > 默认端口（桌面 `5173` / 后台 `5183`）**。面板保存的端口只用于未命名的服务，下次启动时生效。
 
 | 参数 / 环境变量 | 适用入口 | 作用 |
 | --- | --- | --- |
 | `--port <N>` / `-p <N>` / `PORT=<N>` | `TENSORA.exe`、`start.bat`、`server.js` | 指定监听端口；`0` 表示由操作系统自动分配空闲端口，常规固定端口范围 `1024–65535`。 |
 | `--strict-port` / `TENSORA_STRICT_PORT=1` | 全部入口 | 严格端口模式：目标端口被占用时直接报错退出，不向后顺延，避免地址漂移。 |
-| `--port-range <N>` / `TENSORA_PORT_ATTEMPTS=<N>` | 全部入口 | 非严格模式下端口冲突时最多向后顺延尝试 `N` 个端口（`0–1000`，默认 `20`），同时自动避开被占用（`EADDRINUSE`）与 Windows 系统保留端口段（`EACCES`）。 |
-| `--port-file <路径>` / `TENSORA_PORT_FILE=<路径>` | `start.bat`、`server.js` | 监听成功后原子写入实际绑定端口号（并在服务正常退出时自动清理），便于外部脚本或调度器可靠发现端口。 |
+| `--port-range <N>` / `TENSORA_PORT_ATTEMPTS=<N>` | 全部入口 | 非严格模式下端口冲突时最多向后顺延尝试 `N` 个端口（`0–1000`，默认 `20`），同时自动避开被占用（`EADDRINUSE`）与 Windows 系统保留端口段（`EACCES`），并跳过浏览器禁止访问的端口（如 6000、6666）。范围内没有可用端口时由系统分配。 |
+| `--allow-origin <来源>` / `TENSORA_ALLOW_ORIGIN=<来源>` | 全部入口 | 允许列出的网页来源调用接口，逗号分隔，例如 `http://localhost:3000`；`file` 表示直接打开的本地 HTML 文件。 |
+| `--port-file <路径>` / `TENSORA_PORT_FILE=<路径>` | 全部入口 | 监听成功后原子写入实际绑定端口号（并在服务正常退出时自动清理），便于外部脚本或调度器可靠发现端口。 |
 | `--instance <名称>` / `TENSORA_INSTANCE=<名称>` | `TENSORA.exe`、`server.js`、`automation-api.js` | 指定命名实例（1–32 位字母/数字/`-`/`_`），隔离互斥锁、停止事件与状态目录（`Headless-<名称>` / `Desktop-<名称>`），支持同一安装目录并发启动多个不同端口的实例。 |
 | `--no-open` / `FEM_OPEN_BROWSER=0` | `start.bat`、`server.js` | 仅启动本地 HTTP 服务，不自动打开系统浏览器。 |
 | `--headless` / `--stop-headless` | `TENSORA.exe` | 启动或停止独立后台 HTTP 服务（可与 `--port`、`--strict-port`、`--instance` 组合使用）。 |
+
+**访问范围**。服务只监听 `127.0.0.1`，没有登录机制。本机程序和本软件页面可直接调用；来自其他网页来源的请求、以及 `Host` 不是 `127.0.0.1` / `localhost` 的请求返回 403 `local_client_required`。确需从自己的网页调用时，用 `--allow-origin` 逐个列出来源；被列出的网页可以读写材料库并运行计算，请只列出可信来源。
+
+**服务设置接口**。`GET /api/service-config` 读取启动端口设置，`POST` 提交 `{"mode":"desktop"|"headless","port":5200,"strictPort":false,"portRange":20}`（`port` 为 `null` 表示自动）；`GET /api/service-ports/<端口>` 返回 `free`、`in-use`、`reserved`、`blocked` 或 `current`。
+
+**命令行提交计算**。请求文件的内容与对应 HTTP 接口相同；进度写到标准错误，结果写到标准输出或 `--output`。加 `--detach` 立即返回任务号，计算留在后台。可用模块见 `node automation-api.js --help`。
+
+```powershell
+node automation-api.js --run fsi --input request.json --output result.json
+```
+
+```powershell
+node automation-api.js --status
+```
 
 **直接调用**。从安装目录以随包 Node.js 执行 `automation-api.js` 可读取当前实例的实际地址与完整接口目录（覆盖静力学、损伤变形、结构动力学、流固耦合、二维/三维爆破、材料/炸药/气体/流体库、健康检查 `/api/health`、运行状态 `/api/server-info` 与计算任务控制 `/api/specialty-runs`，见下文“长时间计算的控制”）：
 
@@ -126,6 +141,10 @@ Extract the complete Windows x64 ZIP and double-click **TENSORA.exe** inside it.
 The launcher starts the local service in the background and opens a dedicated browser application window. It remembers the port and profile for each installation directory. Double-clicking the launcher again activates the existing window. Save your model and results before closing the last window, which ends the local session and its calculations.
 
 Logs, port preference and browser profiles are stored under `%LOCALAPPDATA%\FemDesktop\<installation ID>\`. Use `start.bat` for console diagnostics or run `TENSORA.exe --diagnose <report path>` for a read-only runtime report. For a source build, run `windows-launcher/build.ps1`.
+
+### Port and access
+
+Port precedence: command line, `PORT`, the start port saved in the **Service** panel (unnamed services, next start), the remembered port, then 5173 (desktop) or 5183 (headless). Ports that browsers refuse are skipped, and the system assigns a port when the range is exhausted. The service listens on `127.0.0.1` only and has no login: local programs and its own pages may call it, other page origins get 403 `local_client_required` unless listed with `--allow-origin <origin>` (`file` for local HTML files). A listed page can change the libraries and run calculations, so list trusted origins only. `GET|POST /api/service-config` and `GET /api/service-ports/<port>` expose the same settings, and `node automation-api.js --run <module> --input <file> [--output <file>] [--detach]` submits a calculation.
 
 ### Controlling long calculations over the HTTP port
 

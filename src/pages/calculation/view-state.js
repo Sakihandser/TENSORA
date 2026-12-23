@@ -10,10 +10,7 @@ function fitCalculationViewToScene() {
     renderCalculationView();
     return;
   }
-  const minX = Math.min(...points.map((p) => p.x));
-  const maxX = Math.max(...points.map((p) => p.x));
-  const minY = Math.min(...points.map((p) => p.y));
-  const maxY = Math.max(...points.map((p) => p.y));
+  const { minX, minY, maxX, maxY } = polygonBounds(points);
   const padding = 90;
   const width = Math.max(maxX - minX, 1e-9);
   const height = Math.max(maxY - minY, 1e-9);
@@ -33,7 +30,7 @@ function calculationSceneBoundsPoints() {
   const points = [];
   for (const region of scene.regions || []) {
     if (!isAirRegion(region)) {
-      points.push(...(region.polygon || []));
+      for (const point of region.polygon || []) points.push(point);
     }
   }
   for (const curve of scene.curves || []) {

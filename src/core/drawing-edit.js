@@ -1,6 +1,7 @@
 // 草稿属性独立于力学状态；草稿可吸附、选择和编辑，但不形成计算边界。
 let constructionMode = false;
 const drawingUndoStack = [];
+const drawingRedoStack = [];
 let drawingHistoryDepth = 0;
 let drawingDragSnapshot = null;
 
@@ -18,6 +19,7 @@ function drawingSnapshot() {
 function commitDrawingHistory(before, group = null) {
   const after = drawingSnapshot();
   if (before === after) return;
+  drawingRedoStack.length = 0;
   if (typeof scheduleDrawingRecovery === "function") scheduleDrawingRecovery(after);
   const now = Date.now();
   if (!(group && drawingHistoryGroup?.key === group && now - drawingHistoryGroup.time < 750)) {
@@ -66,6 +68,18 @@ function undoDrawing() {
   const snapshot = drawingUndoStack.pop();
   if (!snapshot) return;
   drawingUndoBytes -= snapshot.length * 2;
+  drawingRedoStack.push(drawingSnapshot());
+  restoreDrawingStep(snapshot);
+}
+function redoDrawing() {
+  const snapshot = drawingRedoStack.pop();
+  if (!snapshot) return;
+  const current = drawingSnapshot();
+  drawingUndoStack.push(current);
+  drawingUndoBytes += current.length * 2;
+  restoreDrawingStep(snapshot);
+}
+function restoreDrawingStep(snapshot) {
   drawingHistoryGroup = null;
   const previous = JSON.parse(snapshot);
   closeShapeEditor();
@@ -144,6 +158,8 @@ function setSelectedConstruction(value) {
 function syncDrawingEditControls() {
   const undo = document.getElementById("undoDrawing");
   if (undo) undo.disabled = !drawingUndoStack.length;
+  const redo = document.getElementById("redoDrawing");
+  if (redo) redo.disabled = !drawingRedoStack.length;
   const info = selectedGeometryInfo();
   const convert = document.getElementById("convertConstruction");
   if (convert) {

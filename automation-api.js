@@ -5,6 +5,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {spawn} = require('node:child_process');
 const {setTimeout:delay} = require('node:timers/promises');
+const {MODULE_IDS:studyModules} = require('./studies/registry');
 
 // Match the Windows launcher's per-installation state directory.
 const installationId = createHash('sha256').update(__dirname.toUpperCase()).digest('hex').slice(0,20).toUpperCase();
@@ -13,12 +14,14 @@ const targetId = /^[0-9a-f]+$/i;
 const instanceNamePattern = /^[A-Za-z0-9_-]{1,32}$/;
 const operations = [
   ['health','GET','/api/health'], ['serverInfo','GET','/api/server-info'],
+  ['serviceConfig','GET','/api/service-config'], ['saveServiceConfig','POST','/api/service-config'], ['portState','GET','/api/service-ports/{port}'],
   ['materials','GET','/api/materials'], ['saveMaterials','POST','/api/materials'],
   ['explosives','GET','/api/explosives'], ['saveExplosives','POST','/api/explosives'],
   ['gases','GET','/api/gases'], ['saveGases','POST','/api/gases'],
   ['fluids','GET','/api/fluids'], ['saveFluids','POST','/api/fluids'],
   ['blastMaterials','POST','/api/blast-materials'], ['deformationMaterials','POST','/api/deformation-materials'],
-  ['materialBindings','POST','/api/material-bindings'],
+  ['materialBindings','POST','/api/material-bindings'], ['calculationModel','POST','/api/calculation-models'], ['calculationResults','GET','/api/calculation-results'],
+  ['cadImport','POST','/api/cad-import'], ['examples','GET','/api/examples'], ['example','GET','/api/examples/{id}'],
   ['solidPreview','POST','/api/solid3d/preview'], ['solidMesh','POST','/api/solid3d/mesh'],
   ['static2d','POST','/api/calculation-runs'], ['static3d','POST','/api/solid3d/solve'],
   ['deformation','POST','/api/deformation-runs'],
@@ -32,8 +35,12 @@ const operations = [
   ['dynamicsProbe','GET','/api/dynamics-runs/{runId}/probe?nodes={nodes}'],
   ['thermoStatus','GET','/api/thermo-status'], ['thermoMaterials','GET','/api/thermo-materials'], ['saveThermoMaterials','POST','/api/thermo-materials'], ['thermo','POST','/api/thermo-runs'],
   ['thermoSummary','GET','/api/thermo-runs/{runId}'], ['thermoFrame','GET','/api/thermo-runs/{runId}/frames/{index}'],
+  ['studyMaterials','GET','/api/study-materials'], ['studyMaterialLibrary','GET','/api/study-materials/{module}'], ['saveStudyMaterials','POST','/api/study-materials/{module}'],
+  ['studyLinks','GET','/api/study-links'], ['study','POST','/api/studies/{module}/runs'], ['studySummary','GET','/api/studies/{module}/runs/{runId}'],
+  ['studyFrame','GET','/api/studies/{module}/runs/{runId}/frames/{index}'], ['studyMask','GET','/api/studies/{module}/runs/{runId}/masks/{index}'],
+  ['studyProbe','GET','/api/studies/{module}/runs/{runId}/probe?nodes={nodes}'], ['studyInput','GET','/api/studies/{module}/runs/{runId}/input'],
   ['thermoProbe','GET','/api/thermo-runs/{runId}/probe?nodes={nodes}'], ['thermoInput','GET','/api/thermo-runs/{runId}/input'],
-  // Run control for deformation, blast2d, blast3d, fsi and dynamics requests (see runControl below).
+  // Run control for every module listed in runControl.modules.
   ['specialtyRuns','GET','/api/specialty-runs'], ['specialtyPauseAll','POST','/api/specialty-runs/pause'],
   ['specialtyResumeAll','POST','/api/specialty-runs/resume'], ['specialtyRun','GET','/api/specialty-runs/{runId}'],
   ['specialtyPause','POST','/api/specialty-runs/{runId}/pause'], ['specialtyResume','POST','/api/specialty-runs/{runId}/resume'],
@@ -44,7 +51,8 @@ const operations = [
 ].map(([name,method,path])=>({name,method,path}));
 // How callers drive long calculations through the run-control operations.
 const runControl = {
-  modules: {deformation:'/api/deformation-runs', blast2d:'/api/blast-runs', blast3d:'/api/blast3d-runs', fsi:'/api/fsi-runs', dynamics:'/api/dynamics-runs', thermo:'/api/thermo-runs'},
+  modules: {deformation:'/api/deformation-runs', blast2d:'/api/blast-runs', blast3d:'/api/blast3d-runs', fsi:'/api/fsi-runs', dynamics:'/api/dynamics-runs', thermo:'/api/thermo-runs',
+    ...Object.fromEntries(studyModules.map(id=>[id,`/api/studies/${id}/runs`]))},
   modes: {
     wait: 'plain POST; the JSON response arrives when the run ends; header X-Specialty-Run-Id names the run',
     stream: 'Accept: application/x-ndjson; progress / run-state lines, then one result or error line',
@@ -58,6 +66,8 @@ const runControl = {
   states: ['running','pausing','paused','finished','failed','cancelled'],
   finishedRunsKeptMs: 2*60*60*1000
 };
+// Linear static analyses answer directly: no progress stream, pause or background mode.
+const staticModules = {static2d:'/api/calculation-runs', static3d:'/api/solid3d/solve'};
 const features = ['run-list','pause','resume','pause-all','cancel','detach','events','result','checkpoints'];
 let engine=null, starting=null;
 function closeEngine() {
@@ -262,7 +272,15 @@ function parseCliArgs(argv) {
       options.port = p;
     } else if (arg === '--url') {
       options.url = next('--url');
-    } else if (arg === '--runs' || arg === '--checkpoints') {
+    } else if (arg === '--run') {
+      const module = next(arg);
+      if (!runControl.modules[module] && !staticModules[module]) throw Error(`未知的计算模块：${module}（可用：${[...Object.keys(staticModules), ...Object.keys(runControl.modules)].join('、')}）。`);
+      setCommand(options, {action:'run', target:module});
+    } else if (arg === '--input' || arg === '--output' || arg === '--label') {
+      options[arg.slice(2)] = next(arg);
+    } else if (arg === '--detach') {
+      options.detach = true;
+    } else if (arg === '--runs' || arg === '--checkpoints' || arg === '--status') {
       setCommand(options, {action:arg.slice(2)});
     } else if (['--pause','--resume','--cancel','--result'].includes(arg)) {
       const target = next(arg).toLowerCase();
@@ -271,6 +289,11 @@ function parseCliArgs(argv) {
       setCommand(options, {action:arg.slice(2), target});
     } else throw Error(`未知参数：${argv[i]}`);
   }
+  const running = options.command?.action === 'run';
+  if (running && !options.input) throw Error('--run 需要用 --input 指定请求文件（JSON，- 表示标准输入）。');
+  if (!running && ['input','label','detach'].some(key => options[key] !== undefined)) throw Error('--input、--label 和 --detach 只用于 --run。');
+  if (options.output !== undefined && !running && options.command?.action !== 'result') throw Error('--output 只用于 --run 和 --result。');
+  if (running && options.detach && (staticModules[options.command.target] || options.output !== undefined)) throw Error('静力计算和 --output 不能与 --detach 同时使用。');
   if (options.command && (options.all || options.urlOnly || options.portOnly)) throw Error('任务控制命令不能与 --all、--url-only 或 --port-only 同时使用。');
   return options;
 }
@@ -278,6 +301,45 @@ const runIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{
 function setCommand(options, command) {
   if (options.command) throw Error('一次只能执行一个任务控制命令。');
   options.command = command;
+}
+
+// Submits one calculation from a request file and follows it to the end. Progress
+// goes to stderr (one JSON line per whole percent), the result to stdout or --output.
+async function submitRun(serviceUrl, module, {input, detach = false, label = ''}, onProgress = () => {}) {
+  let text;
+  if (input === '-') { const parts = []; for await (const part of process.stdin) parts.push(part); text = Buffer.concat(parts).toString('utf8'); }
+  else text = await fs.readFile(input, 'utf8');
+  text = text.replace(/^\uFEFF/, '');
+  try { JSON.parse(text); } catch { throw Error(`请求文件不是有效的 JSON：${input}`); }
+  const direct = staticModules[module];
+  const response = await fetch(new URL(direct || runControl.modules[module], serviceUrl), {method:'POST', body:text, redirect:'error', headers:{
+    'Content-Type':'application/json', ...(direct ? {} : detach ? {'X-Tensora-Detach':'1'} : {Accept:'application/x-ndjson'}),
+    ...(label ? {'X-Tensora-Run-Label':encodeURIComponent(label)} : {})}});
+  if (direct || detach || !response.ok) {
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || data.stderr || `HTTP ${response.status}`);
+    return data;
+  }
+  let pending = '', outcome = null, percent = -1;
+  const decoder = new TextDecoder();
+  const consume = line => {
+    if (!line.trim()) return;
+    const message = JSON.parse(line);
+    if (message.type === 'result' || message.type === 'error') outcome = message;
+    else if (message.type === 'progress') {
+      const now = Math.floor((message.fraction || 0) * 100);
+      if (now !== percent || message.phase !== consume.phase) { percent = now; consume.phase = message.phase; onProgress({phase:message.phase, percent:now, elapsedMs:message.elapsedMs}); }
+    }
+  };
+  for await (const chunk of response.body) {
+    const lines = (pending + decoder.decode(chunk, {stream:true})).split('\n');
+    pending = lines.pop();
+    lines.forEach(consume);
+  }
+  consume(pending + decoder.decode());
+  if (!outcome) throw Error('计算进度连接中断。');
+  if (outcome.type === 'error') throw Error(outcome.error);
+  return outcome.result ?? outcome.history;
 }
 
 // Run-control commands of the CLI. Exit code of --result: 0 finished, 2 still running, 1 failed or cancelled.
@@ -291,6 +353,7 @@ async function runCommand(serviceUrl, {action, target}) {
   };
   const root = '/api/specialty-runs';
   // Pausing waits for the solver's restart file, which can take a while for large models.
+  if (action === 'status') return {output:(await call('GET', '/api/server-info')).data};
   if (action === 'runs') return {output:(await call('GET', root)).data};
   if (action === 'checkpoints') return {output:(await call('GET', '/api/checkpoints')).data};
   if (action === 'pause' || action === 'resume')
@@ -314,6 +377,12 @@ if (require.main === module) {
         '  --all                  扫描并列出本安装目录所有在线的桌面与后台实例',
         '  --url-only             仅输出服务根地址（便于脚本赋值）',
         '  --port-only            仅输出端口号',
+        '  --status               输出服务状态：端口来源、运行时间、各求解器是否就绪、正在进行的任务数',
+        '提交计算（可与 --instance / --desktop / --port / --url 组合）：',
+        '  --run <模块> --input <请求.json> [--output <结果.json>] [--label <名称>] [--detach]',
+        '                         请求内容与对应 HTTP 接口相同；进度写到标准错误，结果写到标准输出或 --output；',
+        '                         --detach 立即返回任务号，计算留在后台。',
+        `                         模块：${[...Object.keys(staticModules), ...Object.keys(runControl.modules)].join(' ')}`,
         '计算任务控制（可与 --instance / --desktop / --port / --url 组合）：',
         '  --runs                 列出正在进行和最近在后台完成的计算任务',
         '  --pause <任务号|all>   暂停一个或全部计算（能写检查点的求解器会先写检查点）',
@@ -325,8 +394,24 @@ if (require.main === module) {
       return;
     }
     const info = await detect(options);
+    if (options.command?.action === 'run') {
+      let result;
+      try { result = await submitRun(info.serviceUrl, options.command.target, options, progress => console.error(JSON.stringify(progress))); }
+      catch (error) { console.error(JSON.stringify({ready:true,error:'run_failed',message:error.message})); process.exitCode = 1; return; }
+      if (options.output !== undefined) {
+        await fs.writeFile(options.output, JSON.stringify(result));
+        console.log(JSON.stringify({ok:true, module:options.command.target, output:path.resolve(options.output), runId:result?.runId, completed:result?.completed !== false}));
+      } else console.log(JSON.stringify(result));
+      if (result?.completed === false) process.exitCode = 1;
+      return;
+    }
     if (options.command) {
       const {output, exitCode = 0} = await runCommand(info.serviceUrl, options.command);
+      if (options.output !== undefined && exitCode === 0) {
+        await fs.writeFile(options.output, JSON.stringify(output.result ?? output));
+        console.log(JSON.stringify({ok:true, runId:options.command.target, output:path.resolve(options.output)}));
+        return;
+      }
       console.log(JSON.stringify(output));
       process.exitCode = exitCode;
       return;
@@ -339,4 +424,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {discovery, detect, parseCliArgs, runCommand, closeEngine, operations, runControl, features};
+module.exports = {discovery, detect, parseCliArgs, runCommand, submitRun, closeEngine, operations, runControl, features};

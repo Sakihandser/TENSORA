@@ -1,0 +1,527 @@
+{
+  "version": 1,
+  "module": "seepage",
+  "revision": 1,
+  "updatedAt": "2026-12-23T00:00:00.000Z",
+  "materials": [
+    {
+      "id": "seepage-sand",
+      "name": "砂土",
+      "nameEn": "Sand",
+      "category": "sand",
+      "color": "#d8c08a",
+      "values": {
+        "conductivity": 0.0000825,
+        "porosity": 0.43,
+        "storage": 0.0248,
+        "biot": 1,
+        "elasticModulus": 0.03,
+        "poissonRatio": 0.3
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）；弹性参数取 Das（1994）所列范围的中值，见 FLAC3D 手册",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class); elastic constants: middle of the ranges of Das (1994) given in the FLAC3D manual",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 29.7 cm/h。弹性模量为范围中值，变化可达数倍，沉降计算应采用现场或室内试验值。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 29.7 cm/h. The modulus is the middle of a wide range; use test data for settlement. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-loamy-sand",
+      "name": "壤质砂土",
+      "nameEn": "Loamy sand",
+      "category": "sand",
+      "color": "#cfb57e",
+      "values": {
+        "conductivity": 0.0000405,
+        "porosity": 0.41,
+        "storage": 0.0371,
+        "biot": 1,
+        "elasticModulus": 0.02,
+        "poissonRatio": 0.3
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）；弹性参数取 Das（1994）所列范围的中值，见 FLAC3D 手册",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class); elastic constants: middle of the ranges of Das (1994) given in the FLAC3D manual",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 14.59 cm/h。弹性模量为范围中值，变化可达数倍，沉降计算应采用现场或室内试验值。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 14.59 cm/h. The modulus is the middle of a wide range; use test data for settlement. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-sandy-loam",
+      "name": "砂质壤土",
+      "nameEn": "Sandy loam",
+      "category": "silt",
+      "color": "#c4a873",
+      "values": {
+        "conductivity": 0.0000123,
+        "porosity": 0.41,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 4.42 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 4.42 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-loam",
+      "name": "壤土",
+      "nameEn": "Loam",
+      "category": "silt",
+      "color": "#b39867",
+      "values": {
+        "conductivity": 0.00000289,
+        "porosity": 0.43,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 1.04 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 1.04 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-silt",
+      "name": "粉土",
+      "nameEn": "Silt",
+      "category": "silt",
+      "color": "#c2ad85",
+      "values": {
+        "conductivity": 6.94e-7,
+        "porosity": 0.46,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 0.25 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 0.25 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-silt-loam",
+      "name": "粉质壤土",
+      "nameEn": "Silt loam",
+      "category": "silt",
+      "color": "#b8a27a",
+      "values": {
+        "conductivity": 0.00000125,
+        "porosity": 0.45,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 0.45 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 0.45 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-sandy-clay-loam",
+      "name": "砂质黏壤土",
+      "nameEn": "Sandy clay loam",
+      "category": "silt",
+      "color": "#a98a5f",
+      "values": {
+        "conductivity": 0.00000364,
+        "porosity": 0.39,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 1.31 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 1.31 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-clay-loam",
+      "name": "黏壤土",
+      "nameEn": "Clay loam",
+      "category": "clay",
+      "color": "#9c7c56",
+      "values": {
+        "conductivity": 7.22e-7,
+        "porosity": 0.41,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 0.26 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 0.26 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-silty-clay-loam",
+      "name": "粉质黏壤土",
+      "nameEn": "Silty clay loam",
+      "category": "clay",
+      "color": "#977955",
+      "values": {
+        "conductivity": 1.94e-7,
+        "porosity": 0.43,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 0.07 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 0.07 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-sandy-clay",
+      "name": "砂质黏土",
+      "nameEn": "Sandy clay",
+      "category": "clay",
+      "color": "#946f4c",
+      "values": {
+        "conductivity": 3.33e-7,
+        "porosity": 0.38,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 0.12 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 0.12 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-silty-clay",
+      "name": "粉质黏土",
+      "nameEn": "Silty clay",
+      "category": "clay",
+      "color": "#8a6748",
+      "values": {
+        "conductivity": 5.56e-8,
+        "porosity": 0.36,
+        "biot": 1
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class)",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 0.02 cm/h。该文献不含力学参数，固结计算的弹性模量沿用基础材料，须按土类修改。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 0.02 cm/h. The source has no mechanical data; consolidation uses the modulus of the base material, which must be adjusted to the soil. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-clay",
+      "name": "黏土",
+      "nameEn": "Clay",
+      "category": "clay",
+      "color": "#7e5c40",
+      "values": {
+        "conductivity": 5.56e-7,
+        "porosity": 0.38,
+        "storage": 0.0623,
+        "biot": 1,
+        "elasticModulus": 0.01,
+        "poissonRatio": 0.35
+      },
+      "basis": "primary",
+      "source": "Carsel & Parrish, Water Resources Research 24(5), 1988，表 2、表 4（各质地类别均值）；弹性参数取 Das（1994）所列范围的中值，见 FLAC3D 手册",
+      "sourceEn": "Carsel & Parrish, Water Resources Research 24(5), 1988, Tables 2 and 4 (means per texture class); elastic constants: middle of the ranges of Das (1994) given in the FLAC3D manual",
+      "sourceUrl": "https://doi.org/10.1029/WR024i005p00755",
+      "notes": "饱和渗透系数 0.2 cm/h。弹性模量为范围中值，变化可达数倍，沉降计算应采用现场或室内试验值。同类土的渗透系数可相差一个数量级以上。",
+      "notesEn": "Saturated conductivity 0.2 cm/h. The modulus is the middle of a wide range; use test data for settlement. Conductivity of one soil class varies by more than an order of magnitude.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-gravel",
+      "name": "砾石",
+      "nameEn": "Gravel",
+      "category": "sand",
+      "color": "#b9b1a0",
+      "values": {
+        "conductivity": 0.001,
+        "porosity": 0.35,
+        "storage": 0.00694,
+        "biot": 1,
+        "elasticModulus": 0.12,
+        "poissonRatio": 0.25
+      },
+      "basis": "typical",
+      "source": "Some Useful Numbers（宾夕法尼亚州立大学岩土教学资料）范围中值",
+      "sourceEn": "Some Useful Numbers (Penn State geotechnical course notes), middle of the range",
+      "sourceUrl": "https://cpb-us-e1.wpmucdn.com/sites.psu.edu/dist/1/57960/files/2016/10/Some-Useful-Numbers-1g1rkuu.pdf",
+      "notes": "渗透系数范围 10⁻⁴～10⁻² m/s，弹性模量范围 70～170 MPa。",
+      "notesEn": "Conductivity range 10⁻⁴–10⁻² m/s, modulus range 70–170 MPa.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-soft-clay",
+      "name": "软黏土",
+      "nameEn": "Soft clay",
+      "category": "clay",
+      "color": "#6f5038",
+      "values": {
+        "conductivity": 3e-10,
+        "porosity": 0.5,
+        "storage": 0.36,
+        "biot": 1,
+        "elasticModulus": 0.0025,
+        "poissonRatio": 0.2
+      },
+      "basis": "typical",
+      "source": "Some Useful Numbers（宾夕法尼亚州立大学岩土教学资料）范围中值；弹性参数取 Das（1994）所列范围的中值，见 FLAC3D 手册",
+      "sourceEn": "Some Useful Numbers (Penn State geotechnical course notes), middle of the range; elastic constants: middle of the ranges of Das (1994) given in the FLAC3D manual",
+      "sourceUrl": "https://cpb-us-e1.wpmucdn.com/sites.psu.edu/dist/1/57960/files/2016/10/Some-Useful-Numbers-1g1rkuu.pdf",
+      "notes": "渗透系数范围 10⁻¹¹～10⁻⁸ m/s，弹性模量范围 2～3 MPa。",
+      "notesEn": "Conductivity range 10⁻¹¹–10⁻⁸ m/s, modulus range 2–3 MPa.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-stiff-clay",
+      "name": "硬黏土",
+      "nameEn": "Stiff clay",
+      "category": "clay",
+      "color": "#664a35",
+      "values": {
+        "conductivity": 3e-10,
+        "porosity": 0.4,
+        "storage": 0.0623,
+        "biot": 1,
+        "elasticModulus": 0.01,
+        "poissonRatio": 0.35
+      },
+      "basis": "typical",
+      "source": "Some Useful Numbers（宾夕法尼亚州立大学岩土教学资料）范围中值；弹性参数取 Das（1994）所列范围的中值，见 FLAC3D 手册",
+      "sourceEn": "Some Useful Numbers (Penn State geotechnical course notes), middle of the range; elastic constants: middle of the ranges of Das (1994) given in the FLAC3D manual",
+      "sourceUrl": "https://cpb-us-e1.wpmucdn.com/sites.psu.edu/dist/1/57960/files/2016/10/Some-Useful-Numbers-1g1rkuu.pdf",
+      "notes": "渗透系数范围 10⁻¹¹～10⁻⁸ m/s，弹性模量范围 6～14 MPa。",
+      "notesEn": "Conductivity range 10⁻¹¹–10⁻⁸ m/s, modulus range 6–14 MPa.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-berea",
+      "name": "Berea 砂岩",
+      "nameEn": "Berea sandstone",
+      "category": "rock",
+      "color": "#c9b18c",
+      "values": {
+        "conductivity": 0.00000183,
+        "porosity": 0.19,
+        "storage": 0.0000625,
+        "biot": 0.79,
+        "elasticModulus": 14.4,
+        "poissonRatio": 0.2
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 6 GPa、泊松比 0.2 和固有渗透率 1.87e-13 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 6 GPa, Poisson ratio 0.2 and permeability 1.87e-13 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-boise",
+      "name": "Boise 砂岩",
+      "nameEn": "Boise sandstone",
+      "category": "rock",
+      "color": "#d2bb95",
+      "values": {
+        "conductivity": 0.00000771,
+        "porosity": 0.26,
+        "storage": 0.000098,
+        "biot": 0.85,
+        "elasticModulus": 9.66,
+        "poissonRatio": 0.15
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 4.2 GPa、泊松比 0.15 和固有渗透率 7.89e-13 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 4.2 GPa, Poisson ratio 0.15 and permeability 7.89e-13 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-ohio",
+      "name": "Ohio 砂岩",
+      "nameEn": "Ohio sandstone",
+      "category": "rock",
+      "color": "#c1a881",
+      "values": {
+        "conductivity": 5.4e-8,
+        "porosity": 0.19,
+        "storage": 0.0000576,
+        "biot": 0.74,
+        "elasticModulus": 16,
+        "poissonRatio": 0.18
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 6.8 GPa、泊松比 0.18 和固有渗透率 5.53e-15 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 6.8 GPa, Poisson ratio 0.18 and permeability 5.53e-15 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-pecos",
+      "name": "Pecos 砂岩",
+      "nameEn": "Pecos sandstone",
+      "category": "rock",
+      "color": "#b99f79",
+      "values": {
+        "conductivity": 7.71e-9,
+        "porosity": 0.2,
+        "storage": 0.0000685,
+        "biot": 0.83,
+        "elasticModulus": 13.7,
+        "poissonRatio": 0.16
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 5.9 GPa、泊松比 0.16 和固有渗透率 7.89e-16 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 5.9 GPa, Poisson ratio 0.16 and permeability 7.89e-16 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-weber",
+      "name": "Weber 砂岩",
+      "nameEn": "Weber sandstone",
+      "category": "rock",
+      "color": "#af9772",
+      "values": {
+        "conductivity": 9.64e-9,
+        "porosity": 0.06,
+        "storage": 0.0000343,
+        "biot": 0.64,
+        "elasticModulus": 27.6,
+        "poissonRatio": 0.15
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 12 GPa、泊松比 0.15 和固有渗透率 9.87e-16 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 12 GPa, Poisson ratio 0.15 and permeability 9.87e-16 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-ruhr",
+      "name": "Ruhr 砂岩",
+      "nameEn": "Ruhr sandstone",
+      "category": "rock",
+      "color": "#a68e6b",
+      "values": {
+        "conductivity": 1.92e-9,
+        "porosity": 0.02,
+        "storage": 0.0000332,
+        "biot": 0.65,
+        "elasticModulus": 29.1,
+        "poissonRatio": 0.12
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 13 GPa、泊松比 0.12 和固有渗透率 1.97e-16 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 13 GPa, Poisson ratio 0.12 and permeability 1.97e-16 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-tennessee",
+      "name": "Tennessee 大理岩",
+      "nameEn": "Tennessee marble",
+      "category": "rock",
+      "color": "#d9d5cc",
+      "values": {
+        "conductivity": 9.64e-12,
+        "porosity": 0.02,
+        "storage": 0.0000139,
+        "biot": 0.19,
+        "elasticModulus": 60,
+        "poissonRatio": 0.25
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 24 GPa、泊松比 0.25 和固有渗透率 9.87e-19 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 24 GPa, Poisson ratio 0.25 and permeability 9.87e-19 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-charcoal",
+      "name": "Charcoal 花岗岩",
+      "nameEn": "Charcoal granite",
+      "category": "rock",
+      "color": "#8f8b88",
+      "values": {
+        "conductivity": 9.64e-12,
+        "porosity": 0.02,
+        "storage": 0.0000166,
+        "biot": 0.27,
+        "elasticModulus": 48.3,
+        "poissonRatio": 0.27
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 19 GPa、泊松比 0.27 和固有渗透率 9.87e-19 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 19 GPa, Poisson ratio 0.27 and permeability 9.87e-19 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-westerly",
+      "name": "Westerly 花岗岩",
+      "nameEn": "Westerly granite",
+      "category": "rock",
+      "color": "#a39b95",
+      "values": {
+        "conductivity": 3.85e-11,
+        "porosity": 0.01,
+        "storage": 0.0000222,
+        "biot": 0.47,
+        "elasticModulus": 37.5,
+        "poissonRatio": 0.25
+      },
+      "basis": "derived",
+      "source": "Detournay & Cheng（1993）孔隙弹性参数表，转引自 Scientific Reports 2022",
+      "sourceEn": "Detournay & Cheng (1993), table of poroelastic constants, as cited in Scientific Reports 2022",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9243251/",
+      "notes": "由剪切模量 15 GPa、泊松比 0.25 和固有渗透率 3.94e-18 m² 换算（20 °C 水）。转引表中以 m² 表示的渗透率比以毫达西表示的原值小 1000 倍，此处按毫达西原值换算。完整岩样参数，不含裂隙影响。",
+      "notesEn": "Converted from a shear modulus of 15 GPa, Poisson ratio 0.25 and permeability 3.94e-18 m² (water at 20 °C). The reprinted column in m² is 1000 times smaller than the original in millidarcy, so the millidarcy values are used. Intact samples without fractures.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "seepage-concrete",
+      "name": "密实混凝土",
+      "nameEn": "Dense concrete",
+      "category": "other",
+      "color": "#a8a69c",
+      "values": {
+        "conductivity": 1e-11,
+        "porosity": 0.12,
+        "biot": 0.6
+      },
+      "basis": "typical",
+      "source": "工程常用量级",
+      "sourceEn": "Usual order of magnitude in practice",
+      "notes": "渗透系数与水胶比、龄期和裂缝密切相关，坝体分析应采用抗渗试验值；弹性模量沿用基础材料。",
+      "notesEn": "Conductivity depends strongly on water-binder ratio, age and cracks; use test values for dams. The modulus of the base material is used.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    }
+  ]
+}

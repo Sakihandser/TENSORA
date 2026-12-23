@@ -82,6 +82,7 @@ function restoreDrawingDraft() {
   clearDrawingRecoveryOffer();
   try {
     scene = normalizeScene(restored.scene);
+    if(typeof resetStaticResultWorkspace==="function")resetStaticResultWorkspace();
     draft = restored.draft || null;
     activeTool = TOOL_LABELS[restored.activeTool] ? restored.activeTool : 'select';
     constructionMode = Boolean(restored.constructionMode);

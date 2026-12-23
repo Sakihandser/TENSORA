@@ -31,8 +31,19 @@ namespace FemDesktop {
         public string InstanceName;
         public int? Port;
         public int? PortRange;
+        public string AllowOrigin;
+        public string PortFile;
     }
     public static class Launcher {
+        // Ports Chromium refuses to open (same list as service-control.js; TENSORA_PORT_SOURCE tells the
+        // server whether PORT was chosen by the user or is only the remembered / default port).
+        static readonly HashSet<int> UnsafePorts = new HashSet<int> { 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080 };
+        public static bool IsUsablePort(int port) { return port >= 1024 && port <= 65535 && !UnsafePorts.Contains(port); }
+        public static string PortSource(LaunchOptions opt, string envPort) {
+            int p;
+            bool env = !string.IsNullOrWhiteSpace(envPort) && Int32.TryParse(envPort.Trim(), out p) && (p == 0 || IsUsablePort(p));
+            return opt.Port.HasValue || env ? "explicit" : "default";
+        }
         public static bool IsValidInstanceName(string name) {
             if (string.IsNullOrEmpty(name) || name.Length > 32) return false;
             foreach (char c in name) {
@@ -70,6 +81,7 @@ namespace FemDesktop {
                     string raw = nextValue(arg);
                     if (!Int32.TryParse(raw, out p) || (p != 0 && (p < 1024 || p > 65535)))
                         throw new ArgumentException("端口无效：" + raw + "（允许 0 自动分配，或 1024–65535）。");
+                    if (p != 0 && !IsUsablePort(p)) throw new ArgumentException("浏览器禁止访问端口 " + p + "，请选择其他端口。");
                     opt.Port = p;
                 }
                 else if (arg == "--port-range" || arg == "--max-port-attempts") {
@@ -78,6 +90,14 @@ namespace FemDesktop {
                     if (!Int32.TryParse(raw, out r) || r < 0 || r > 1000)
                         throw new ArgumentException("端口尝试范围无效：" + raw + "（允许 0–1000）。");
                     opt.PortRange = r;
+                }
+                else if (arg == "--allow-origin") {
+                    string origin = nextValue("--allow-origin");
+                    opt.AllowOrigin = string.IsNullOrEmpty(opt.AllowOrigin) ? origin : opt.AllowOrigin + "," + origin;
+                }
+                else if (arg == "--port-file") {
+                    opt.PortFile = nextValue("--port-file");
+                    if (string.IsNullOrWhiteSpace(opt.PortFile)) throw new ArgumentException("--port-file 需要输出文件路径。");
                 }
                 else if (arg == "--instance") {
                     string name = nextValue("--instance");
@@ -94,9 +114,9 @@ namespace FemDesktop {
         public static int ResolveStartPort(LaunchOptions opt, string envPort, string portFile) {
             if (opt.Port.HasValue) return opt.Port.Value;
             int p;
-            if (!string.IsNullOrWhiteSpace(envPort) && Int32.TryParse(envPort.Trim(), out p) && (p == 0 || (p >= 1024 && p <= 65535)))
+            if (!string.IsNullOrWhiteSpace(envPort) && Int32.TryParse(envPort.Trim(), out p) && (p == 0 || IsUsablePort(p)))
                 return p;
-            if (!string.IsNullOrEmpty(portFile) && File.Exists(portFile) && Int32.TryParse(File.ReadAllText(portFile).Trim(), out p) && p >= 1024 && p <= 65535)
+            if (!string.IsNullOrEmpty(portFile) && File.Exists(portFile) && Int32.TryParse(File.ReadAllText(portFile).Trim(), out p) && IsUsablePort(p))
                 return p;
             return opt.Headless ? 5183 : 5173;
         }
@@ -212,11 +232,14 @@ namespace FemDesktop {
                     "TENSORA 启动参数：\n" +
                     "  --port <N> / -p <N>     指定端口（0 为系统自动分配，或 1024–65535）\n" +
                     "  --strict-port           端口被占用时直接报错，不自动顺延\n" +
-                    "  --port-range <N>        端口冲突时最多向后顺延尝试 N 个端口（0–1000，默认 20）\n" +
+                    "  --port-range <N>        端口冲突时最多向后顺延尝试 N 个端口（0–1000，默认 20），仍无可用端口时由系统分配\n" +
+                    "  --port-file <路径>      将实际绑定的端口写入指定文件，便于脚本读取\n" +
+                    "  --allow-origin <来源>   允许其他网页来源调用接口（如 http://localhost:3000，逗号分隔）\n" +
                     "  --headless              以无窗口后台 HTTP 服务模式启动（默认端口 5183）\n" +
                     "  --stop-headless         停止当前安装目录（或指定实例）的后台服务\n" +
                     "  --instance <名称>       使用独立实例标识与配置目录，允许并发运行多实例\n" +
-                    "  --diagnose <路径>       输出只读运行环境诊断 JSON\n";
+                    "  --diagnose <路径>       输出只读运行环境诊断 JSON\n\n" +
+                    "未指定端口时，采用软件“计算服务”面板中保存的启动端口。\n";
                 MessageBox.Show(help, "TENSORA", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return 0;
             }
@@ -305,6 +328,9 @@ namespace FemDesktop {
                 server.StartInfo.EnvironmentVariables["FEM_OPEN_BROWSER"] = "0";
                 server.StartInfo.EnvironmentVariables["FEM_DESKTOP"] = "1";
                 server.StartInfo.EnvironmentVariables["TENSORA_INSTANCE"] = string.IsNullOrEmpty(opt.InstanceName) ? (headless ? "default" : "desktop") : opt.InstanceName;
+                server.StartInfo.EnvironmentVariables["TENSORA_PORT_SOURCE"] = PortSource(opt, Environment.GetEnvironmentVariable("PORT"));
+                if (!string.IsNullOrEmpty(opt.AllowOrigin)) server.StartInfo.EnvironmentVariables["TENSORA_ALLOW_ORIGIN"] = opt.AllowOrigin;
+                if (!string.IsNullOrEmpty(opt.PortFile)) server.StartInfo.EnvironmentVariables["TENSORA_PORT_FILE"] = System.IO.Path.GetFullPath(opt.PortFile);
                 if (opt.StrictPort) server.StartInfo.EnvironmentVariables["TENSORA_STRICT_PORT"] = "1";
                 if (opt.PortRange.HasValue) server.StartInfo.EnvironmentVariables["TENSORA_PORT_ATTEMPTS"] = opt.PortRange.Value.ToString();
                 if (headless) {

@@ -58,6 +58,7 @@ async function setDynamicsResult(summary){
   renderDynamicsThermalMetrics();
   renderDynamicsModeTable();
   $dyn('dynRunInfo').textContent=DynamicsUI.runInfo(summary);
+  window.tensoraStudies?.offer('dynamics',2,summary);
   const notice=$dyn('dynResultNotice');notice.textContent=summary.termination?.message||'';notice.hidden=!notice.textContent;
   $dyn('dynProbeClear').disabled=true;$dyn('dynProbeCanvas').hidden=true;
   $dyn('dynProbeInfo').textContent='单击云图中的位置选择最近节点，显示该节点所选结果场随时间、频率或模态的变化。';
@@ -68,7 +69,7 @@ function clearDynamicsResult(){
   gpuMeshRenderer.release(dynamicsResult);
   stopDynamicsPlayback();dynamicsTicket++;dynamicsResult=null;dynamicsFrame=null;dynamicsProbe=null;dynamicsFrameCache.clear();
   $dyn('dynField').replaceChildren();$dyn('dynCurve').replaceChildren();$dyn('dynRunInfo').textContent='';
-  $dyn('dynModeCard').hidden=true;$dyn('dynResultNotice').hidden=true;
+  $dyn('dynModeCard').hidden=true;$dyn('dynResultNotice').hidden=true;window.tensoraStudies?.offer('dynamics',2,null);
   renderDynamicsThermalMetrics();
   syncDynamicsFrameControls();renderDynamicsResults();
 }

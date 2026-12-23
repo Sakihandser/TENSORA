@@ -29,8 +29,10 @@
     {key:'dynamics',label:'结构动力学',page:'dynamics'},
     {key:'deformation',label:'损伤变形',page:'deformation'},
     {key:'blast',label:'爆破模拟',page:'blast'},
+    ...(window.StudyRegistry?.MODULES||[]).map(m=>({key:m.id,label:m.name[0],page:`study-${m.id}`,study:true})),
     {key:'solid3d',label:'三维计算',page:'calculation'}
   ];
+  const isStudy=key=>SPECIALTY_MODULES.some(m=>m.study&&m.key===key);
 
   const lastThermoRuns={2:null,3:null};
   let syncingCouplings=false;
@@ -48,6 +50,7 @@
 
   function setModuleEnabled(key,enabled){
     const next=Boolean(enabled);
+    if(isStudy(key)){window.tensoraStudies?.setEnabled(key,next);return;}
     if(key==='fsi'&&typeof setFsiEnabled==='function'){setFsiEnabled(next);return;}
     if(key==='thermo'&&typeof setThermoEnabled==='function'){setThermoEnabled(next);return;}
     if(key==='dynamics'&&typeof setDynamicsEnabled==='function'){setDynamicsEnabled(next);return;}
@@ -60,7 +63,7 @@
   }
 
   function anyPhysicsSpecialtyEnabled(){
-    return ['fsi','thermo','dynamics','deformation','blast'].some(moduleEnabled);
+    return SPECIALTY_MODULES.some(m=>m.key!=='solid3d'&&moduleEnabled(m.key));
   }
 
   function activeCouplings(){
@@ -121,7 +124,7 @@
       if(active.length)statusBadge.textContent=active.map(c=>c.shortName).join(' · ');
       else{
         const on=SPECIALTY_MODULES.filter(m=>m.key!=='solid3d'&&moduleEnabled(m.key)).map(m=>m.label);
-        statusBadge.textContent=on.length?`基础 + ${on.join(' · ')}`:'基础静力学';
+        statusBadge.textContent=on.length>3?`基础 + ${on.length} 个专业模块`:on.length?`基础 + ${on.join(' · ')}`:'基础静力学';
       }
       statusBadge.classList.toggle('is-coupled',active.length>0);
     }
@@ -336,7 +339,7 @@
   function resetToBasic(){
     const menu=document.getElementById('professionalMenu');
     if(menu)menu.open=false;
-    for(const key of ['fsi','dynamics','thermo','deformation','blast']){
+    for(const key of ['fsi','dynamics','thermo','deformation','blast',...SPECIALTY_MODULES.filter(m=>m.study).map(m=>m.key)]){
       if(moduleEnabled(key))setModuleEnabled(key,false);
     }
     syncMultiphysicsUI();
@@ -486,6 +489,7 @@
     analyzeBoundaryLayer,
     wire:wireMultiphysicsControls,
     setLastThermoRun(dim,summary){
+      window.tensoraStudies?.offer('thermo',dim===3?3:2,summary||null);
       lastThermoRuns[dim===3?3:2]=summary?{
         runId:summary.runId,dimension:dim===3?3:2,nodeCount:summary.nodeCount,
         frames:summary.frames?.length||1,

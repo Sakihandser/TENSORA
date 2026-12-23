@@ -53,18 +53,21 @@ function closeShapeEditor() {
 
 function drawShapePreview() {
   if (!shapePreview || !shapeDialog.open) return;
-  const { geometry } = shapePreview;
+  const { geometry, parameters } = shapePreview;
   ctx.save();
   ctx.strokeStyle = "#007c89";
   ctx.fillStyle = "rgba(0, 124, 137, 0.12)";
   ctx.lineWidth = 2;
-  ctx.setLineDash([7, 4]);
+  // At high zoom a dashed outline can generate millions of invisible segments.
+  const span = parameters.type === 'circle' ? 2 * parameters.radius : Math.max(parameters.width, parameters.height);
+  if (span * view.scale < 16 * Math.max(view.width, view.height)) ctx.setLineDash([7, 4]);
   ctx.beginPath();
   for (const boundary of geometry.boundaries) {
     const start = geometry.vertices[boundary.start];
     const end = geometry.vertices[boundary.end];
-    for (let i = 0; i <= 48; i++) {
-      const t = i / 48;
+    const steps = boundary.type === 'line' ? 1 : 48;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
       const point = boundary.type === "line" ? lerpPoint(start, end, t)
         : boundary.type === "arc" ? arcPoint(start, boundary.controls[0], end, t)
         : rationalQuadraticPoint(start, boundary.controls[0], end, t);

@@ -1093,11 +1093,12 @@ function assembleChtFrame(model,inputs,{flowVtk,flowRestart,solidVtks,solidResta
     if(valid){
       qAvg/=valid;tAvg/=face.length;
       intArea+=area;
-      intHeatRate+=Math.abs(qAvg)*area;
+      intHeatRate+=qAvg*area;   // signed: heat entering and leaving the fluid cancel
       intTempSum+=tAvg*area;
       if(Math.abs(qAvg)>maxWallQ)maxWallQ=Math.abs(qAvg);
     }
   }
+  intHeatRate=Math.abs(intHeatRate);   // net heat exchanged over the interface
   let intTmin=Infinity,intTmax=-Infinity;
   for(const g of interfaceNodeSet){
     const fi=fZone.map.get(g);
@@ -1189,7 +1190,7 @@ async function su2Error(dir){
 const ROW=/^\|\s*(-?\d+)\|\s*(-?\d+)\|\s*([-+0-9.eE]+)\|\s*([-+0-9.eE]+)\|/;
 
 // ---------------------------------------------------------------- main runner
-async function runChtFtsi(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runsDirectory,prepareModel,pruneRuns}){
+async function runChtFtsi(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runsDirectory,prepareModel,pruneRuns,strength}){
   if(!existsSync(SU2))throw Error('项目内缺少 SU2 运行时，请恢复 third_party/su2/runtime-win-x64/SU2_CFD.exe。');
   const started=RunControl.now();
   const progress=(phase,fraction,extra={})=>onProgress?.({phase,fraction,elapsedMs:RunControl.now()-started,...extra});
@@ -1253,6 +1254,7 @@ async function runChtFtsi(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runs
       }
       await fs.writeFile(path.join(dir,`frame-${String(index).padStart(4,'0')}.bin`),Buffer.concat(present.map(k=>Buffer.from(fields[k].buffer))));
       frames.push({index,time,stats,thermal:kpi});
+      strength?.add(fields.vm,index,time);
     };
 
     for(let k=0;k<pairs.length;k++){
@@ -1305,7 +1307,7 @@ async function runChtFtsi(payload,{signal,onProgress,timeoutMs=2*60*60*1000,runs
       dimension:model.dimension,settings:resultSettings,meta:inputs.meta,
       thermal:lastThermalKpi,
       history:history.slice(-4000),completed:!termination,termination,
-      fields:present,nodeCount:model.nodes.length,frames,
+      fields:present,nodeCount:model.nodes.length,frames,strength:strength?.result(),
       elapsedMs:RunControl.now()-started,
       zones:{fluid:inputs.split.zones[0].nodes.length,solid:inputs.split.allSolid.nodes.length}
     };

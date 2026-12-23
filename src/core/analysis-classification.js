@@ -84,7 +84,7 @@ function getGeometryStateAtPoint(point, tolerance = DEFAULT_CLASSIFICATION_TOLER
     let curveDistance=Infinity;
     if(sampled){
       for(let i=1;i<sampled.points.length;i++)curveDistance=Math.min(curveDistance,distanceToSegment(point,sampled.points[i-1],sampled.points[i]));
-    }else curveDistance=distanceToCurveWorld(point,curve);
+    }else curveDistance=distanceToCurveWorld(point,curve,safeTolerance);
     if (curveDistance <= safeTolerance) {
       candidates.push({
         mechanicalState: normalizeMechanicalState(curve.mechanicalState),

@@ -448,6 +448,11 @@ test('2D Thermo-mechanical run hands off non-uniform temperature field into pre-
   assert.ok(dyn.thermalPrestress.tempMax>=139&&dyn.thermalPrestress.tempMax<=141);
   const m1=dyn.modes.find(m=>!m.rigid);
   assert.ok(m1.frequency<m1.coldFrequency,'non-uniform heating should soften fundamental frequency');
+  // The same number of nodes on a different beam must not reuse the thermal field.
+  await assert.rejects(DynamicsRunner.runDynamics({
+    model:build2dBeamModel({nx:10,ny:2,L:2.75}),
+    settings:{analysis:'modal',thermalPrestress:{enabled:true,source:'thermo-run',thermoRunId:thermo.runId}}
+  }),/网格.*不一致/);
 });
 
 // ------------------------------------------------------------------ 6. 3D Thermal Pre-stressed Modal
@@ -575,9 +580,9 @@ test('ideal-gas fluid card with buoyancy routes cleanly to variable-density INC_
 // ------------------------------------------------------------------ 7. Headless Browser UI E2E smoke test
 const browserCandidates=[
   process.env.TENSORA_TEST_BROWSER,
+  path.join(ROOT,'browser','chrome-win64','chrome.exe'),
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  path.join(ROOT,'browser','chrome-win64','chrome.exe')
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 ].filter(Boolean);
 const chromeExe=browserCandidates.find(p=>fs.existsSync(p))||'';
 function killTree(pid){
@@ -592,10 +597,18 @@ function killTree(pid){
 test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgraded libraries and EN/ZH toggle',
   {skip:!fs.existsSync(chromeExe),timeout:120000},async t=>{
   const work=await fsp.mkdtemp(path.join(os.tmpdir(),'tensora-mp-ui-'));
-  t.after(()=>fsp.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{}));
+  // Node runs after hooks in registration order. Close the browser before
+  // removing its profile, otherwise Windows can keep retrying locked files.
+  let browserProcess, socket;
+  t.after(async()=>{
+    socket?.close();
+    if(browserProcess?.exitCode===null)killTree(browserProcess.pid);
+    await delay(300);
+    await fsp.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+  });
   const server=spawn(process.execPath,['server.js'],{
     cwd:ROOT,windowsHide:true,
-    env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0'}
+    env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0',TENSORA_RECOVERY_DIR:path.join(work,'recovery')}
   });
   const serverClosed=new Promise(resolve=>server.once('close',resolve));
   t.after(async()=>{killTree(server.pid);await Promise.race([serverClosed,delay(2000)]);});
@@ -606,7 +619,7 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
   });
 
   const profileDir=path.join(work,'profile');
-  const child=spawn(chromeExe,[
+  browserProcess=spawn(chromeExe,[
     '--headless=new','--no-first-run','--no-default-browser-check','--no-proxy-server',
     '--use-gl=angle','--use-angle=swiftshader',
     '--disable-background-networking','--window-size=1500,1000',
@@ -630,7 +643,7 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
     await delay(100);
   }
   assert.ok(target,'CDP page target not found');
-  const ws=new WebSocket(target.webSocketDebuggerUrl);
+  const ws=socket=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   let seq=0;const pending=new Map(),errors=[];
   ws.onmessage=ev=>{
@@ -651,7 +664,7 @@ test('headless browser UI E2E verifies 1-tap multiphysics scenarios, demos, upgr
     pending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}});
     ws.send(JSON.stringify({id,method,params}));
   });
-  t.after(async()=>{try{ws.close();}catch{} killTree(child.pid);await delay(300);});
+
   await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
   const evaluate=async expr=>{
     const r=await send('Runtime.evaluate',{expression:expr,awaitPromise:true,returnByValue:true});

@@ -521,7 +521,7 @@ export function createThermoPanel(ctx){
   }
   async function exportRun(){
     const summary=run;
-    if(!summary)throw Error('还没有三维热力耦合结果。');
+    if(!summary)throw Error('暂无三维热力耦合结果。');
     const handle=await window.chooseExportFile(window.uiText('TENSORA-三维热力耦合结果.json'),'application/json','.json');
     if(!handle)return;
     await window.writeExportFile(handle,async writer=>{

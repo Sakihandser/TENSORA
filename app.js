@@ -6,10 +6,11 @@
 
 // 统一注册所有 DOM 事件监听。
 function wireEvents() {
-  window.tensora2dSketchSnapshot=()=>{
-    rebuildDerivedRegions();
+  window.tensora2dSketchSnapshot=(prepared=false)=>{
+    if(!prepared)rebuildDerivedRegions({markAnalysisNodePlacementStale:false,markAnalysisMeshStale:false});
     return (scene.regions||[]).filter(region=>Array.isArray(region.polygon)&&region.polygon.length>=3).map(region=>({
       id:region.id,
+      area:region.area,
       polygon:region.polygon.map(point=>[Number(point.x),Number(point.y)]),
       materialId:region.materialId||null,
       regionKind:region.regionKind||'structure'
@@ -33,10 +34,14 @@ function wireEvents() {
   initializeThermoLibrary();
   initializeThermo();
   initializeThermoResults();
+  window.tensoraStudies?.initialize();
   initializeMaterialBindings();
   initializePreflightPages();
   window.tensoraMultiphysics?.wire();
   document.getElementById("undoDrawing").addEventListener("click", undoDrawing);
+  document.getElementById("redoDrawing").addEventListener("click", redoDrawing);
+  document.getElementById("regionEditorKind").addEventListener("change", (event) => { if (selected?.type === "region") setRegionKind(selected.id, event.target.value); });
+  document.getElementById("regionEditorMaterial").addEventListener("change", (event) => { if (selected?.type === "region") assignMaterialToRegion(selected.id, event.target.value || null); });
   document.getElementById("constructionMode").addEventListener("change", (event) => setConstructionMode(event.target.checked));
   document.getElementById("convertConstruction").addEventListener("click", () => {
     const info = selectedGeometryInfo();
@@ -163,9 +168,11 @@ function wireEvents() {
     });
   });
   window.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.defaultPrevented || document.querySelector("dialog:modal")) return;
+    const drawingVisible = !document.getElementById("homePage").hidden;
     const tag = document.activeElement?.tagName?.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z" &&
-        currentPageKey() === "home" && !shapeDialog.open && !["input", "textarea", "select"].includes(tag) && !document.activeElement?.isContentEditable) {
+        drawingVisible && !shapeDialog.open && !["input", "textarea", "select"].includes(tag) && !document.activeElement?.isContentEditable) {
       event.preventDefault();
       undoDrawing();
       return;
@@ -186,7 +193,7 @@ function wireEvents() {
     }
     if (event.key === "Delete" || event.key === "Backspace") {
       const tag = document.activeElement?.tagName?.toLowerCase();
-      if (currentPageKey() === "home" && !shapeDialog.open && tag !== "input" && tag !== "textarea" && tag !== "select") {
+      if (drawingVisible && !shapeDialog.open && tag !== "input" && tag !== "textarea" && tag !== "select") {
         deleteSelected();
       }
     }

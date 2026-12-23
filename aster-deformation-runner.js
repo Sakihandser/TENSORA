@@ -183,4 +183,4 @@ async function runMazars(model,raw,{signal,onProgress,timeoutMs=30*60*1000}={}){
   return result;
 }
 
-module.exports={runMazars,prepareMazars};
+module.exports={runMazars,prepareMazars,nativeEnvironment,prepareNativeWork,nativePython,exportFile};

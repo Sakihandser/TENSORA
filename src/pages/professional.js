@@ -11,7 +11,7 @@ function isProfessionalCalculationEnabled(key) {
   if (key === "thermo") return typeof thermoEnabled !== "undefined" && thermoEnabled;
   if (key === "fsi") return typeof fsiEnabled !== "undefined" && fsiEnabled;
   if (key === "dynamics") return typeof dynamicsEnabled !== "undefined" && dynamicsEnabled;
-  return false;
+  return Boolean(window.tensoraStudies?.isEnabled(key));
 }
 
 function setBlastModuleEnabled(enabled, persist = true) {
@@ -70,6 +70,21 @@ function activateResultWorkspace(channel) {
   }
   resultViewButtons.forEach(button => button.classList.toggle("active", button.dataset.resultView === activeResultView));
   if (typeof syncResultProbePanel === "function") syncResultProbePanel();
+}
+
+// A replacement scene must not inherit the previous model's static result or its file.
+function resetStaticResultWorkspace() {
+  const data = activeResultChannel === 'static' ? calculationResultData : resultChannels.static?.data;
+  if (data && typeof gpuMeshRenderer !== 'undefined') gpuMeshRenderer.release?.(data);
+  resultChannels.static = null;
+  if (activeResultChannel === 'static') {
+    calculationResultData = null;
+    resetResultDeformationScale(null);
+    resultPanelCache = {};
+    resultLegendCache = {};
+    setResultStatus('暂无结果文件');
+    renderResultView();
+  }
 }
 
 function resetBlastResultWorkspace() {

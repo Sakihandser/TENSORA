@@ -38,6 +38,14 @@
 
 示例（回归测试）：0.4 m × 0.2 m × 0.04 m 容器中，0.1 m × 0.12 m 的水柱在重力作用下溃塌并冲向 x = 0.25 m 处根部固定的橡胶板（E = 5 MPa）。在 0.2 s 内，液体前锋从 x = 0.097 m 推进到 0.249 m 并被板挡住，板的 von Mises 应力在冲击时明显上升；粒子不穿入结构。铝板在同一工况下需要自动质量缩放（惯性放大约 9×10⁴ 倍），结果被标注为只适合准静态评估。SPH 压力含弱可压缩模型固有的数值波动，应结合时间平均或更细的粒子分辨率判断。
 
+## 结构材料库
+
+“流固耦合”设置页的“结构材料”为每种基础材料选择材料卡；默认使用在“材料绑定”页绑定的卡，也可改用其他卡或基础材料参数。材料卡提供弹性模量、泊松比、密度，以及许用应力或屈服强度，数据在 `studies/materials/fsi/library.json`，接口为 `/api/study-materials/fsi`。请求以 `settings.solidCards`（基础材料编号 → 材料卡或卡编号）传入，在 `fsi-materials.js` 中替换基础材料数值，对 SU2、MFEM、共轭传热 / 流-热-固和 SPH 均有效；流-热-固分析绑定了热力材料卡时，以热力材料卡为准。
+
+结果的 `strength` 给出各材料全部帧中的峰值 von Mises 应力、所在帧和利用率（优先与许用应力比较，其次为屈服强度）。结构求解仍为弹性：超过屈服强度后结果不再适用。脆性材料请按主应力校核。岩石、石膏等基础材料未绑定通用卡，沿用其自身的实测参数。
+
+The structural material library supplies E, ν, density and a strength limit for every FSI engine (`settings.solidCards`), and `strength` in the result reports the peak von Mises stress and its utilisation. The structure stays elastic, so results above yield no longer apply.
+
 ## 操作（二维）
 
 1. **结构绘制**：画出流体域（如矩形流道）和结构（如挡板、管壁）。结构区域用右键菜单分配基础材料；**未填充材料的区域默认按流体处理**。“外部空气”孔洞在流场中是刚性障碍物（无滑移壁面）。在结构边界上设置固定支撑（双向约束 → `MARKER_CLAMPED`；单向约束 → 对称 / 滚动支座）。

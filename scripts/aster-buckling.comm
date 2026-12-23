@@ -1,0 +1,51 @@
+# Thermal buckling: linear static thermal stress, then the eigenproblem
+# (K + lambda * Kg) x = 0 on the same quadratic solid mesh.
+import json
+from pathlib import Path
+from code_aster.Commands import *
+
+DEBUT()
+with open('fort.21', encoding='utf-8') as source:
+    request = json.load(source)
+
+mesh = LIRE_MAILLAGE(FORMAT='ASTER', UNITE=20)
+model = AFFE_MODELE(MAILLAGE=mesh, AFFE=_F(TOUT='OUI', PHENOMENE='MECANIQUE', MODELISATION='3D'))
+temperature = CREA_CHAMP(TYPE_CHAM='NOEU_TEMP_R', OPERATION='AFFE', MAILLAGE=mesh,
+                         AFFE=_F(TOUT='OUI', NOM_CMP='TEMP', VALE=request['reference']))
+temperature.setValues([float(value) for value in request['temperature']])
+if max(abs(a - b) for a, b in zip(temperature.getValues(), request['temperature'])) > 1e-6:
+    raise ValueError('Temperature field was not transferred correctly')
+
+materials = []
+for group, card in request['materials'].items():
+    material = DEFI_MATERIAU(ELAS=_F(E=card['E'], NU=card['nu'], ALPHA=card['alpha']))
+    materials.append(_F(GROUP_MA=group, MATER=material))
+assigned = AFFE_MATERIAU(
+    MAILLAGE=mesh, AFFE=tuple(materials),
+    AFFE_VARC=_F(TOUT='OUI', NOM_VARC='TEMP', CHAM_GD=temperature, VALE_REF=request['reference']))
+
+supports = AFFE_CHAR_MECA(MODELE=model, DDL_IMPO=tuple(
+    _F(GROUP_NO=group, **{axis: 0.0 for axis in axes}) for group, axes in request['supports'].items()))
+static = MECA_STATIQUE(MODELE=model, CHAM_MATER=assigned, EXCIT=_F(CHARGE=supports), OPTION='SIEF_ELGA')
+stress = CREA_CHAMP(TYPE_CHAM='ELGA_SIEF_R', OPERATION='EXTR', RESULTAT=static, NOM_CHAM='SIEF_ELGA', NUME_ORDRE=1)
+
+elastic = CALC_MATR_ELEM(OPTION='RIGI_MECA', MODELE=model, CHAM_MATER=assigned, CHARGE=supports)
+geometric = CALC_MATR_ELEM(OPTION='RIGI_GEOM', MODELE=model, SIEF_ELGA=stress)
+numbering = NUME_DDL(MATR_RIGI=elastic)
+K = ASSE_MATRICE(MATR_ELEM=elastic, NUME_DDL=numbering)
+G = ASSE_MATRICE(MATR_ELEM=geometric, NUME_DDL=numbering)
+modes = CALC_MODES(TYPE_RESU='MODE_FLAMB', OPTION='PLUS_PETITE', MATR_RIGI=K, MATR_RIGI_GEOM=G,
+                   CALC_CHAR_CRIT=_F(NMAX_CHAR_CRIT=request['modes']),
+                   VERI_MODE=_F(STOP_ERREUR='NON'))
+table = RECU_TABLE(CO=modes, NOM_PARA='CHAR_CRIT').EXTR_TABLE().values()
+frames = []
+for step, critical in zip(table['NUME_ORDRE'], table['CHAR_CRIT']):
+    values, (nodes, labels) = modes.getField('DEPL', step).getValuesWithDescription()
+    shape = [[0.0, 0.0, 0.0] for _ in range(request['corners'])]
+    slot = {'DX': 0, 'DY': 1, 'DZ': 2}
+    for node, label, value in zip(nodes, labels, values):
+        if node < request['corners'] and label in slot:
+            shape[node][slot[label]] = value
+    frames.append({'factor': critical, 'shape': shape})
+Path('frame-00001.json').write_text(json.dumps(frames, allow_nan=False), encoding='utf-8')
+FIN()

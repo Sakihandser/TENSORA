@@ -264,3 +264,27 @@ test('geometry undo marks the retained mesh stale instead of reusing incompatibl
  assert.equal(h.scene().geometryNodes.find(n=>n.id===nodeId).x,0);
  assert.equal(h.scene().mesh.metadata.stale,true);
 });
+
+test("CAD-scale geometry retains small hole area and centroid far from the origin", () => {
+  const { api } = harness();
+  const x=1e6,y=-2e6;
+  const polygon=[{x,y},{x:x+.002,y},{x:x+.002,y:y+.001},{x,y:y+.001}];
+  assert.ok(Math.abs(api.polygonSignedArea(polygon)-2e-6)<1e-12);
+  const center=api.polygonCentroid(polygon);
+  assert.ok(Math.abs(center.x-x-.001)<1e-9 && Math.abs(center.y-y-.0005)<1e-9);
+  const many=Array.from({length:150000},(_,i)=>polygon[i%4]);
+  assert.equal(api.polygonBounds(many).maxX,x+.002);
+  assert.equal(api.meshPolygonBounds(many).maxY,y+.001);
+});
+
+test("an unrelated JSON file cannot clear the current sketch", () => {
+  const h=harness();
+  line(h,{x:0,y:0},{x:1,y:1});
+  const original=h.scene();
+  h.api.FileReader=class {readAsText(text){this.result=text;this.onload();}};
+  let warning;
+  h.api.window.alert=text=>{warning=text;};
+  h.api.importScene('{"materials":[]}');
+  assert.match(warning,/二维模型/);
+  assert.equal(h.scene(),original);
+});

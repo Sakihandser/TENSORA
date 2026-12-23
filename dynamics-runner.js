@@ -1,5 +1,6 @@
 'use strict';
 const RunControl=require('./run-control');
+const {meshKey,sameMesh}=require('./studies/mesh-key');
 // Structural dynamics workspace: modal, harmonic and implicit transient analyses on
 // CalculiX 2.22, explicit impact on OpenCourant 20261011. This module only creates
 // the run folder, dispatches to the adapters and stores their nodal frames.
@@ -68,13 +69,14 @@ async function runDynamics(payload,{signal,onProgress,timeoutMs=2*60*60*1000,run
   if(s.thermalPrestress?.enabled&&s.thermalPrestress.source==='thermo-run'){
     const thOpts=payload?.thermoRunsDirectory?{runsDirectory:payload.thermoRunsDirectory}:{};
     const thSummary=await ThermoRunner.readSummary(s.thermalPrestress.thermoRunId,thOpts).catch(()=>{throw Error('找不到所选热力耦合结果，请重新运行热力耦合计算。');});
-    if(thSummary.nodeCount!==model.coords.length){
+    if(!sameMesh(model,thSummary)){
       throw Error(`所选热力结果网格（${thSummary.nodeCount} 节点）与当前动力学网格（${model.coords.length} 节点）不一致，请在同一网格上运行热力耦合。`);
     }
     const tFieldIdx=thSummary.fields.indexOf('temp');
     if(tFieldIdx<0)throw Error('所选热力耦合结果中缺少温度场。');
     const frameIdx=s.thermalPrestress.thermoFrameIndex!=null?Math.min(s.thermalPrestress.thermoFrameIndex,thSummary.frames.length-1):(thSummary.frames.length-1);
     const buf=await ThermoRunner.readFrame(s.thermalPrestress.thermoRunId,frameIdx,thOpts);
+    if(buf.byteLength!==thSummary.fields.length*thSummary.nodeCount*4)throw Error('热力结果帧不完整，请重新运行热力耦合计算。');
     const all=new Float32Array(buf.buffer,buf.byteOffset,buf.byteLength/4);
     const n=thSummary.nodeCount;
     s.thermalPrestress.nodalTemperatures=Array.from(all.subarray(tFieldIdx*n,(tFieldIdx+1)*n));
@@ -102,7 +104,7 @@ async function runDynamics(payload,{signal,onProgress,timeoutMs=2*60*60*1000,run
   const stats=modelStats(model,1);
   const summary={ok:true,runId,analysis:s.analysis,dimension:model.dimension,solver:outcome.solver,cpuThreads:outcome.cpuThreads,
     ...(outcome.thermalPrestress?{coupling:'thermo-dynamics',thermalPrestress:outcome.thermalPrestress}:{}),
-    settings:s,nodeCount,fields:writer.fields(),frames,modes:outcome.modes||null,history:outcome.history||{},meta:{...outcome.meta,
+    settings:s,meshKey:meshKey(model),nodeCount,fields:writer.fields(),frames,modes:outcome.modes||null,history:outcome.history||{},meta:{...outcome.meta,
       nodes:model.coords.length,elements:model.elements.length,mass:stats.mass,modelSize:stats.diagonal,
       materials:outcome.meta?.materials||model.materials.map(m=>({name:m.name,E:m.E,nu:m.nu,rho:m.rho}))},
     completed:!outcome.termination,termination:outcome.termination||null,elapsedMs:RunControl.now()-started};

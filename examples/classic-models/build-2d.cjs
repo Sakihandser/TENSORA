@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/hongm/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const models = require('./models-2d.cjs');
 const {meshScene} = require('./gmsh-2d.cjs');
 const names = require('./names.cjs');
@@ -116,6 +116,7 @@ async function finishInPage({spec, mesh}) {
     for (const [key, make] of Object.entries(models)) {
       if (only.size && !only.has(key)) continue;
       const spec = make();
+      if (process.env.MODEL_MAX_NODES && spec.maxNodes) spec.maxNodes = Math.min(spec.maxNodes, Number(process.env.MODEL_MAX_NODES));
       spec.scene.name = names[spec.scene.name] || spec.scene.name;
       const started = Date.now();
       try {

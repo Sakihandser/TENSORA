@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "revision": 4,
+  "revision": 5,
   "gases": [
     {
       "id": "air-user-parameter-image",
@@ -11,7 +11,62 @@
         "airGamma": 1.4
       },
       "notes": "补充图密度1.25 kg/m³；论文2.3.2.2节c4=c5=0.4，gamma=1.4；E0=250 kJ/m³，p0=0.4E0=100000 Pa。直接调用上游IdealGas。",
-      "source": "C:\\Users\\hongm\\OneDrive\\Desktop\\计算力学程序\\论文复现\\参数_TNT数值不一致.png"
+      "source": "参数_TNT数值不一致.png"
+    },
+    {
+      "id": "air-20c",
+      "name": "空气（20 °C，标准大气压）",
+      "settings": {
+        "airDensity": 1.204,
+        "airPressure": 101325,
+        "airGamma": 1.4
+      },
+      "notes": "理想气体近似，适用于常温常压的充填气体。",
+      "source": "密度按理想气体状态方程计算；比热比取 NIST Chemistry WebBook 20 °C 附近数值 / Density from the ideal-gas law; heat capacity ratio near 20 °C, NIST Chemistry WebBook"
+    },
+    {
+      "id": "nitrogen-20c",
+      "name": "氮气（20 °C，标准大气压）",
+      "settings": {
+        "airDensity": 1.165,
+        "airPressure": 101325,
+        "airGamma": 1.4
+      },
+      "notes": "理想气体近似，适用于常温常压的充填气体。",
+      "source": "密度按理想气体状态方程计算；比热比取 NIST Chemistry WebBook 20 °C 附近数值 / Density from the ideal-gas law; heat capacity ratio near 20 °C, NIST Chemistry WebBook"
+    },
+    {
+      "id": "carbon-dioxide-20c",
+      "name": "二氧化碳（20 °C，标准大气压）",
+      "settings": {
+        "airDensity": 1.83,
+        "airPressure": 101325,
+        "airGamma": 1.29
+      },
+      "notes": "理想气体近似，适用于常温常压的充填气体。",
+      "source": "密度按理想气体状态方程计算；比热比取 NIST Chemistry WebBook 20 °C 附近数值 / Density from the ideal-gas law; heat capacity ratio near 20 °C, NIST Chemistry WebBook"
+    },
+    {
+      "id": "argon-20c",
+      "name": "氩气（20 °C，标准大气压）",
+      "settings": {
+        "airDensity": 1.661,
+        "airPressure": 101325,
+        "airGamma": 1.667
+      },
+      "notes": "理想气体近似，适用于常温常压的充填气体。",
+      "source": "密度按理想气体状态方程计算；比热比取 NIST Chemistry WebBook 20 °C 附近数值 / Density from the ideal-gas law; heat capacity ratio near 20 °C, NIST Chemistry WebBook"
+    },
+    {
+      "id": "helium-20c",
+      "name": "氦气（20 °C，标准大气压）",
+      "settings": {
+        "airDensity": 0.1664,
+        "airPressure": 101325,
+        "airGamma": 1.667
+      },
+      "notes": "理想气体近似，适用于常温常压的充填气体。",
+      "source": "密度按理想气体状态方程计算；比热比取 NIST Chemistry WebBook 20 °C 附近数值 / Density from the ideal-gas law; heat capacity ratio near 20 °C, NIST Chemistry WebBook"
     }
   ]
 }

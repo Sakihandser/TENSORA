@@ -246,6 +246,12 @@ function clearBlastHistory() {
   if (typeof tntCurrentFrame !== "undefined") tntCurrentFrame=null;
   const timeline=document.getElementById("blastTimeline");
   if(timeline) timeline.hidden=true;
+  if(!blastRunController){
+    for(const id of ['blastProgress','blastProgressText']){
+      const el=document.getElementById(id);
+      if(el)el.hidden=true;
+    }
+  }
   if(typeof resetBlastResultWorkspace === "function") resetBlastResultWorkspace();
 }
 function initializeBlastControls() {
@@ -374,6 +380,18 @@ function applyDetectedBlastCavity(cavity) {
     (cavity.edgeCount < 6 ? "\n" + blastCavityText("孔壁至少需要 6 条网格边，请细化网格。") : "");
   render();
 }
+// Resolve the same material bindings at submission and at completion.
+function buildBlastRunModel(settings) {
+  const payload=buildCalculationInputExport({adaptive:false});
+  const model=calculationInputPayloadToDirectModel(payload);
+  // A linked blast-library card (RHT, CDPM2, HJC, …) replaces the legacy 2D card.
+  model.materials.forEach((material,index)=>{
+    const linked=typeof linkedBlastMaterialCard==='function'?linkedBlastMaterialCard(payload.materials[index]?.id):null;
+    if(linked)material.blastCard=Blast3dCards.validate(linked.card,material.name);
+    else BlastMaterials.validate(material,settings);
+  });
+  return {payload,model};
+}
 async function startBlastWorkflow() {
   if(typeof isProfessionalCalculationEnabled === "function" && !isProfessionalCalculationEnabled("blast"))return;
   if(calculationWorkflowRunning)return;
@@ -390,14 +408,7 @@ async function startBlastWorkflow() {
     status.textContent="正在运行爆破模拟…";
     await ensureCalculationMeshReadyForExport({adaptive:false});
     blastRunController.signal.throwIfAborted();
-    let payload=buildCalculationInputExport({adaptive:false});
-    let model=calculationInputPayloadToDirectModel(payload);
-    // A linked blast-library card (RHT, CDPM2, HJC, …) replaces the legacy 2D card.
-    model.materials.forEach((material,index)=>{
-      const linked=typeof linkedBlastMaterialCard==='function'?linkedBlastMaterialCard(payload.materials[index]?.id):null;
-      if(linked)material.blastCard=Blast3dCards.validate(linked.card,material.name);
-      else BlastMaterials.validate(material,settings);
-    });
+    const {payload,model}=buildBlastRunModel(settings);
     try {
       const resolved=resolveBlastCavitySettings(model,settings);settings=resolveBlastExtraCharges(model,resolved.settings);renderBlastExtraCharges();
       document.getElementById("blastCavityRadius").value=blastCavityNumber(settings.radius);
@@ -412,7 +423,7 @@ async function startBlastWorkflow() {
     const response=await window.fetchSpecialtyRun(blastRunController,"./api/blast-runs",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/x-ndjson"},body:JSON.stringify({model,settings})});
     const history=await readBlastRunResponse(response);
     if(!response.ok || !history.ok)throw new Error(history.error || "Blast simulation failed.");
-    const current=calculationInputPayloadToDirectModel(buildCalculationInputExport({adaptive:false}));
+    const {model:current}=buildBlastRunModel(settings);
     if(blastModelSignature(current)!==signature || blastGeometrySignature()!==geometrySignature)throw new Error("模型在计算期间发生变化，请重新计算。");
     clearBlastHistory();blastHistory={...history,settings,model,frameCache:new Map(),pendingFrames:new Map()};
     if(typeof activateResultWorkspace === "function") setPage("blast-results");

@@ -1,3 +1,5 @@
+const meshIdOrder = new Intl.Collator(undefined, { numeric: true });
+
 const ANALYSIS_MESH_VERSION = 7;
 const ANALYSIS_MESH_ALGORITHM = "triangle-wasm-1.0.0-pslg";
 const ANALYSIS_MESH_MIN_AREA = 1e-10;
@@ -946,7 +948,7 @@ function removeDuplicateMeshElements(elements) {
     const key =
       String(element.structureRegionId || element.regionId || "") +
       ":" +
-      [...element.analysisNodeIds].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join("|");
+      [...element.analysisNodeIds].sort((a, b) => meshIdOrder.compare(a, b)).join("|");
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -1217,17 +1219,17 @@ function meshAngleDegrees(origin, first, second) {
 }
 
 function meshPolygonBounds(points) {
-  return {
-    minX: Math.min(...points.map((point) => point.x)),
-    maxX: Math.max(...points.map((point) => point.x)),
-    minY: Math.min(...points.map((point) => point.y)),
-    maxY: Math.max(...points.map((point) => point.y)),
-  };
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of points) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  return { minX, maxX, minY, maxY };
 }
 
 function meshNodeEdgeKey(first, second) {
   return [String(first), String(second)]
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .sort((a, b) => meshIdOrder.compare(a, b))
     .join("|");
 }
 

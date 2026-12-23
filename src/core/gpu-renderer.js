@@ -137,6 +137,7 @@ const gpuMeshRenderer = (() => {
       else if (page === "dynamics-results") renderDynamicsResults();
       else if (page === "thermo-results") renderThermoResults();
       else if (page === "fsi-results") renderFsiResults();
+      else if (page.startsWith("study-")) window.tensoraStudies?.redraw();
       else if (page === "calculation") renderCalculationView();
       else render();
     });

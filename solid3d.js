@@ -893,7 +893,9 @@ async function solveSolidRequest(payload,{binary=false}={}){
 }
 if(parentPort&&workerData?.solid3dRequest){
   try{
-    const {mesh,settings}=JSON.parse(workerData.solid3dRequest);
+    const {mesh,settings}=JSON.parse(workerData.solid3dRequest)||{};
+    if(!mesh?.nodes?.length||!mesh.tets?.length)throw Error('请求缺少四面体网格，请先生成网格。');
+    if(!settings||typeof settings!=='object')throw Error('请求缺少计算设置（settings）。');
     if(workerData.binary){
       const {displacementVector,elementData,elementSafety,nodeFields,nodalForces,reactions,...summary}=solveSolid(mesh,settings,{compact:true});
       const arrays={displacementVector,elementData,nodalForces,reactions,...nodeFields,elementSafety};

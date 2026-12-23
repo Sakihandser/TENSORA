@@ -1,0 +1,651 @@
+{
+  "version": 1,
+  "module": "fsi",
+  "revision": 1,
+  "updatedAt": "2026-12-23T00:00:00.000Z",
+  "materials": [
+    {
+      "id": "fsi-q235",
+      "name": "Q235 结构钢",
+      "nameEn": "Q235 structural steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "yieldStrength": 235,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures (t ≤ 16 mm)",
+      "notes": "更厚的板材应按标准降低屈服强度。",
+      "notesEn": "Reduce the yield strength for thicker plates as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-q355",
+      "name": "Q355 结构钢",
+      "nameEn": "Q355 structural steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "yieldStrength": 355,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB 50017-2017《钢结构设计标准》（t ≤ 16 mm）",
+      "sourceEn": "GB 50017-2017 Standard for design of steel structures (t ≤ 16 mm)",
+      "notes": "适用于闸门、塔架与管架等结构。",
+      "notesEn": "For gates, towers and pipe racks.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-a36",
+      "name": "A36 结构钢",
+      "nameEn": "A36 structural steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "yieldStrength": 250,
+        "elasticModulus": 200,
+        "poissonRatio": 0.26,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "ASTM A36 规定最小屈服强度；弹性常数为手册常用值",
+      "sourceEn": "ASTM A36 minimum yield strength; elastic constants from handbooks",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-45steel",
+      "name": "45 钢（正火）",
+      "nameEn": "45 carbon steel (normalized)",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "yieldStrength": 355,
+        "elasticModulus": 206,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB/T 699-2015《优质碳素结构钢》",
+      "sourceEn": "GB/T 699-2015 Quality carbon structural steels",
+      "notes": "用于转轴等零件；调质状态应改用相应的屈服强度。",
+      "notesEn": "For shafts; use the matching yield strength for the quenched and tempered condition.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-q245r",
+      "name": "Q245R 容器钢板",
+      "nameEn": "Q245R pressure vessel plate",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "allowableStress": 148,
+        "yieldStrength": 245,
+        "elasticModulus": 201,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB/T 150.2-2011《压力容器 第2部分：材料》，20 °C 许用应力（3–16 mm）",
+      "sourceEn": "GB/T 150.2-2011 Pressure vessels, Part 2: Materials, allowable stress at 20 °C (3–16 mm)",
+      "notes": "温度高于 20 °C 时应按标准降低许用应力。",
+      "notesEn": "Lower the allowable stress above 20 °C as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-q345r",
+      "name": "Q345R 容器钢板",
+      "nameEn": "Q345R pressure vessel plate",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "allowableStress": 189,
+        "yieldStrength": 345,
+        "elasticModulus": 201,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "GB/T 150.2-2011《压力容器 第2部分：材料》，20 °C 许用应力（3–16 mm）",
+      "sourceEn": "GB/T 150.2-2011 Pressure vessels, Part 2: Materials, allowable stress at 20 °C (3–16 mm)",
+      "notes": "温度高于 20 °C 时应按标准降低许用应力。",
+      "notesEn": "Lower the allowable stress above 20 °C as the standard requires.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-s30408",
+      "name": "S30408（304）不锈钢",
+      "nameEn": "S30408 (304) stainless steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "allowableStress": 137,
+        "yieldStrength": 205,
+        "elasticModulus": 195,
+        "poissonRatio": 0.3,
+        "density": 7930
+      },
+      "basis": "typical",
+      "source": "GB/T 150.2-2011《压力容器 第2部分：材料》，20 °C 许用应力",
+      "sourceEn": "GB/T 150.2-2011 Pressure vessels, Part 2: Materials, allowable stress at 20 °C",
+      "notes": "常用于管道、容器与换热设备。",
+      "notesEn": "Common for piping, vessels and heat exchangers.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-316l",
+      "name": "316L 不锈钢",
+      "nameEn": "316L stainless steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "yieldStrength": 170,
+        "elasticModulus": 193,
+        "poissonRatio": 0.3,
+        "density": 8000
+      },
+      "basis": "typical",
+      "source": "ASTM A240 规定最小屈服强度；弹性常数为手册常用值",
+      "sourceEn": "ASTM A240 minimum yield strength; elastic constants from handbooks",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-ca6nm",
+      "name": "CA6NM（ZG04Cr13Ni4Mo）水轮机铸钢",
+      "nameEn": "CA6NM turbine runner cast steel",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "yieldStrength": 550,
+        "elasticModulus": 200,
+        "poissonRatio": 0.3,
+        "density": 7700
+      },
+      "basis": "typical",
+      "source": "ASTM A743/A743M CA6NM 规定最小屈服强度",
+      "sourceEn": "ASTM A743/A743M CA6NM minimum yield strength",
+      "notes": "用于水轮机转轮与泵叶轮；疲劳强度应另行校核。",
+      "notesEn": "For hydro turbine runners and pump impellers; check fatigue separately.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-ht200",
+      "name": "HT200 灰铸铁",
+      "nameEn": "HT200 grey cast iron",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "elasticModulus": 100,
+        "poissonRatio": 0.26,
+        "density": 7150
+      },
+      "basis": "typical",
+      "source": "GB/T 9439《灰铸铁件》；弹性常数为手册常用值",
+      "sourceEn": "GB/T 9439 Grey iron castings; elastic constants from handbooks",
+      "notes": "脆性材料没有屈服强度，von Mises 应力不宜作为强度依据，请按主应力校核。",
+      "notesEn": "Brittle: no yield strength. Check principal stresses rather than the von Mises stress.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-qt450",
+      "name": "QT450-10 球墨铸铁",
+      "nameEn": "QT450-10 ductile iron",
+      "category": "steel",
+      "color": "#6f8597",
+      "values": {
+        "yieldStrength": 310,
+        "elasticModulus": 169,
+        "poissonRatio": 0.275,
+        "density": 7100
+      },
+      "basis": "typical",
+      "source": "GB/T 1348《球墨铸铁件》",
+      "sourceEn": "GB/T 1348 Spheroidal graphite iron castings",
+      "notes": "常用于阀体、泵体与给水管件。",
+      "notesEn": "For valve bodies, pump casings and water fittings.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-x65",
+      "name": "X65（L450）管线钢",
+      "nameEn": "X65 (L450) line pipe steel",
+      "category": "pipe",
+      "color": "#4d6f9c",
+      "values": {
+        "yieldStrength": 450,
+        "elasticModulus": 207,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "typical",
+      "source": "API 5L / GB/T 9711 规定最小屈服强度",
+      "sourceEn": "API 5L / GB/T 9711 minimum yield strength",
+      "notes": "用于油气输送管道的流致振动与内压评估。",
+      "notesEn": "For flow-induced vibration and pressure of oil and gas pipelines.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-2205",
+      "name": "2205（S31803）双相不锈钢",
+      "nameEn": "2205 (S31803) duplex stainless steel",
+      "category": "marine",
+      "color": "#3f7f86",
+      "values": {
+        "yieldStrength": 450,
+        "elasticModulus": 200,
+        "poissonRatio": 0.3,
+        "density": 7800
+      },
+      "basis": "typical",
+      "source": "ASTM A240 S31803 规定最小屈服强度",
+      "sourceEn": "ASTM A240 S31803 minimum yield strength",
+      "notes": "耐氯离子腐蚀，用于海水管系与海工构件。",
+      "notesEn": "Resists chlorides; for seawater piping and offshore parts.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-5083",
+      "name": "5083-H116 船用铝合金",
+      "nameEn": "5083-H116 marine aluminium",
+      "category": "marine",
+      "color": "#3f7f86",
+      "values": {
+        "yieldStrength": 215,
+        "elasticModulus": 71,
+        "poissonRatio": 0.33,
+        "density": 2660
+      },
+      "basis": "typical",
+      "source": "ASTM B928 规定最小屈服强度",
+      "sourceEn": "ASTM B928 minimum yield strength",
+      "notes": "焊接热影响区强度降低，应按规范折减。",
+      "notesEn": "Reduce the strength in weld heat-affected zones as the rules require.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-c95800",
+      "name": "C95800 镍铝青铜",
+      "nameEn": "C95800 nickel aluminium bronze",
+      "category": "marine",
+      "color": "#3f7f86",
+      "values": {
+        "yieldStrength": 240,
+        "elasticModulus": 114,
+        "poissonRatio": 0.32,
+        "density": 7640
+      },
+      "basis": "primary",
+      "source": "Concast 材料数据（引自 CDA）；屈服强度为规范最小值",
+      "sourceEn": "Concast alloy data (after CDA); yield strength is the specified minimum",
+      "sourceUrl": "https://www.concast.com/c95800.php",
+      "notes": "常用螺旋桨与泵叶轮材料。",
+      "notesEn": "Common for propellers and pump impellers.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-6061",
+      "name": "6061-T6 铝合金",
+      "nameEn": "6061-T6 aluminium",
+      "category": "light",
+      "color": "#8fa3b0",
+      "values": {
+        "yieldStrength": 276,
+        "elasticModulus": 68.9,
+        "poissonRatio": 0.33,
+        "density": 2700
+      },
+      "basis": "typical",
+      "source": "ASM 金属手册典型值",
+      "sourceEn": "ASM Metals Handbook, typical values",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-6063",
+      "name": "6063-T5 铝型材",
+      "nameEn": "6063-T5 aluminium",
+      "category": "light",
+      "color": "#8fa3b0",
+      "values": {
+        "yieldStrength": 145,
+        "elasticModulus": 68.9,
+        "poissonRatio": 0.33,
+        "density": 2700
+      },
+      "basis": "typical",
+      "source": "ASM 金属手册典型值",
+      "sourceEn": "ASM Metals Handbook, typical values",
+      "notes": "常用于散热器与幕墙型材。",
+      "notesEn": "For heat sinks and curtain wall profiles.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-2024",
+      "name": "2024-T3 铝合金",
+      "nameEn": "2024-T3 aluminium",
+      "category": "light",
+      "color": "#8fa3b0",
+      "values": {
+        "yieldStrength": 345,
+        "elasticModulus": 73.1,
+        "poissonRatio": 0.33,
+        "density": 2780
+      },
+      "basis": "typical",
+      "source": "ASM 金属手册典型值",
+      "sourceEn": "ASM Metals Handbook, typical values",
+      "notes": "机翼与蒙皮结构常用材料。",
+      "notesEn": "Common for wings and skins.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-7075",
+      "name": "7075-T6 铝合金",
+      "nameEn": "7075-T6 aluminium",
+      "category": "light",
+      "color": "#8fa3b0",
+      "values": {
+        "yieldStrength": 503,
+        "elasticModulus": 71.7,
+        "poissonRatio": 0.33,
+        "density": 2810
+      },
+      "basis": "typical",
+      "source": "ASM 金属手册典型值",
+      "sourceEn": "ASM Metals Handbook, typical values",
+      "notes": "用于高应力航空构件。",
+      "notesEn": "For highly stressed aircraft parts.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-ti64",
+      "name": "Ti-6Al-4V 钛合金（退火）",
+      "nameEn": "Ti-6Al-4V titanium (annealed)",
+      "category": "light",
+      "color": "#8fa3b0",
+      "values": {
+        "yieldStrength": 880,
+        "elasticModulus": 113.8,
+        "poissonRatio": 0.342,
+        "density": 4430
+      },
+      "basis": "typical",
+      "source": "ASM 金属手册典型值",
+      "sourceEn": "ASM Metals Handbook, typical values",
+      "notes": "用于压气机叶片与耐蚀构件。",
+      "notesEn": "For compressor blades and corrosion-resistant parts.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-c11000",
+      "name": "C11000 紫铜（退火）",
+      "nameEn": "C11000 copper (annealed)",
+      "category": "copper",
+      "color": "#b87949",
+      "values": {
+        "yieldStrength": 69,
+        "elasticModulus": 117,
+        "poissonRatio": 0.34,
+        "density": 8940
+      },
+      "basis": "typical",
+      "source": "CDA 铜合金标准手册典型值",
+      "sourceEn": "CDA Standards Handbook, typical values",
+      "notes": "换热管与导流件常用材料。",
+      "notesEn": "Common for heat exchanger tubes.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-c28000",
+      "name": "C28000 黄铜（退火）",
+      "nameEn": "C28000 brass (annealed)",
+      "category": "copper",
+      "color": "#b87949",
+      "values": {
+        "yieldStrength": 145,
+        "elasticModulus": 103,
+        "poissonRatio": 0.34,
+        "density": 8390
+      },
+      "basis": "typical",
+      "source": "CDA 铜合金标准手册典型值",
+      "sourceEn": "CDA Standards Handbook, typical values",
+      "notes": "用于冷凝器管板等零件。",
+      "notesEn": "For condenser tube sheets.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-pe100",
+      "name": "PE100 管材（短期）",
+      "nameEn": "PE100 pipe (short term)",
+      "category": "pipe",
+      "color": "#4d6f9c",
+      "values": {
+        "allowableStress": 8,
+        "elasticModulus": 1.1,
+        "poissonRatio": 0.45,
+        "density": 959
+      },
+      "basis": "primary",
+      "source": "Hostalen CRP 100 数据（拉伸模量、密度）；PE100+ 协会数据（泊松比、设计应力 = MRS 10 MPa / 1.25）",
+      "sourceEn": "Hostalen CRP 100 data (modulus, density); PE100+ Association (Poisson ratio; design stress = MRS 10 MPa / 1.25)",
+      "sourceUrl": "https://www.pe100plus.com/PE-Pipes/Technical-guidance/model/Materials/mrs/HDPE-PE100-PE100-RC-Pipe-Properties-and-Types-i4007.html",
+      "notes": "适用于水锤等短时载荷。",
+      "notesEn": "For short loads such as water hammer.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-pe100-long",
+      "name": "PE100 管材（50 年长期）",
+      "nameEn": "PE100 pipe (50-year)",
+      "category": "pipe",
+      "color": "#4d6f9c",
+      "values": {
+        "allowableStress": 8,
+        "elasticModulus": 0.2,
+        "poissonRatio": 0.45,
+        "density": 959
+      },
+      "basis": "primary",
+      "source": "PE100+ 协会数据（50 年模量、泊松比、设计应力）；密度取 Hostalen CRP 100",
+      "sourceEn": "PE100+ Association (50-year modulus, Poisson ratio, design stress); density of Hostalen CRP 100",
+      "sourceUrl": "https://www.pe100plus.com/PE-Pipes/Technical-guidance/model/Materials/mrs/HDPE-PE100-PE100-RC-Pipe-Properties-and-Types-i4007.html",
+      "notes": "适用于持续内压下的长期变形评估。",
+      "notesEn": "For long-term deformation under sustained pressure.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-pvcu",
+      "name": "PVC-U 给水管材",
+      "nameEn": "PVC-U water pipe",
+      "category": "pipe",
+      "color": "#4d6f9c",
+      "values": {
+        "allowableStress": 12.5,
+        "elasticModulus": 3,
+        "poissonRatio": 0.38,
+        "density": 1420
+      },
+      "basis": "typical",
+      "source": "GB/T 10002.1，MRS 25 MPa，设计系数 2.0",
+      "sourceEn": "GB/T 10002.1, MRS 25 MPa, design coefficient 2.0",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-pmma",
+      "name": "PMMA 有机玻璃",
+      "nameEn": "PMMA acrylic",
+      "category": "pipe",
+      "color": "#4d6f9c",
+      "values": {
+        "yieldStrength": 70,
+        "elasticModulus": 3,
+        "poissonRatio": 0.37,
+        "density": 1190
+      },
+      "basis": "typical",
+      "source": "工程塑料手册常用值",
+      "sourceEn": "Engineering plastics handbooks, usual values",
+      "notes": "脆性塑料，强度值为抗拉强度，常用于水槽与模型试验。",
+      "notesEn": "Brittle: the strength is the tensile strength. Common for flumes and model tests.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-pc",
+      "name": "PC 聚碳酸酯",
+      "nameEn": "PC polycarbonate",
+      "category": "pipe",
+      "color": "#4d6f9c",
+      "values": {
+        "yieldStrength": 62,
+        "elasticModulus": 2.4,
+        "poissonRatio": 0.37,
+        "density": 1200
+      },
+      "basis": "typical",
+      "source": "工程塑料手册常用值",
+      "sourceEn": "Engineering plastics handbooks, usual values",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-nr50",
+      "name": "天然橡胶（50 IRHD）",
+      "nameEn": "Natural rubber (50 IRHD)",
+      "category": "elastomer",
+      "color": "#8a5a83",
+      "values": {
+        "elasticModulus": 0.0022,
+        "poissonRatio": 0.495,
+        "density": 1100
+      },
+      "basis": "typical",
+      "source": "Lindley《Engineering Design with Natural Rubber》硬度—模量对应值",
+      "sourceEn": "Lindley, Engineering Design with Natural Rubber, hardness–modulus table",
+      "notes": "小应变模量；泊松比取接近不可压缩的数值，便于求解。",
+      "notesEn": "Small-strain modulus; the Poisson ratio is nearly incompressible to keep the solution stable.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-pdms",
+      "name": "PDMS（Sylgard 184，25 °C 固化）",
+      "nameEn": "PDMS (Sylgard 184, cured at 25 °C)",
+      "category": "elastomer",
+      "color": "#8a5a83",
+      "values": {
+        "elasticModulus": 0.00132,
+        "poissonRatio": 0.49,
+        "density": 970
+      },
+      "basis": "primary",
+      "source": "Johnston 等，J. Micromech. Microeng. 24 (2014) 035017",
+      "sourceEn": "Johnston et al., J. Micromech. Microeng. 24 (2014) 035017",
+      "sourceUrl": "https://ui.adsabs.harvard.edu/abs/2014JMiMi..24c5017J",
+      "notes": "弹性模量为文献值，随固化温度在 1.32–2.97 MPa 之间变化。泊松比与密度为常用值。",
+      "notesEn": "Published modulus; 1.32–2.97 MPa depending on the curing temperature. Poisson ratio and density are usual values.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-th-fsi1",
+      "name": "Turek–Hron 基准 FSI1 弹性梁",
+      "nameEn": "Turek–Hron benchmark FSI1 beam",
+      "category": "elastomer",
+      "color": "#8a5a83",
+      "values": {
+        "elasticModulus": 0.0014,
+        "poissonRatio": 0.4,
+        "density": 1000
+      },
+      "basis": "derived",
+      "source": "Turek、Hron 流固耦合基准，FEATFLOW 参数表",
+      "sourceEn": "Turek and Hron FSI benchmark, FEATFLOW parameter table",
+      "sourceUrl": "https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/fsi_benchmark/fsi_tests/fsi_fsi_tests.html",
+      "notes": "用于与公开基准结果对比。原文给出剪切模量 μ 与泊松比 ν，此处按 E = 2μ(1+ν) 换算。计算时应选用大变形结构模型。",
+      "notesEn": "For comparison with the published benchmark. The source gives shear modulus and Poisson ratio; E = 2μ(1+ν). Use the large-deformation structure model.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-th-fsi2",
+      "name": "Turek–Hron 基准 FSI2 弹性梁",
+      "nameEn": "Turek–Hron benchmark FSI2 beam",
+      "category": "elastomer",
+      "color": "#8a5a83",
+      "values": {
+        "elasticModulus": 0.0014,
+        "poissonRatio": 0.4,
+        "density": 10000
+      },
+      "basis": "derived",
+      "source": "Turek、Hron 流固耦合基准，FEATFLOW 参数表",
+      "sourceEn": "Turek and Hron FSI benchmark, FEATFLOW parameter table",
+      "sourceUrl": "https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/fsi_benchmark/fsi_tests/fsi_fsi_tests.html",
+      "notes": "用于与公开基准结果对比。原文给出剪切模量 μ 与泊松比 ν，此处按 E = 2μ(1+ν) 换算。计算时应选用大变形结构模型。",
+      "notesEn": "For comparison with the published benchmark. The source gives shear modulus and Poisson ratio; E = 2μ(1+ν). Use the large-deformation structure model.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-th-fsi3",
+      "name": "Turek–Hron 基准 FSI3 弹性梁",
+      "nameEn": "Turek–Hron benchmark FSI3 beam",
+      "category": "elastomer",
+      "color": "#8a5a83",
+      "values": {
+        "elasticModulus": 0.0056,
+        "poissonRatio": 0.4,
+        "density": 1000
+      },
+      "basis": "derived",
+      "source": "Turek、Hron 流固耦合基准，FEATFLOW 参数表",
+      "sourceEn": "Turek and Hron FSI benchmark, FEATFLOW parameter table",
+      "sourceUrl": "https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/fsi_benchmark/fsi_tests/fsi_fsi_tests.html",
+      "notes": "用于与公开基准结果对比。原文给出剪切模量 μ 与泊松比 ν，此处按 E = 2μ(1+ν) 换算。计算时应选用大变形结构模型。",
+      "notesEn": "For comparison with the published benchmark. The source gives shear modulus and Poisson ratio; E = 2μ(1+ν). Use the large-deformation structure model.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-c30",
+      "name": "C30 混凝土",
+      "nameEn": "C30 concrete",
+      "category": "other",
+      "color": "#8c8577",
+      "values": {
+        "elasticModulus": 30,
+        "poissonRatio": 0.2,
+        "density": 2500
+      },
+      "basis": "typical",
+      "source": "GB 50010-2010《混凝土结构设计规范》",
+      "sourceEn": "GB 50010-2010 Code for design of concrete structures",
+      "notes": "用于坝体、闸墩与桥墩；抗拉强度低，请按主应力校核开裂。",
+      "notesEn": "For dams and piers; check cracking with the principal stresses.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "fsi-c40",
+      "name": "C40 混凝土",
+      "nameEn": "C40 concrete",
+      "category": "other",
+      "color": "#8c8577",
+      "values": {
+        "elasticModulus": 32.5,
+        "poissonRatio": 0.2,
+        "density": 2500
+      },
+      "basis": "typical",
+      "source": "GB 50010-2010《混凝土结构设计规范》",
+      "sourceEn": "GB 50010-2010 Code for design of concrete structures",
+      "notes": "抗拉强度低，请按主应力校核开裂。",
+      "notesEn": "Low tensile strength: check cracking with the principal stresses.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    }
+  ]
+}

@@ -339,7 +339,7 @@ function sphFrame(vtk,decks,mesh){
 const ENGINE_LINE=/NC=\s*(\d+)\s+T=\s*([-+0-9.Ee]+)\s+DT=\s*([-+0-9.Ee]+)/;
 
 // Runs the SPH chain and writes frames in the FSI run folder `dir`.
-async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
+async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs,strength}){
   const decks=buildSphDecks(payload.solid,payload.settings,payload.fluid);
   const s=decks.settings,mesh=payload.solid.mesh;
   // Continuing from a pause checkpoint reuses the paused run's work folder.
@@ -430,6 +430,7 @@ async function runSph(payload,{dir,runId,log,signal,progress,timeoutMs}){
         const index=frames.length;
         await fs.writeFile(path.join(dir,`frame-${String(index).padStart(4,'0')}.bin`),buffer);
         frames.push({index,time:Number.isFinite(vtk.time)?vtk.time:k*decks.meta.animDt,stats,particleStats});
+        strength?.add(fields.vm,index,frames.at(-1).time);
         progress('processing',(k+1)/animations.length);
       }catch(error){frameError=error;break;}
     }

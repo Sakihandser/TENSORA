@@ -1,6 +1,6 @@
 'use strict';
 const {spawn}=require('node:child_process'),assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/hongm/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..');
 async function startDeformation(page){
  const dialog=page.locator('#preflightDialog[open]');
@@ -12,11 +12,12 @@ async function startDeformation(page){
   await proceed.click();
  }
 }
-(async()=>{const server=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'5298',FEM_OPEN_BROWSER:'0'},windowsHide:true});let browser;
+(async()=>{const server=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0'},windowsHide:true});let browser;
 try{
- await new Promise((resolve,reject)=>{server.stdout.on('data',b=>{if(b.toString().includes('5298'))resolve();});server.once('error',reject);server.once('exit',c=>reject(Error(`server exit ${c}`)));});
- browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage({viewport:{width:1600,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://127.0.0.1:5298');await page.waitForFunction(()=>window.femSketchApi);
+
+  const url=await require('./helpers/server-url.cjs')(server);
+ browser=await chromium.launch({executablePath:process.env.TENSORA_TEST_BROWSER||path.join(root,'browser/chrome-win64/chrome.exe'),headless:true});const page=await browser.newPage({viewport:{width:1600,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.waitForFunction(()=>window.femSketchApi);
  await page.evaluate(()=>{setBlastModuleEnabled(true,false);setPage('results');});assert.equal(await page.locator('#baseResultSourcePanel').isVisible(),false);assert.equal(await page.evaluate(()=>activeResultChannel),'static');
  await page.evaluate(()=>{setBlastModuleEnabled(false,false);setPage('home');});
  await page.locator('#professionalMenu summary').click();await page.check('#enableDeformationModule');await page.click('[data-page-tab="deformation"]');
@@ -46,7 +47,7 @@ try{
  assert.deepEqual(curve,[[250e6,0],[275e6,.02],[325e6,.04]]);
  await q235.click();
  await page.evaluate(()=>femI18n.setLanguage('en'));
- assert.equal(await page.locator('[data-page-tab="deformation-library"]').innerText(),'Deformation material library');
+ assert.equal(await page.locator('[data-page-tab="deformation-library"]').innerText(),'Materials');
  assert.match(await q235.locator('small').innerText(),/J2 plasticity/);
  await page.evaluate(()=>femI18n.setLanguage('zh-CN'));
  await page.click('[data-page="deformation-library"] [data-open-page="deformation"]');
@@ -57,7 +58,7 @@ try{
      delete payload.deformationMaterials;for(const m of payload.materials)delete m.deformationMaterialId;
      await route.fulfill({response,json:payload});
    });
-   await legacy.goto('http://127.0.0.1:5298');await legacy.waitForFunction(()=>window.femSketchApi);
+   await legacy.goto(url);await legacy.waitForFunction(()=>window.femSketchApi);
    await legacy.evaluate(()=>{setDeformationEnabled(true);setPage('deformation');});
    await legacy.click('[data-page-tab="deformation-library"]');
    await legacy.waitForFunction(()=>document.getElementById('deformationLibraryStorage').textContent.includes('旧版'));
@@ -124,6 +125,7 @@ try{
  assert.equal(await page.locator('#deformationScale').inputValue(),'3');assert.equal(await page.locator('#resultDeformationScale').inputValue(),'3');
  await page.evaluate(()=>femI18n.setLanguage('en'));await page.waitForTimeout(100);assert.doesNotMatch(await page.locator('[data-result-channel="deformation"]').first().innerText(),/[\u3400-\u9fff]/);
  await page.screenshot({path:path.join(root,'tmp/deformation-standard-results.png'),fullPage:true});await page.evaluate(()=>femI18n.setLanguage('zh-CN'));
+ await page.click('[data-page-tab="deformation"]');
  await page.click('[data-page-tab="deformation-results"]');
  const canvas=page.locator('#deformationCanvas'),canvasBox=await canvas.boundingBox();await page.mouse.move(canvasBox.x+canvasBox.width/2,canvasBox.y+canvasBox.height/2);await page.mouse.wheel(0,-600);
  assert.ok(await page.evaluate(()=>deformationCamera.zoom)>1);

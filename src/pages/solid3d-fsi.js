@@ -34,7 +34,7 @@ const SPH_IDS=[...Object.values(SPH_FORM),...Object.values(SPH_VECTORS).flat()];
 
 export function createFsiPanel(ctx){
   const $=id=>document.getElementById(id);
-  let roles={},faces={},solidThFaces={},fluids=[],fluidId=null,embeddedFluid=null,run=null,frame=null,frameIndex=-1,request=null,playback=null,playbackToken=0,loadTicket=0;
+  let roles={},faces={},solidThFaces={},solidCards={},fluids=[],fluidId=null,embeddedFluid=null,run=null,frame=null,frameIndex=-1,request=null,playback=null,playbackToken=0,loadTicket=0;
   const cache=new ResultFrameCache();
   let recording=false;
   const isThermalMode=(eng=$('solid3dFsiEngineSelect')?.value)=>eng==='cht'||eng==='ftsi';
@@ -59,6 +59,14 @@ export function createFsiPanel(ctx){
     }
     return out;
   }
+  // Base materials of the structural volumes.
+  const structureMaterials=()=>[...new Set((ctx.getMesh()?.volumes||[]).filter(v=>roleOf(v.id)==='solid').map(v=>ctx.volumeMaterial(String(v.id))).filter(Boolean))]
+    .map(id=>(typeof materialById==='function'&&materialById(id))||{id,name:id});
+  function renderStructureCards(){
+    window.FsiMaterials.render($('solid3dFsiStructureCards'),structureMaterials(),solidCards,{structure:$('solid3dFsiEngineSelect').value==='su2'?$('solid3dFsiStructure').value:'other',changed:renderStructureCards});
+  }
+  for(const name of ['tensora-study-materials-changed','femlanguagechange'])window.addEventListener(name,()=>{renderStructureCards();if(run)updateResultControls();});
+  for(const id of ['solid3dFsiStructure','solid3dFsiEngineSelect'])$(id).addEventListener('change',renderStructureCards);
   function readSettings(){
     const settings={};
     const eng=$('solid3dFsiEngineSelect').value;
@@ -81,6 +89,7 @@ export function createFsiPanel(ctx){
       }
     }
     settings.volumeRoles=allRoles();
+    settings.solidCards=window.FsiMaterials.request(structureMaterials(),solidCards);
     settings.boundaries={};
     for(const [id,b] of Object.entries(faces))settings.boundaries[`S${id}`]={...b};
     return settings;
@@ -89,7 +98,7 @@ export function createFsiPanel(ctx){
   function snapshot(){
     return {
       form:Object.fromEntries(FORM_IDS.filter(id=>$(id)).map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),
-      roles,faces,solidThFaces,fluidId,...(embeddedFluid?{fluid:embeddedFluid}:{})
+      roles,faces,solidThFaces,solidCards,fluidId,...(embeddedFluid?{fluid:embeddedFluid}:{})
     };
   }
   function restore(data){
@@ -106,6 +115,7 @@ export function createFsiPanel(ctx){
     for(const [id,b] of Object.entries(data.faces||{}))if(b&&KIND_LABELS[b.kind])faces[String(id)]={...b};
     solidThFaces={};
     for(const [id,b] of Object.entries(data.solidThFaces||{}))if(b&&SOLID_TH_LABELS[b.kind])solidThFaces[String(id)]={...b};
+    solidCards=window.FsiMaterials.normalizeChoices(data.solidCards);
     if(typeof data.fluidId==='string')fluidId=data.fluidId;
     embeddedFluid=data.fluid?window.FluidLibrary.entry(data.fluid):null;
     syncForm();renderLists();
@@ -165,6 +175,7 @@ export function createFsiPanel(ctx){
   }
   function renderLists(){
     const mesh=ctx.getMesh();
+    renderStructureCards();
     const host=$('solid3dFsiRoles');host.replaceChildren();
     if(!mesh){const p=document.createElement('p');p.textContent='请先在“计算”页生成四面体网格。';host.append(p);}
     else for(const volume of mesh.volumes){
@@ -372,6 +383,7 @@ export function createFsiPanel(ctx){
         m.minTimeStep>0?`质量缩放：最小时间步 ${m.minTimeStep.toExponential(2)} s，增加质量 ${(m.engine?.addedMass??0).toExponential(3)} kg（结构质量 ${m.structureMass.toExponential(3)} kg），重力只作用于流体`:'未使用质量缩放',
         m.inertiaFactor>1.1?`注意：质量缩放使最细结构单元的惯性放大约 ${m.inertiaFactor.toPrecision(3)} 倍，结构动力响应失真，结果只适合准静态评估。可加粗结构网格、选用更软的结构材料或关闭质量缩放（计算更慢）。`:'',
         m.engine?`OpenCourant ${m.engine.cycles.toLocaleString()} 个循环 · 能量误差 ${m.engine.energyError}`:'',
+        ...window.FsiMaterials.strengthLines(run),
         `材料：${m.materials.map(x=>`${x.name}（E ${(x.E/1e9).toPrecision(4)} GPa，ν ${x.nu}，ρ ${x.density} kg/m³）`).join('；')}`,
         run.completed?'':run.termination?.message||'',
         `计算用时 ${(run.elapsedMs/1000).toFixed(1)} s · 任务 ${run.runId}`].filter(Boolean).join('\n');
@@ -384,6 +396,7 @@ export function createFsiPanel(ctx){
         :`流体：${m.fluid.name}（${m.compressible?'可压缩理想气体':'不可压缩'}）· 结构：${s.structure==='neohookean'?'Neo-Hookean 大变形':'线弹性小变形'}`,
       `流体四面体 ${m.fluidCells.toLocaleString()} · 结构四面体 ${m.solidCells.toLocaleString()} · 流固界面 ${m.interfaceFaces.toLocaleString()} 个三角面`,
       th?`散热汇总：固体 ${th.solidTmin?.toFixed?.(1)??'—'}–${th.solidTmax?.toFixed?.(1)??'—'} °C · 界面散热 ${Number.isFinite(th.interfaceHeatRate)?th.interfaceHeatRate.toPrecision(4):'—'} W · 平均 h = ${Number.isFinite(th.meanHtc)?th.meanHtc.toPrecision(4):'—'} W/(m²·K) · Nu = ${Number.isFinite(th.meanNusselt)?th.meanNusselt.toPrecision(4):'—'}`:'',
+      ...window.FsiMaterials.strengthLines(run),
       run.termination?.message,
       run.mfem?`MFEM PCG ${run.mfem.iterations} 次迭代 · 界面载荷合力 (${run.mfem.resultant.map(v=>v.toExponential(3)).join(', ')}) N`:(!run.termination&&s.analysis==='steady'?(m.converged?'界面残差达到收敛判据。':'达到耦合迭代上限，未达到收敛判据。'):''),
       `计算用时 ${(run.elapsedMs/1000).toFixed(1)} s · 任务 ${run.runId}`
@@ -421,7 +434,7 @@ export function createFsiPanel(ctx){
     if(saved)ctx.status('已导出 WebM 视频。');
   }
   async function exportRun(){
-    if(!run)throw Error('还没有三维流固耦合结果。');
+    if(!run)throw Error('暂无三维流固耦合结果。');
     const handle=await window.chooseExportFile(window.uiText('TENSORA-三维流固耦合结果.json'),'application/json','.json');
     if(!handle)return;
     await window.writeExportFile(handle,async writer=>{

@@ -13,3 +13,5 @@
 @import "./src/styles/preflight.css";
 @import "./src/styles/material-bindings.css";
 @import "./src/styles/multiphysics.css";
+@import "./src/styles/studies.css";
+@import "./src/styles/workspace-nav.css";

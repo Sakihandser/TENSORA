@@ -1,6 +1,6 @@
 // Exercise actual download buttons and SVG -> PNG conversion in Edge.
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/hongm/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..');
 function storedZip(buffer){
  const files=new Map();let at=0;
@@ -8,11 +8,14 @@ function storedZip(buffer){
 }
 (async()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'fem-export-browser-'));
- const server=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'5298',FEM_OPEN_BROWSER:'0'},windowsHide:true});let browser;
+ const server=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0'},windowsHide:true});let browser;
  try{
-  await new Promise((resolve,reject)=>{server.stdout.on('data',b=>{if(b.toString().includes('5298'))resolve();});server.once('error',reject);server.once('exit',code=>reject(Error('server exited '+code)));});
-  browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('http://127.0.0.1:5298/');await page.waitForFunction(()=>window.femSketchApi);
+
+  const url=await require('./helpers/server-url.cjs')(server);
+  browser=await chromium.launch({executablePath:process.env.TENSORA_TEST_BROWSER||path.join(root,'browser/chrome-win64/chrome.exe'),headless:true});const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  // The native save dialog cannot be driven here; without it the page downloads the file.
+  await page.addInitScript(()=>{delete window.showSaveFilePicker;Object.defineProperty(window,'showSaveFilePicker',{value:undefined});});
+  await page.goto(url);await page.waitForFunction(()=>window.femSketchApi);
   const input=fs.readFileSync(path.join(root,'tests/fixtures/calculation-input.txt'),'utf8'),result=fs.readFileSync(path.join(root,'tests/fixtures/calculation-result.txt'),'utf8');
   await page.evaluate(({input,result})=>{setPage('results');loadCalculationResultsFromData(parseCalculationInputText(input),parseCalculationResultText(result));setResultView('stress');},{input,result});
   let waiting=page.waitForEvent('download');await page.click('#exportCalculationResults');let download=await waiting;const file=path.join(directory,'static.zip');await download.saveAs(file);

@@ -167,6 +167,7 @@ async function startSingleCalculationWorkflow(options = {}) {
   if (calculationStatuses.animation) {
     calculationStatuses.animation.textContent = calculationRunStatusMessage;
   }
+  const analyzedScene = scene;
   const runResult = await runCalculationCoreDirect(model, {
     adaptive: actionOptions.adaptive === true,
     timeLimitMs: actionOptions.timeLimitMs,
@@ -178,7 +179,7 @@ async function startSingleCalculationWorkflow(options = {}) {
   if (actionOptions.isModelCurrent && !actionOptions.isModelCurrent()) {
     throw new Error("模型在自适应计算期间发生变化，请重新计算。");
   }
-  if ((scene.staticPlaneMode ?? 0) !== (model.planeMode ?? 0)) throw new Error("静力模型已更改，请重新计算。");
+  if (scene !== analyzedScene || (scene.staticPlaneMode ?? 0) !== (model.planeMode ?? 0)) throw new Error("静力模型已更改，请重新计算。");
   updateCalculationRunStatus(runResult);
   if (runResult?.ok && typeof loadCalculationResultsFromData === "function") {
     const resultData = loadCalculationResultsFromData(model, runResult.resultData, runResult);

@@ -248,6 +248,7 @@ function renderDeformationLibrary(selectedId=selectedDeformationLibraryCard){
   const record=selectedId===''?null:deformationMaterialLibrary.find(entry=>entry.id===selectedId)||deformationMaterialLibrary[0];
   selectedDeformationLibraryCard=record?.id??(selectedId===''?'':null);
   renderDeformationLibraryList();
+  document.getElementById('deleteDeformationLibraryCard').disabled=!record||!materialStorageConnected;
   document.getElementById('deformationLibraryEditorTitle').textContent=record?'编辑材料卡':'新建材料卡';
   document.getElementById('deformationLibraryName').value=record?.name||'';
   document.getElementById('deformationLibrarySource').value=record?.sourceUrl||'';
@@ -259,6 +260,7 @@ function renderDeformationLibraryStorage(){
   notice.textContent=materialStorageConnected?'':materialWriteUnavailable;
   notice.hidden=materialStorageConnected;
   document.getElementById('saveDeformationLibraryCard').disabled=!materialStorageConnected;
+  document.getElementById('deleteDeformationLibraryCard').disabled=!materialStorageConnected||!selectedDeformationLibraryCard;
 }
 async function saveDeformationLibraryChange(endpoint,data){
   if(!materialStorageConnected)throw Error(materialWriteUnavailable);
@@ -280,6 +282,15 @@ function initializeDeformationLibrary(){
   });
   document.getElementById('newDeformationLibraryCard').addEventListener('click',()=>{
     status.textContent='';renderDeformationLibrary('');document.getElementById('deformationLibraryName').focus();
+  });
+  document.getElementById('deleteDeformationLibraryCard').addEventListener('click',async e=>{
+    const record=deformationMaterialLibrary.find(entry=>entry.id===selectedDeformationLibraryCard);
+    if(!record||!window.confirm(`删除材料卡“${record.name}”？基础材料上的相关绑定将同时解除。`))return;
+    e.target.disabled=true;
+    try{
+      await saveDeformationLibraryChange('./api/deformation-materials',{remove:record.id});
+      renderDeformationLibrary();status.textContent='材料卡已删除。';
+    }catch(error){status.textContent=error.message;renderDeformationLibraryStorage();}
   });
   document.getElementById('deformationLibraryForm').addEventListener('submit',async e=>{
     e.preventDefault();

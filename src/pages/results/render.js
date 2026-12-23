@@ -16,11 +16,19 @@ function isResultTensorDashboard() {
 // 从 calculation-data 重新读取输入和结果 TXT，并刷新结果页。
 async function loadCalculationResultsFromProjectFolder(options = {}) {
   if (typeof activeResultChannel !== "undefined" && activeResultChannel !== "static") return calculationResultData;
-  if (options.quietMissing && calculationResultData) { renderResultView(); return calculationResultData; }
+  const model = typeof scene === 'undefined' ? null : scene;
+  const previous = calculationResultData;
+  // Files in calculation-data can belong to a different project. Manual reload remains available.
+  if (options.quietMissing && (previous || model)) {
+    if (!previous) setResultStatus('暂无结果文件');
+    renderResultView();
+    return previous;
+  }
   if (!resultCtx) return null;
   setResultStatus("正在读取 calculation-data...");
   try {
     const bundle = await readCalculationResultTexts(options);
+    if ((model && model !== scene) || calculationResultData !== previous) return null;
     // A pending static-file read must not replace the blast workspace after a tab switch.
     if (typeof activeResultChannel !== "undefined" && activeResultChannel !== "static") return null;
     const runInfo = { source: bundle.source, input: bundle.input, result: bundle.result, ranAt: bundle.ranAt };
@@ -29,6 +37,7 @@ async function loadCalculationResultsFromProjectFolder(options = {}) {
     }
     return loadCalculationResultsFromText(bundle.inputText, bundle.resultText, runInfo);
   } catch (error) {
+    if ((model && model !== scene) || calculationResultData !== previous) return null;
     console.warn(error);
     if (!options.quietMissing) {
       setResultStatus(error.message || "读取结果失败");

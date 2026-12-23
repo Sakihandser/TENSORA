@@ -10,9 +10,11 @@
   这里没有使用 Express 等框架，而是采用 Node.js 内置 http 模块。
   算法思路是“路由分发 + 白名单式静态文件路径校验”：先判断是否命中材料 API，
   其余请求再映射到项目目录下的安全文件路径，防止 ../ 这类路径穿越访问项目外文件。
+  端口规则、已保存的端口设置和本机访问校验见 service-control.js。
 */
 // Must load before the runners: it wraps child_process.spawn to track solver processes per run.
 const RunControl = require("./run-control");
+const ServiceControl = require("./service-control");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
@@ -117,7 +119,9 @@ async function serveSpecialtyRun(request,response,requestUrl,module,execute,{res
       runningByModule[module]++;counted=true;
     }
     // A conforming damage mesh can exceed the ordinary 50 MB model upload.
-    const payload=JSON.parse(await readRequestBody(request,256*1024*1024));
+    const payload=await readJson(request,256*1024*1024);
+    payload.settings??={};
+    if([payload.settings,payload.solid??payload.model].some(part=>!part||typeof part!=='object'))throw Error('请求缺少计算模型（model 或 solid）或计算设置（settings）。');
     const plan=await specialtyRunPlan(request,response,module,payload);
     if(!plan)return;
     if(response.destroyed)controller.abort();
@@ -140,7 +144,7 @@ async function serveSpecialtyRun(request,response,requestUrl,module,execute,{res
     if(mode==='detached'&&entry){/* reported by /result and /events */}
     else if(!response.destroyed){
       if(response.headersSent)response.end();
-      else sendJson(response,400,{ok:false,error:error.message});
+      else sendJson(response,error.statusCode||400,{ok:false,error:error.message});
     }
   }finally{
     if(counted)runningByModule[module]--;
@@ -192,10 +196,20 @@ const blast3d=require('./blast3d-runner');
 const fsi=require('./fsi-runner');
 const dynamics=require('./dynamics-runner');
 const thermo=require('./thermo-runner');
+const studies=require('./studies/runner');
+const cadImport=require('./cad-import');
+const examples=require('./examples/library');
+const studyCards=require('./studies/material-store');
+const StudyMaterials=require('./studies/material-library');
+const {LIBRARY_IDS:STUDY_LIBRARY_IDS}=require('./studies/registry');
+for(const {id,name} of require('./studies/registry').MODULES){
+  runningByModule[id]=0;
+  SINGLE_RUN_MODULES[id]=`已有“${name[0]}”任务正在计算，请等待其完成或取消。`;
+}
 
 // 项目根目录、材料库文件位置，以及用户可选生成的计算 TXT 目录。
 const ROOT = __dirname;
-const drawingRecoveryStore = require("./drawing-recovery-store").createDrawingRecoveryStore(path.join(ROOT,"calculation-data","recovery"));
+const drawingRecoveryStore = require("./drawing-recovery-store").createDrawingRecoveryStore(process.env.TENSORA_RECOVERY_DIR || path.join(ROOT,"calculation-data","recovery"));
 const explosiveStore=require("./explosive-store").createExplosiveStore(path.join(ROOT,"explosives"));
 const gasStore=require("./explosive-store").createParameterStore(path.join(ROOT,"gases"),require("./gas-library").normalize);
 const fluidStore=require("./explosive-store").createParameterStore(path.join(ROOT,"fluids"),require("./fluid-library").normalize);
@@ -230,18 +244,17 @@ const ADAPTIVE_RUN_TIMEOUT_MS = 10_000;
 const CALCULATION_BINARY_RESULT_LIMIT_BYTES = 100_000_000;
 const LOCAL_HOST = "127.0.0.1";
 const HEADLESS_SERVICE = Boolean(process.env.TENSORA_HEADLESS_PROFILE);
-const CORS_HEADERS = HEADLESS_SERVICE ? {} : {
-  "Access-Control-Allow-Origin": "*",
+// The allowed page origin itself is named per request (see handleRequest); without it these have no effect.
+const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type,X-Tensora-Detach,X-Tensora-Resume,X-Tensora-Run-Label",
   "Access-Control-Expose-Headers": "X-Specialty-Run-Id,X-Dynamics-Cycle-Fields",
-  "Access-Control-Allow-Private-Network": "true",
 };
 
 const INSTANCE_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/;
 // 解析命令行与环境变量端口控制参数：CLI > 环境变量 > 默认值。
 function parseServerCliArgs(argv = [], env = process.env) {
-  const opts = { port: null, strictPort: false, maxPortAttempts: null, openBrowser: null, portFile: null, instance: null, showHelp: false };
+  const opts = { port: null, strictPort: false, maxPortAttempts: null, openBrowser: null, portFile: null, instance: null, allowedOrigins: null, showHelp: false };
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i], inline = null;
     const eq = arg.indexOf("=");
@@ -257,6 +270,7 @@ function parseServerCliArgs(argv = [], env = process.env) {
     else if (arg === "--port" || arg === "-p") {
       const raw = next(arg), p = Number(raw);
       if (!Number.isInteger(p) || p < 0 || p > 65535) throw new Error(`端口无效：${raw}（允许 0–65535）`);
+      if (ServiceControl.isUnsafePort(p)) throw new Error(`浏览器禁止访问端口 ${p}，请选择其他端口。`);
       opts.port = p;
     } else if (arg === "--port-range" || arg === "--max-port-attempts") {
       const raw = next(arg), n = Number(raw);
@@ -270,6 +284,8 @@ function parseServerCliArgs(argv = [], env = process.env) {
       const raw = next(arg).trim();
       if (!INSTANCE_NAME_RE.test(raw)) throw new Error(`实例名无效：${raw}（仅允许 1–32 位字母、数字、-、_）`);
       opts.instance = raw;
+    } else if (arg === "--allow-origin") {
+      opts.allowedOrigins = [...(opts.allowedOrigins || []), ...ServiceControl.parseOrigins(next(arg))];
     } else {
       throw new Error(`未知服务参数：${argv[i]}`);
     }
@@ -279,33 +295,41 @@ function parseServerCliArgs(argv = [], env = process.env) {
   let envPort = null;
   if (rawEnvPort !== "") {
     const p = Number(rawEnvPort);
-    if (Number.isInteger(p) && p >= 0 && p <= 65535) envPort = p;
+    if (Number.isInteger(p) && p >= 0 && p <= 65535 && !ServiceControl.isUnsafePort(p)) envPort = p;
     else if (opts.port === null && envStrict) throw new Error(`环境变量 PORT 无效：${rawEnvPort}（允许 0–65535）`);
     else if (opts.port === null) console.warn(`警告：环境变量 PORT="${rawEnvPort}" 无效，已回退到默认端口 5173。`);
   }
+  const portSource = opts.port !== null ? "cli" : envPort !== null ? "env" : "default";
   const resolvedPort = opts.port !== null ? opts.port : (envPort !== null ? envPort : 5173);
   const rawEnvAttempts = env.TENSORA_PORT_ATTEMPTS !== undefined ? String(env.TENSORA_PORT_ATTEMPTS).trim() : "";
-  const envAttempts = rawEnvAttempts !== "" ? Number(rawEnvAttempts) : null;
-  const resolvedAttempts = opts.maxPortAttempts !== null ? opts.maxPortAttempts
-    : (envAttempts !== null && Number.isInteger(envAttempts) && envAttempts >= 0 && envAttempts <= 1000 ? envAttempts : 20);
-  const resolvedStrict = opts.strictPort || envStrict || resolvedAttempts === 0;
+  const envNumber = rawEnvAttempts !== "" ? Number(rawEnvAttempts) : null;
+  const envAttempts = Number.isInteger(envNumber) && envNumber >= 0 && envNumber <= 1000 ? envNumber : null;
+  const resolvedAttempts = opts.maxPortAttempts ?? envAttempts ?? 20;
+  const resolvedStrict = opts.strictPort || envStrict;
   const resolvedOpen = opts.openBrowser !== null ? opts.openBrowser : env.FEM_OPEN_BROWSER !== "0";
   const resolvedPortFile = opts.portFile || (String(env.TENSORA_PORT_FILE || "").trim() || null);
   const resolvedInstance = opts.instance || (String(env.TENSORA_INSTANCE || "").trim() || null);
   return {
     port: resolvedPort,
+    portSource,
+    attemptsGiven: opts.maxPortAttempts !== null || envAttempts !== null,
     strictPort: resolvedStrict,
     maxPortAttempts: resolvedStrict ? 0 : resolvedAttempts,
     openBrowser: resolvedOpen,
     portFile: resolvedPortFile,
     instance: resolvedInstance,
+    allowedOrigins: opts.allowedOrigins || ServiceControl.parseOrigins(env.TENSORA_ALLOW_ORIGIN),
     showHelp: opts.showHelp,
   };
 }
 
+// Start port saved from the service page (used when no port is given explicitly).
+const SERVICE_CONFIG = path.join(ROOT, "calculation-data", "service.json");
 let SERVER_CLI;
 try {
-  SERVER_CLI = require.main === module ? parseServerCliArgs(process.argv.slice(2), process.env) : parseServerCliArgs([], process.env);
+  SERVER_CLI = require.main === module
+    ? ServiceControl.applyConfig(parseServerCliArgs(process.argv.slice(2), process.env), ServiceControl.readConfigSync(SERVICE_CONFIG), {headless: HEADLESS_SERVICE})
+    : parseServerCliArgs([], process.env);
 } catch (error) {
   console.error(`启动参数错误：${error.message}`);
   console.error("运行 node server.js --help 查看支持的端口控制参数。");
@@ -343,25 +367,34 @@ const MIME_TYPES = {
 async function ensureMaterialFiles() {
   await fs.mkdir(MATERIALS_DIR, { recursive: true });
   await fs.mkdir(CALCULATION_DATA_DIR, { recursive: true });
+  let payload;
   try {
-    await fs.access(MATERIALS_JSON);
+    payload = await readMaterialPayload();
   } catch (error) {
-    const emptyPayload = {
-      version: 1,
-      updatedAt: new Date().toISOString(),
-      materials: [],
-    };
-    await writeMaterialPayload(emptyPayload);
-    return;
+    // Only a missing or damaged file is replaced; a file that merely cannot be opened is left alone.
+    if (error.code && error.code !== "ENOENT") throw error;
+    if (error.code !== "ENOENT") {
+      const kept = `${MATERIALS_JSON}.damaged-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      await fs.copyFile(MATERIALS_JSON, kept);
+      console.warn(`材料库文件无法读取（${error.message}）。原文件已保留为 ${path.relative(ROOT, kept)}，材料库从镜像文件恢复。`);
+    }
+    payload = await writeMaterialPayload(await readMaterialMirror().catch(() => ({ materials: [] })));
   }
-  const payload = await readMaterialPayload();
   await writeMaterialScript(payload);
   await thermoStore.read().then(writeThermoLibraryJs).catch(()=>{});
   await dynamicsStore.read().then(writeDynamicsLibraryJs).catch(()=>{});
+  await studyCards.writeMirror().catch(()=>{});
+}
+
+// materials.js holds the same data as materials.json, wrapped in one assignment.
+async function readMaterialMirror() {
+  const text = await fs.readFile(MATERIALS_JS, "utf8");
+  return normalizeMaterialPayload(JSON.parse(text.slice(text.indexOf("=") + 1, text.lastIndexOf(";"))));
 }
 
 // 用户主动导出或开启“额外生成计算 TXT”时，覆盖写入兼容格式输入文件。
 async function writeCalculationModelText(text) {
+  if (!String(text || "").trim()) throw new Error("计算输入文本为空，未写入文件。");
   await fs.mkdir(CALCULATION_DATA_DIR, { recursive: true });
   const normalized = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const content = normalized.endsWith("\n") ? normalized : `${normalized}\n`;
@@ -705,6 +738,7 @@ function normalizeMaterial(raw = {}, index = 0) {
     thermoMaterialIds: bindingIds(raw.thermoMaterialIds,raw.thermoMaterialId),
     dynamicsMaterialId: String(raw.dynamicsMaterialId??'').trim() || null,
     dynamicsMaterialIds: bindingIds(raw.dynamicsMaterialIds,raw.dynamicsMaterialId),
+    ...studyBindings(raw),
     color: normalizeColor(raw.color),
     sourceUrl: String(raw.sourceUrl || "").trim(),
     sourceUrls: Array.isArray(raw.sourceUrls) ? raw.sourceUrls.map((url) => String(url).trim()).filter(Boolean) : [],
@@ -724,11 +758,23 @@ function bindingIds(list,active){
   return [...new Set(ids)];
 }
 
+// Bindings to the libraries of the study modules (<module>MaterialId / <module>MaterialIds).
+function studyBindings(raw){
+  const out={};
+  for(const id of STUDY_LIBRARY_IDS){
+    const {active,list}=StudyMaterials.bindingKeys(id);
+    out[active]=String(raw[active]??'').trim()||null;
+    out[list]=bindingIds(raw[list],raw[active]);
+  }
+  return out;
+}
+
 const MATERIAL_BINDING_LIBRARIES={
   deformation:{cards:'deformationMaterials',list:'deformationMaterialIds',active:'deformationMaterialId',missing:'找不到所选损伤变形材料卡。'},
   blast:{cards:'blastMaterials',list:'blastMaterialIds',active:'blastMaterialId',missing:'找不到所选爆破材料卡。'},
   thermo:{cards:'thermoMaterials',list:'thermoMaterialIds',active:'thermoMaterialId',missing:'找不到所选热力耦合材料卡。'},
   dynamics:{cards:'dynamicsMaterials',list:'dynamicsMaterialIds',active:'dynamicsMaterialId',missing:'找不到所选结构动力学材料卡。'},
+  ...Object.fromEntries(require('./studies/registry').LIBRARIES.map(({id,name})=>[id,{cards:`${id}Materials`,...StudyMaterials.bindingKeys(id),missing:`找不到所选${name[0]}材料卡。`}])),
 };
 
 // bind / unbind / activate / deactivate one base-material ↔ specialty-card pair.
@@ -797,17 +843,33 @@ async function sendSolidMesh(response, mesh) {
 }
 
 // 流式读取 POST 请求体；超过限制立即中断，避免异常大请求占用内存。
-async function readRequestBody(request, limitBytes = REQUEST_BODY_LIMIT_BYTES) {
+async function readRequestBody(request, limitBytes) {
+  return (await readRequestBytes(request, limitBytes)).toString("utf8");
+}
+async function readRequestBytes(request, limitBytes = REQUEST_BODY_LIMIT_BYTES) {
+  // The announced length is checked first, so the answer reaches the client before it sends everything.
+  if (Number(request.headers["content-length"]) > limitBytes) throw requestTooLarge(limitBytes);
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     chunks.push(chunk);
     size += chunk.length;
     if (size > limitBytes) {
-      throw new Error("请求体过大");
+      throw requestTooLarge(limitBytes);
     }
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
+}
+function requestTooLarge(limitBytes) {
+  return Object.assign(new Error(`请求内容超过 ${Math.floor(limitBytes / 1e6)} MB 上限。`), { statusCode: 413 });
+}
+// Request body that has to be one JSON object.
+async function readJson(request, limitBytes) {
+  const text = await readRequestBody(request, limitBytes);
+  let payload;
+  try { payload = JSON.parse(text); } catch { throw new Error("请求内容不是有效的 JSON。"); }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("请求内容须为 JSON 对象。");
+  return payload;
 }
 
 // 将 URL 路径映射到项目内文件，并用 path.relative 检查是否越过 ROOT。
@@ -824,11 +886,18 @@ function safeFilePath(requestPath) {
   if (relativeFromRoot.startsWith("..") || path.isAbsolute(relativeFromRoot)) {
     return null;
   }
+  // Version-control and tool folders (.git and the like) are not part of the application.
+  if (relativeFromRoot.split(path.sep).some((part) => part.startsWith("."))) return null;
   return filePath;
 }
 
 // 静态资源服务：通过安全路径读取文件，并根据扩展名返回合适 Content-Type。
 async function serveStatic(request, response) {
+  if (!["GET", "HEAD"].includes(request.method)) {
+    response.setHeader("Allow", "GET, HEAD");
+    sendJson(response, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
   const filePath = safeFilePath(request.url || "/");
   if (!filePath) {
     response.writeHead(403, { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
@@ -851,13 +920,16 @@ async function serveStatic(request, response) {
 
 // 路由分发入口：材料 API 优先处理，其余请求全部交给静态文件服务。
 async function handleRequest(request, response) {
-  if(HEADLESS_SERVICE){
-    const host=request.headers.host,port=request.socket.localPort;
-    if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(host) ||
-        (request.headers.origin!==undefined && request.headers.origin!==`http://${host}`) ||
-        request.headers['sec-fetch-site']==='cross-site'){
-      sendJson(response,403,{ok:false,error:'local_client_required'}); return;
-    }
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  const access = ServiceControl.checkAccess(request, SERVER_CLI.allowedOrigins);
+  if (!access.allowed) {
+    sendJson(response, 403, { ok: false, error: "local_client_required", message: "服务只接受本机程序和本软件页面的访问。" });
+    return;
+  }
+  if (access.origin) {
+    response.setHeader("Access-Control-Allow-Origin", access.origin);
+    response.setHeader("Access-Control-Allow-Private-Network", "true");
+    response.setHeader("Vary", "Origin");
   }
   let requestUrl;
   try {
@@ -893,6 +965,7 @@ async function handleRequest(request, response) {
       ok: true, application: "TENSORA", pid: process.pid, host: LOCAL_HOST, port,
       requestedPort: DEFAULT_PORT,
       portFallbackUsed: DEFAULT_PORT !== 0 && port !== DEFAULT_PORT,
+      portSource: SERVER_CLI.portSource,
       serviceUrl: `http://${LOCAL_HOST}:${port}/`,
       headless: HEADLESS_SERVICE, desktop: DESKTOP_MODE,
       instance: SERVER_INSTANCE,
@@ -903,16 +976,52 @@ async function handleRequest(request, response) {
         streaming: [...activeSpecialtyRuns.values()].filter(entry=>entry.mode==='stream').length,
         detached: [...activeSpecialtyRuns.values()].filter(entry=>entry.mode==='detached').length,
         paused: RunControl.list().filter(run=>run.state==='paused').length },
-      solvers: { dynamics: dynamics.available(), blast3d: blast3d.available(), fsi: fsi.available(), thermo: thermo.available() },
+      solvers: { dynamics: dynamics.available(), blast3d: blast3d.available(), fsi: fsi.available(), thermo: thermo.available(), studies: studies.available() },
+      cadImport: cadImport.status(),
     });
+    return;
+  }
+  // Start port of the desktop window and the headless service (applies at the next start).
+  if (requestUrl.pathname === "/api/service-config") {
+    try {
+      if (request.method === "GET") sendJson(response, 200, { ok: true, config: ServiceControl.readConfigSync(SERVICE_CONFIG), defaults: ServiceControl.DEFAULT_PORTS });
+      else if (request.method === "POST") {
+        const { mode, ...settings } = await readJson(request);
+        sendJson(response, 200, { ok: true, config: await ServiceControl.saveConfig(SERVICE_CONFIG, mode, settings), defaults: ServiceControl.DEFAULT_PORTS });
+      } else sendJson(response, 405, { ok: false, error: "Method not allowed" });
+    } catch (error) { sendJson(response, error.statusCode || 400, { ok: false, error: error.message }); }
+    return;
+  }
+  const portCheck = requestUrl.pathname.match(/^\/api\/service-ports\/(\d{1,5})$/);
+  if (portCheck) {
+    if (request.method !== "GET") { sendJson(response, 405, { ok: false, error: "Method not allowed" }); return; }
+    const port = Number(portCheck[1]);
+    if (port < 1024 || port > 65535) { sendJson(response, 400, { ok: false, error: "端口须为 1024–65535 的整数。" }); return; }
+    sendJson(response, 200, { ok: true, port, state: port === actualBoundPort ? "current" : await ServiceControl.probePort(port, LOCAL_HOST) });
+    return;
+  }
+  // CAD drawing (DXF or DWG, sent as the raw file) for the 2D sketch.
+  if (requestUrl.pathname === "/api/cad-import") {
+    if (request.method !== "POST") { sendJson(response, 405, { ok: false, error: "Method not allowed" }); return; }
+    const controller = new AbortController();
+    response.on("close", () => { if (!response.writableEnded) controller.abort(); });
+    try { sendJson(response, 200, { ok: true, data: await cadImport.readDrawing(await readRequestBytes(request, cadImport.FILE_LIMIT), { signal: controller.signal }) }); }
+    catch (error) { sendJson(response, error.statusCode || 400, { ok: false, error: error.message }); }
+    return;
+  }
+  const example = requestUrl.pathname.match(/^\/api\/examples(?:\/([a-z0-9-]+))?$/);
+  if (example) {
+    if (request.method !== "GET") { sendJson(response, 405, { ok: false, error: "Method not allowed" }); return; }
+    try { sendJson(response, 200, example[1] ? await examples.read(example[1]) : { ok: true, data: examples.list() }); }
+    catch (error) { sendJson(response, error.statusCode || 500, { ok: false, error: error.message }); }
     return;
   }
   if(requestUrl.pathname === "/api/drawing-recovery") {
     try {
       if(request.method === "GET") sendJson(response,200,{...await drawingRecoveryStore.read(), workspaceId:require("node:crypto").createHash("sha256").update(ROOT).digest("hex").slice(0,16)});
-      else if(request.method === "POST") sendJson(response,200,await drawingRecoveryStore.save(JSON.parse(await readRequestBody(request, 8*1024*1024))));
+      else if(request.method === "POST") sendJson(response,200,await drawingRecoveryStore.save(await readJson(request, 8*1024*1024)));
       else sendJson(response,405,{error:"Method not allowed"});
-    } catch(error) { sendJson(response,400,{error:error.message}); }
+    } catch(error) { sendJson(response,error.statusCode||400,{error:error.message}); }
     return;
   }
   if (requestUrl.pathname.startsWith('/api/solid3d/')) {
@@ -933,7 +1042,8 @@ async function handleRequest(request, response) {
           await pipeline(Readable.from(result.map(part=>Buffer.from(part.buffer,part.byteOffset,part.byteLength))),response);
         }else sendJson(response,200,result,{serialized:true});
       }else{
-        const payload=JSON.parse(body);
+        let payload;try{payload=JSON.parse(body);}catch{throw Error('请求内容不是有效的 JSON。');}
+        if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('请求内容须为 JSON 对象。');
         const controller=new AbortController();
         const cancel=()=>controller.abort();
         response.once('close',cancel);
@@ -948,7 +1058,7 @@ async function handleRequest(request, response) {
           }
         }finally{response.off('close',cancel);}
       }
-    } catch(error){if(!response.headersSent&&!response.destroyed)sendJson(response,400,{ok:false,error:error.message});}
+    } catch(error){if(!response.headersSent&&!response.destroyed)sendJson(response,error.statusCode||400,{ok:false,error:error.message});}
     return;
   }
   if(requestUrl.pathname==="/api/dynamics-materials"){
@@ -956,7 +1066,7 @@ async function handleRequest(request, response) {
       if(request.method==="GET"){
         sendJson(response,200,await dynamicsStore.read());
       }else if(request.method==="POST"){
-        const saved=await dynamicsStore.save(JSON.parse(await readRequestBody(request)));
+        const saved=await dynamicsStore.save(await readJson(request));
         await writeDynamicsLibraryJs(saved).catch(()=>{});
         const validIds=new Set(saved.materials.map(m=>m.id));
         await updateMaterialPayload(current=>{
@@ -981,7 +1091,7 @@ async function handleRequest(request, response) {
       if(request.method==="GET"){
         sendJson(response,200,await thermoStore.read());
       }else if(request.method==="POST"){
-        const saved=await thermoStore.save(JSON.parse(await readRequestBody(request)));
+        const saved=await thermoStore.save(await readJson(request));
         await writeThermoLibraryJs(saved).catch(()=>{});
         // Prune dangling thermoMaterialId/Ids from base materials if cards were deleted.
         const validIds=new Set(saved.materials.map(m=>m.id));
@@ -1002,11 +1112,38 @@ async function handleRequest(request, response) {
     }catch(error){sendJson(response,error.statusCode || 400,{error:error.message});}
     return;
   }
+  // Material libraries of the study modules: all of them at once, or one to read and save.
+  if(requestUrl.pathname==='/api/study-materials'){
+    if(request.method!=='GET'){sendJson(response,405,{error:'Method not allowed'});return;}
+    try{sendJson(response,200,{libraries:await studyCards.readAll()});}catch(error){sendJson(response,500,{error:error.message});}
+    return;
+  }
+  const studyLibrary=requestUrl.pathname.match(/^\/api\/study-materials\/([a-z]+)$/)?.[1];
+  if(studyLibrary){
+    try{
+      if(!STUDY_LIBRARY_IDS.includes(studyLibrary)){sendJson(response,404,{error:'未知的专业模块。'});return;}
+      if(request.method==='GET')sendJson(response,200,await studyCards.read(studyLibrary));
+      else if(request.method==='POST'){
+        const saved=await studyCards.save(studyLibrary,await readJson(request));
+        // Bindings to deleted cards are dropped.
+        const {active,list}=StudyMaterials.bindingKeys(studyLibrary),valid=new Set(StudyMaterials.bindable(studyLibrary,saved.materials).map(card=>card.id));
+        if((await readMaterialPayload()).materials.some(m=>(m[list]||[]).some(id=>!valid.has(id))))await updateMaterialPayload(current=>{
+          for(const m of current.materials){
+            m[list]=(m[list]||[]).filter(id=>valid.has(id));
+            if(!valid.has(m[active]))m[active]=null;
+          }
+          return {...current,updatedAt:new Date().toISOString()};
+        });
+        sendJson(response,200,saved);
+      }else sendJson(response,405,{error:'Method not allowed'});
+    }catch(error){sendJson(response,error.statusCode||400,{error:error.message});}
+    return;
+  }
   if(requestUrl.pathname==="/api/explosives" || requestUrl.pathname==="/api/gases" || requestUrl.pathname==="/api/fluids"){
     const parameterStore=requestUrl.pathname==="/api/gases" ? gasStore : requestUrl.pathname==="/api/fluids" ? fluidStore : explosiveStore;
     try{
       if(request.method==="GET")sendJson(response,200,await parameterStore.read());
-      else if(request.method==="POST")sendJson(response,200,await parameterStore.save(JSON.parse(await readRequestBody(request))));
+      else if(request.method==="POST")sendJson(response,200,await parameterStore.save(await readJson(request)));
       else sendJson(response,405,{error:"Method not allowed"});
     }catch(error){sendJson(response,error.statusCode || 400,{error:error.message});}
     return;
@@ -1020,15 +1157,17 @@ async function handleRequest(request, response) {
     try {
       const body = await readRequestBody(request);
       const incoming=JSON.parse(body || "{}");
+      // A request without a list must not empty the library.
+      if(!Array.isArray(incoming)&&!Array.isArray(incoming?.materials))throw Error('请求缺少材料列表（materials），材料库未改动。');
       const payload = await updateMaterialPayload(current=>{
         const previous=new Map(current.materials.map(m=>[m.id,m]));
         const keep=(m,key)=>Object.hasOwn(m,key)?m:{...m,[key]:previous.get(String(m.id))?.[key]};
-        const materials=materialRows(incoming).map(m=>['deformationMaterialId','deformationMaterialIds','blastMaterialId','blastMaterialIds','thermoMaterialId','thermoMaterialIds','dynamicsMaterialId','dynamicsMaterialIds'].reduce(keep,m));
+        const materials=materialRows(incoming).map(m=>['deformationMaterialId','deformationMaterialIds','blastMaterialId','blastMaterialIds','thermoMaterialId','thermoMaterialIds','dynamicsMaterialId','dynamicsMaterialIds',...StudyMaterials.BINDING_KEYS].reduce(keep,m));
         return {...current,materials,updatedAt:new Date().toISOString()};
       });
       sendJson(response, 200, payload);
     } catch (error) {
-      sendJson(response, 400, { error: error.message });
+      sendJson(response,error.statusCode||400,{error:error.message});
     }
     return;
   }
@@ -1039,22 +1178,31 @@ async function handleRequest(request, response) {
   if(requestUrl.pathname==='/api/deformation-materials'){
     if(request.method!=='POST'){sendJson(response,405,{error:'Method not allowed'});return;}
     try{
-      const record=normalizeLibraryCard(JSON.parse(await readRequestBody(request)));
+      const body=await readJson(request),record=body.remove?null:normalizeLibraryCard(body);
       const payload=await updateMaterialPayload(current=>{
         const cards=current.deformationMaterials;
+        if(!record){
+          const id=String(body.remove);
+          current.deformationMaterials=cards.filter(card=>card.id!==id);
+          for(const material of current.materials){
+            if(material.deformationMaterialId===id)material.deformationMaterialId=null;
+            material.deformationMaterialIds=(material.deformationMaterialIds||[]).filter(entry=>entry!==id);
+          }
+          return {...current,updatedAt:new Date().toISOString()};
+        }
         const index=cards.findIndex(card=>card.id===record.id);
         if(index<0)cards.push(record);else cards[index]=record;
         return {...current,updatedAt:new Date().toISOString()};
       });
       sendJson(response,200,payload);
-    }catch(error){sendJson(response,400,{error:error.message});}
+    }catch(error){sendJson(response,error.statusCode||400,{error:error.message});}
     return;
   }
   // 3D blast rock material cards (stored with the base materials, like deformation cards).
   if(requestUrl.pathname==='/api/blast-materials'){
     if(request.method!=='POST'){sendJson(response,405,{error:'Method not allowed'});return;}
     try{
-      const body=JSON.parse(await readRequestBody(request));
+      const body=await readJson(request);
       const payload=await updateMaterialPayload(current=>{
         const cards=current.blastMaterials;
         if(body.remove){
@@ -1072,33 +1220,33 @@ async function handleRequest(request, response) {
         return {...current,updatedAt:new Date().toISOString()};
       });
       sendJson(response,200,payload);
-    }catch(error){sendJson(response,400,{error:error.message});}
+    }catch(error){sendJson(response,error.statusCode||400,{error:error.message});}
     return;
   }
   if(requestUrl.pathname==='/api/blast-material-links'){
     if(request.method!=='POST'){sendJson(response,405,{error:'Method not allowed'});return;}
     try{
-      const {materialId,cardId}=JSON.parse(await readRequestBody(request));
+      const {materialId,cardId}=await readJson(request);
       // Legacy single-link form: choosing a card binds and activates it; "none" only deactivates.
       const payload=await updateMaterialPayload(current=>applyMaterialBinding(current,{library:'blast',materialId,cardId,action:cardId===null?'deactivate':'activate'}));
       sendJson(response,200,payload);
-    }catch(error){sendJson(response,400,{error:error.message});}
+    }catch(error){sendJson(response,error.statusCode||400,{error:error.message});}
     return;
   }
   if(requestUrl.pathname==='/api/deformation-material-links'){
     if(request.method!=='POST'){sendJson(response,405,{error:'Method not allowed'});return;}
     try{
-      const {materialId,cardId}=JSON.parse(await readRequestBody(request));
+      const {materialId,cardId}=await readJson(request);
       const payload=await updateMaterialPayload(current=>applyMaterialBinding(current,{library:'deformation',materialId,cardId,action:cardId===null?'deactivate':'activate'}));
       sendJson(response,200,payload);
-    }catch(error){sendJson(response,400,{error:error.message});}
+    }catch(error){sendJson(response,error.statusCode||400,{error:error.message});}
     return;
   }
   // Many-to-one bindings between base materials and specialty cards.
   if(requestUrl.pathname==='/api/material-bindings'){
     if(request.method!=='POST'){sendJson(response,405,{error:'Method not allowed'});return;}
     try{
-      const body=JSON.parse(await readRequestBody(request));
+      const body=await readJson(request);
       const operations=Array.isArray(body.operations)?body.operations:[body];
       let thermoCards=null,dynamicsCards=null;
       if(operations.some(op=>op?.library==='thermo')){
@@ -1107,17 +1255,21 @@ async function handleRequest(request, response) {
       if(operations.some(op=>op?.library==='dynamics')){
         try{dynamicsCards=(await dynamicsStore.read()).materials;}catch{dynamicsCards=[];}
       }
+      const studyLibraries={};
+      for(const id of new Set(operations.map(op=>op?.library).filter(id=>STUDY_LIBRARY_IDS.includes(id))))
+        studyLibraries[`${id}Materials`]=StudyMaterials.bindable(id,(await studyCards.read(id)).materials);
       const payload=await updateMaterialPayload(current=>{
-        let enriched={...current};
+        let enriched={...current,...studyLibraries};
         if(thermoCards)enriched.thermoMaterials=thermoCards;
         if(dynamicsCards)enriched.dynamicsMaterials=dynamicsCards;
         const next=operations.reduce(applyMaterialBinding,enriched);
         delete next.thermoMaterials;
         delete next.dynamicsMaterials;
+        for(const key of Object.keys(studyLibraries))delete next[key];
         return next;
       });
       sendJson(response,200,payload);
-    }catch(error){sendJson(response,400,{error:error.message});}
+    }catch(error){sendJson(response,error.statusCode||400,{error:error.message});}
     return;
   }
   if (requestUrl.pathname === "/api/calculation-models" && request.method === "POST") {
@@ -1126,7 +1278,7 @@ async function handleRequest(request, response) {
       const saved = await writeCalculationModelText(calculationTextFromRequestBody(body, request.headers["content-type"]));
       sendJson(response, 200, saved);
     } catch (error) {
-      sendJson(response, 400, { error: error.message });
+      sendJson(response,error.statusCode||400,{error:error.message});
     }
     return;
   }
@@ -1279,6 +1431,31 @@ async function handleRequest(request, response) {
     }catch(error){sendJson(response,404,{ok:false,error:'动力学结果已清理或不存在，请重新计算。'});}
     return;
   }
+  // Study modules (buckling, creep, fatigue, topology, seepage, electric, acoustic).
+  if (requestUrl.pathname === "/api/study-links" && request.method === "GET") {
+    sendJson(response,200,{ok:true,runs:await studies.listLinks()});
+    return;
+  }
+  const study=requestUrl.pathname.match(/^\/api\/studies\/([a-z]+)\/runs(?:\/(run-[A-Za-z0-9_-]+)(?:\/(input|probe|(frames|masks)\/(\d+)))?)?$/);
+  if (study && studies.MODULE_IDS.includes(study[1])) {
+    const [,id,run,part,kind,index]=study;
+    if(!run){await serveSpecialtyRun(request,response,requestUrl,id,(payload,options)=>studies.run(id,payload,options));return;}
+    if(request.method!=="GET"){sendJson(response,405,{ok:false,error:"Method not allowed"});return;}
+    try{
+      if(!part)sendJson(response,200,await studies.readSummary(id,run));
+      else if(part==='probe')sendJson(response,200,await studies.readProbe(id,run,requestUrl.searchParams.get('nodes')));
+      else if(part==='input'){
+        const {filename,content}=await studies.readInput(id,run);
+        response.writeHead(200,{...CORS_HEADERS,'Content-Type':'text/plain; charset=utf-8','Content-Disposition':`attachment; filename="${filename}"`,'Cache-Control':'no-store'});
+        response.end(content);
+      }else{
+        const data=await (kind==='masks'?studies.readMask:studies.readFrame)(id,run,Number(index));
+        response.writeHead(200,{...CORS_HEADERS,'Content-Type':'application/octet-stream','Cache-Control':'no-store','Content-Length':data.length});
+        response.end(data);
+      }
+    }catch(error){sendJson(response,error.code==='ENOENT'?404:400,{ok:false,error:error.code==='ENOENT'?'该结果已清理或不存在，请重新计算。':error.message});}
+    return;
+  }
   // Thermo-mechanical coupling: CalculiX 2.22 and MFEM 4.10.
   if (requestUrl.pathname === "/api/thermo-status" && request.method === "GET") {
     sendJson(response,200,thermo.available());
@@ -1317,7 +1494,8 @@ async function handleRequest(request, response) {
   if (requestUrl.pathname === "/api/calculation-runs" && request.method === "POST") {
     try {
       const body = await readRequestBody(request);
-      const payload = JSON.parse(body || "{}");
+      const payload = JSON.parse(body || "{}") || {};
+      if (payload.model?.nodes?.length === 0 || payload.model?.elements?.length === 0) throw new Error("计算模型没有节点或单元，请先划分网格。");
       const result = await runCalculationCore(payload.model, {
         useGpuAcceleration: payload.useGpuAcceleration === true,
         threads: payload.threads,
@@ -1328,7 +1506,7 @@ async function handleRequest(request, response) {
       });
       sendJson(response, result.ok ? 200 : 500, result);
     } catch (error) {
-      sendJson(response, 400, { ok: false, error: error.message });
+      sendJson(response,error.statusCode||400,{ok: false, error:error.message});
     }
     return;
   }
@@ -1348,6 +1526,10 @@ async function handleRequest(request, response) {
     sendJson(response, 405, { error: "Method not allowed" });
     return;
   }
+  if (requestUrl.pathname.startsWith("/api/")) {
+    sendJson(response, 404, { ok: false, error: `没有接口 ${request.method} ${requestUrl.pathname}` });
+    return;
+  }
   await serveStatic(request, response);
 }
 
@@ -1356,7 +1538,7 @@ function calculationTextFromRequestBody(body, contentType = "") {
     return body;
   }
   const payload = JSON.parse(body || "{}");
-  return String(payload?.content || payload?.text || "");
+  return typeof payload === "string" ? payload : String(payload?.content || payload?.text || "");
 }
 
 // 双击启动时自动打开浏览器。URL 必须等 listen 成功后再生成，才能拿到真实端口。
@@ -1416,8 +1598,10 @@ async function startServer(port, attempt = 0) {
   });
   server.on("error", (error) => {
     if (error.code === "EADDRINUSE" || error.code === "EACCES") {
-      if (port !== 0 && !STRICT_PORT && attempt < MAX_PORT_ATTEMPTS && port < 65535) {
-        startServer(port + 1, attempt + 1).catch((failure) => { console.error(failure); process.exit(1); });
+      if (port !== 0 && !STRICT_PORT) {
+        // After the configured range the system assigns any free port, so the program still starts.
+        const next = attempt < MAX_PORT_ATTEMPTS ? ServiceControl.nextPort(port) ?? 0 : 0;
+        startServer(next, attempt + 1).catch((failure) => { console.error(failure); process.exit(1); });
         return;
       }
       const kind = error.code === "EACCES" ? "无权限监听或处于系统保留端口范围" : "已被占用";
@@ -1431,10 +1615,14 @@ async function startServer(port, attempt = 0) {
     process.exit(1);
   });
   server.listen(port, LOCAL_HOST, async () => {
+    const actualPort = server.address().port;
+    if (port === 0 && ServiceControl.isUnsafePort(actualPort)) {
+      server.close(() => startServer(0, attempt + 1).catch((failure) => { console.error(failure); process.exit(1); }));
+      return;
+    }
+    actualBoundPort = actualPort;
     activeHttpServer = server;
     if (DESKTOP_MODE) bindDesktopOwner(server);
-    const actualPort = server.address().port;
-    actualBoundPort = actualPort;
     if (PORT_FILE) {
       try {
         const target = path.resolve(PORT_FILE);
@@ -1476,11 +1664,13 @@ if (require.main === module) {
       "用法: node server.js [选项]",
       "  --port <N>, -p <N>          监听端口（0 为系统自动分配，默认 5173）",
       "  --strict-port               端口被占用时直接失败退出，不自动顺延",
-      "  --port-range <N>            端口冲突时最多向后顺延尝试 N 个端口（0–1000，默认 20）",
+      "  --port-range <N>            端口冲突时最多向后顺延尝试 N 个端口（0–1000，默认 20），仍无可用端口时由系统分配",
       "  --port-file <路径>          监听成功后将实际端口号原子写入该文件，退出时自动清理",
       "  --instance <名称>           设置实例标识（1–32 位字母/数字/-/_）",
+      "  --allow-origin <来源>       允许其他网页来源调用接口（如 http://localhost:3000，逗号分隔；file 表示本地 HTML 文件）",
       "  --no-open                   启动后不自动打开系统浏览器",
-      "环境变量: PORT, TENSORA_STRICT_PORT=1, TENSORA_PORT_ATTEMPTS=<N>, TENSORA_PORT_FILE=<路径>, TENSORA_INSTANCE=<名称>, FEM_OPEN_BROWSER=0",
+      "环境变量: PORT, TENSORA_STRICT_PORT=1, TENSORA_PORT_ATTEMPTS=<N>, TENSORA_PORT_FILE=<路径>, TENSORA_INSTANCE=<名称>, TENSORA_ALLOW_ORIGIN=<来源>, FEM_OPEN_BROWSER=0",
+      "未用参数或 PORT 指定端口时，采用“计算服务”面板保存的启动端口（calculation-data/service.json）。",
     ].join("\n"));
   } else {
     startServer(DEFAULT_PORT).catch((error) => {

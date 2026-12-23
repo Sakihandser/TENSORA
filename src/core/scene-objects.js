@@ -221,14 +221,26 @@ function roundCoord(value) {
   return Math.round(value * 1000000) / 1000000;
 }
 
+// 记住对象上次所在的位置；位置仍然有效时不必遍历数组（导入的图纸可有数千条曲线）。
+const geometryNodePositions = new Map();
+const curvePositions = new Map();
+function objectById(list, positions, id) {
+  const known = positions.get(id);
+  if (known !== undefined && list[known]?.id === id) return list[known];
+  const index = list.findIndex((item) => item.id === id);
+  if (index < 0) return undefined;
+  positions.set(id, index);
+  return list[index];
+}
+
 // 按 ID 查找几何节点。
 function geometryNodeById(id) {
-  return scene.geometryNodes.find((node) => node.id === id);
+  return objectById(scene.geometryNodes, geometryNodePositions, id);
 }
 
 // 按 ID 查找曲线。
 function curveById(id) {
-  return scene.curves.find((curve) => curve.id === id);
+  return objectById(scene.curves, curvePositions, id);
 }
 
 // 按 ID 查找自动识别出的结构区域。
@@ -389,15 +401,13 @@ function cubicPoint(p0, c1, c2, p1, t) {
 
 // 由三点求圆心和半径，圆弧曲线需要这个几何基础。
 function circleFromThreePoints(a, b, c) {
-  const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
-  if (Math.abs(d) < 1e-9) {
-    return null;
-  }
-  const aa = a.x * a.x + a.y * a.y;
-  const bb = b.x * b.x + b.y * b.y;
-  const cc = c.x * c.x + c.y * c.y;
-  const x = (aa * (b.y - c.y) + bb * (c.y - a.y) + cc * (a.y - b.y)) / d;
-  const y = (aa * (c.x - b.x) + bb * (a.x - c.x) + cc * (b.x - a.x)) / d;
+  // Local coordinates avoid cancellation for small holes far from the CAD origin.
+  const bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
+  const d = 2 * (bx * cy - by * cx);
+  const bb = bx * bx + by * by, cc = cx * cx + cy * cy;
+  if (Math.abs(d) <= 1e-12 * Math.max(bb, cc)) return null;
+  const x = a.x + (bb * cy - cc * by) / d;
+  const y = a.y + (cc * bx - bb * cx) / d;
   return {
     center: { x, y },
     radius: distance({ x, y }, a),
@@ -438,11 +448,33 @@ function distance(a, b) {
 }
 
 // 点到整条曲线的近似距离，使用曲线采样线段计算，返回世界坐标距离。
-function distanceToCurveWorld(point, curve) {
-  const points = sampleCurve(curve, curve.type === "line" ? 1 : 96);
+// limit：只需要小于该值的距离时传入，包围盒已超过时直接返回 Infinity。
+function distanceToCurveWorld(point, curve, limit = Infinity) {
+  const { points, box } = curveDistanceSamples(curve);
+  if (limit < Infinity && Math.hypot(Math.max(box[0] - point.x, 0, point.x - box[2]), Math.max(box[1] - point.y, 0, point.y - box[3])) > limit) return Infinity;
   let bestDistance = Infinity;
   for (let i = 1; i < points.length; i++) {
-    bestDistance = Math.min(bestDistance, distanceToSegment(point, points[i - 1], points[i]));
+    const a = points[i - 1], b = points[i], margin = Math.min(limit, bestDistance);
+    if ((point.x < a.x - margin && point.x < b.x - margin) || (point.x > a.x + margin && point.x > b.x + margin) ||
+        (point.y < a.y - margin && point.y < b.y - margin) || (point.y > a.y + margin && point.y > b.y + margin)) continue;
+    bestDistance = Math.min(bestDistance, distanceToSegment(point, a, b));
   }
   return bestDistance;
+}
+
+// 采样点按曲线缓存，端点或控制点变化后重新采样。
+const curveSampleCache = new WeakMap();
+function curveDistanceSamples(curve) {
+  const [a, b] = getCurveAnchors(curve), key = [a?.x, a?.y, b?.x, b?.y, curve.type];
+  for (const control of curve.controls || []) key.push(control.x, control.y);
+  const cached = curveSampleCache.get(curve);
+  if (cached && cached.key.length === key.length && key.every((value, i) => value === cached.key[i])) return cached;
+  const points = sampleCurve(curve, curve.type === "line" ? 1 : 96), box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of points) {
+    box[0] = Math.min(box[0], p.x); box[1] = Math.min(box[1], p.y);
+    box[2] = Math.max(box[2], p.x); box[3] = Math.max(box[3], p.y);
+  }
+  const entry = { key, points, box };
+  curveSampleCache.set(curve, entry);
+  return entry;
 }

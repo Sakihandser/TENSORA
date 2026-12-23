@@ -95,10 +95,16 @@ public static class LauncherTests {
             Check(Launcher.ResolveStartPort(optDefault, "", testPortFile) == 5190, "Saved port.txt overrides default");
             Check(Launcher.ResolveStartPort(optDefault, "", Path.Combine(scratch, "missing.txt")) == 5173, "Desktop default port 5173");
             Check(Launcher.ResolveStartPort(Launcher.ParseOptions(new[] { "--headless" }), "", Path.Combine(scratch, "missing.txt")) == 5183, "Headless default port 5183");
-            foreach (string[] bad in new[] { new[] { "--port", "80" }, new[] { "--port", "70000" }, new[] { "--port-range", "-1" }, new[] { "--instance", "../bad" }, new[] { "--unknown" } }) {
+            foreach (string[] bad in new[] { new[] { "--port", "80" }, new[] { "--port", "70000" }, new[] { "--port", "6666" }, new[] { "--port-file", "" }, new[] { "--port-range", "-1" }, new[] { "--instance", "../bad" }, new[] { "--unknown" } }) {
                 bool rejected = false; try { Launcher.ParseOptions(bad); } catch (ArgumentException) { rejected = true; }
                 Check(rejected, "Reject invalid launch args: " + string.Join(" ", bad));
             }
+
+            Check(Launcher.PortSource(optCustom, "") == "explicit" && Launcher.PortSource(optDefault, "5188") == "explicit" && Launcher.PortSource(optDefault, "") == "default", "Remembered port is only a suggestion");
+            File.WriteAllText(testPortFile, "6000");
+            Check(Launcher.ResolveStartPort(optDefault, "6666", testPortFile) == 5173, "Ignore ports a browser refuses");
+            var optOrigin = Launcher.ParseOptions(new[] { "--allow-origin", "http://localhost:3000", "--allow-origin=file", "--port-file", "p.txt" });
+            Check(optOrigin.AllowOrigin == "http://localhost:3000,file" && optOrigin.PortFile == "p.txt", "Parse origin and port file");
 
             // Round-trip Windows argument parsing through an actual process.
             string argvFile = Path.Combine(scratch, "argv.txt");

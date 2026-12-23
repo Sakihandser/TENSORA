@@ -3,10 +3,12 @@ function clearScene() {
   closeShapeEditor();
   const keepName = scene.name;
   scene = emptyScene();
+  if(typeof resetStaticResultWorkspace==="function")resetStaticResultWorkspace();
   if(typeof clearDeformationResult==='function')clearDeformationResult();
   if(typeof clearFsiState==='function')clearFsiState();
   if(typeof clearDynamicsState==='function')clearDynamicsState();
   if(typeof clearThermoState==='function')clearThermoState();
+  if(typeof tensoraStudies!=='undefined')tensoraStudies.clear();
   if (typeof clearBlastHistory === "function") { clearBlastHistory(); restoreBlastControls(); }
   scene.name = keepName;
   selected = null;
@@ -50,48 +52,55 @@ async function exportScene() {
 }
 
 // 读取用户选择的 JSON 文件，并恢复为内部 scene 数据。
+function applySceneData(data) {
+  const applyImport = () => {
+    if (data?.kind === 'tensora-solid3d' ||
+        ![data?.geometryNodes, data?.nodes, data?.analysisNodes].some(Array.isArray)) {
+      throw new Error("请选择二维模型 JSON 文件。");
+    }
+    closeShapeEditor();
+    scene = normalizeScene(data);
+    if(typeof resetStaticResultWorkspace==="function")resetStaticResultWorkspace();
+    if(typeof clearDeformationResult==='function')clearDeformationResult();
+    if(typeof clearFsiState==='function')clearFsiState();
+    if(typeof clearDynamicsState==='function')clearDynamicsState();
+    if(typeof clearThermoState==='function')clearThermoState();
+    if(typeof tensoraStudies!=='undefined')tensoraStudies.clear();
+    if (typeof clearBlastHistory === "function") clearBlastHistory();
+    if (typeof restoreBlastControls === "function") restoreBlastControls();
+    modelName.value = uiText(scene.name);
+    selected = null;
+    draft = null;
+    hideRegionMaterialMenu();
+    rebuildDerivedRegions({ markAnalysisNodePlacementStale: false, markAnalysisMeshStale: false });
+    if (data.viewport?.scale) {
+      view.scale = clamp(Number(data.viewport.scale), 1e-4, 1e7);
+      view.offsetX = Number(data.viewport.offsetX) || view.width / 2;
+      view.offsetY = Number(data.viewport.offsetY) || view.height / 2;
+    } else {
+      fitViewToScene();
+    }
+    if (data.calculationViewport?.scale) {
+      setCalculationViewState(data.calculationViewport);
+    } else {
+      fitCalculationViewToScene();
+    }
+    if (scene.analysisNodes.length) {
+      classifyAnalysisNodes();
+    }
+    updatePanel();
+    render();
+  };
+  if (typeof withDrawingHistory === "function") withDrawingHistory(applyImport);
+  else applyImport();
+}
+
 function importScene(file) {
   const reader = new FileReader();
+  reader.onerror = () => window.alert(`导入失败：${reader.error.message}`);
   reader.onload = () => {
-    const applyImport = () => {
-      try {
-        const data = JSON.parse(reader.result);
-        closeShapeEditor();
-        scene = normalizeScene(data);
-        if(typeof clearDeformationResult==='function')clearDeformationResult();
-        if(typeof clearFsiState==='function')clearFsiState();
-        if(typeof clearDynamicsState==='function')clearDynamicsState();
-        if(typeof clearThermoState==='function')clearThermoState();
-        if (typeof clearBlastHistory === "function") clearBlastHistory();
-        if (typeof restoreBlastControls === "function") restoreBlastControls();
-        modelName.value = uiText(scene.name);
-        selected = null;
-        draft = null;
-        hideRegionMaterialMenu();
-        rebuildDerivedRegions({ markAnalysisNodePlacementStale: false, markAnalysisMeshStale: false });
-        if (data.viewport?.scale) {
-          view.scale = clamp(Number(data.viewport.scale), 1e-4, 1e7);
-          view.offsetX = Number(data.viewport.offsetX) || view.width / 2;
-          view.offsetY = Number(data.viewport.offsetY) || view.height / 2;
-        } else {
-          fitViewToScene();
-        }
-        if (data.calculationViewport?.scale) {
-          setCalculationViewState(data.calculationViewport);
-        } else {
-          fitCalculationViewToScene();
-        }
-        if (scene.analysisNodes.length) {
-          classifyAnalysisNodes();
-        }
-        updatePanel();
-        render();
-      } catch (error) {
-        window.alert(`导入失败：${error.message}`);
-      }
-    };
-    if (typeof withDrawingHistory === "function") withDrawingHistory(applyImport);
-    else applyImport();
+    try { applySceneData(JSON.parse(reader.result)); }
+    catch (error) { window.alert(`导入失败：${error.message}`); }
   };
   reader.readAsText(file);
 }
@@ -108,6 +117,7 @@ function normalizeScene(data) {
   if(typeof normalizeFsiSceneSettings==='function'&&data.fsiSettings)next.fsiSettings=normalizeFsiSceneSettings(data.fsiSettings);
   if(typeof normalizeDynamicsSceneSettings==='function'&&data.dynamicsSettings)next.dynamicsSettings=normalizeDynamicsSceneSettings(data.dynamicsSettings);
   if(typeof normalizeThermoSceneSettings==='function'&&data.thermoSettings)next.thermoSettings=normalizeThermoSceneSettings(data.thermoSettings);
+  if(typeof StudyUI!=='undefined'&&data.studySettings)next.studySettings=StudyUI.normalizeAll(data.studySettings);
   next.name = String(data.name || "未命名模型");
   next.blastExplosiveId=typeof data.blastExplosiveId==="string" ? data.blastExplosiveId : null;
   next.blastGasId=typeof data.blastGasId==="string" ? data.blastGasId : null;

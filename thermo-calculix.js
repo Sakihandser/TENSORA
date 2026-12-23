@@ -845,4 +845,4 @@ async function run(m,s,{dir,signal,timeoutMs,progress,writeFrame}){
   };
 }
 
-module.exports={deck,run,readFrdSets,executable};
+module.exports={deck,run,readFrdSets,executable,solidMesh,runProcess,solverError};

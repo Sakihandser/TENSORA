@@ -310,25 +310,27 @@ function renderDynamicsMaterials(){
       input.addEventListener('change',()=>save());
       field.append(text,input);grid.append(field);return {key,scale,input,field};
     });
-    const save=()=>{
+    // Only a change made by the user is stored. An untouched material keeps following
+    // its bound dynamics card, also when the binding is made after this page was opened.
+    const save=(store=true)=>{
       const val=select.value;
       if(val.startsWith('dynlib:')){
         const dynCardId=val.slice(7);
-        state.cards[material.id]={model:'dynlib',dynCardId};
+        if(store)state.cards[material.id]={model:'dynlib',dynCardId};
         const rec=window.tensoraDynamicsMaterials?.byId(dynCardId);
         badge.textContent=rec?`动力学材料卡：${DynamicsLibrary.describe(rec)}`:'';
         badge.hidden=!badge.textContent;
       }else{
         const next={model:val};
         for(const {key,scale,input} of inputs)next[key]=(Number(input.value)||0)*scale;
-        state.cards[material.id]=next;
+        if(store)state.cards[material.id]=next;
         badge.hidden=true;
       }
       for(const {field} of inputs)field.hidden=val!=='plastic';
       updateDynamicsDampingHints();
     };
-    select.addEventListener('change',save);
-    save();
+    select.addEventListener('change',()=>save());
+    save(false);
     box.append(title,grid,badge);host.append(box);
   }
 }

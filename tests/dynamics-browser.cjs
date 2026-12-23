@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
 const test=require('node:test');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/hongm/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..');
 
 test('2D and 3D cantilevers through import, preflight, result tables, probes and animation', {timeout:210000},async t=>{
@@ -23,7 +23,7 @@ test('2D and 3D cantilevers through import, preflight, result tables, probes and
       server.stdout.on('data',chunk=>{log+=chunk;const match=log.match(/http:\/\/127\.0\.0\.1:\d+\//);if(match)resolve(match[0]);});
       server.once('error',reject);server.once('exit',code=>reject(Error('server exit '+code)));
     });
-    browser=await chromium.launch({...(process.env.TENSORA_TEST_BROWSER?{executablePath:process.env.TENSORA_TEST_BROWSER}:{channel:'msedge'}),
+    browser=await chromium.launch({executablePath:process.env.TENSORA_TEST_BROWSER||path.join(root,'browser/chrome-win64/chrome.exe'),
       headless:true,args:['--use-gl=angle','--use-angle=swiftshader']});
     const page=await browser.newPage({viewport:{width:1500,height:1000}});
     const errors=[];
@@ -100,7 +100,7 @@ test('2D and 3D cantilevers through import, preflight, result tables, probes and
       const name=files.find(file=>file.includes(analysis==='modal'?'模态':'谐响应'));
       await page.locator('#solid3dLoadModel').setInputFiles(path.join(work,name));
       await page.waitForFunction(expected=>window.tensoraSolid3d?.snapshot({compact:true}).dynamics3d.form.solid3dDynAnalysis===expected&&
-        document.querySelector('#solid3dStatus').textContent.includes('已导入'),analysis);
+        document.querySelector('#solid3dLoadModel').value==='',analysis);   // the import clears the field when it is done
       await page.click('[data-page-tab="dynamics"]');
       await page.selectOption('#solid3dDynAnalysis','explicit');
       assert.equal(await page.isChecked('#solid3dDynPostImpactRigid'),false);
@@ -109,6 +109,7 @@ test('2D and 3D cantilevers through import, preflight, result tables, probes and
       await page.uncheck('#solid3dDynPostImpactRigid');
       await page.selectOption('#solid3dDynAnalysis',analysis);
       if(analysis==='modal')await page.fill('#solid3dDynModes','3');
+      else{await page.fill('#solid3dDynFreqPoints','5');await page.fill('#solid3dDynHarmonicModes','6');}
       await page.click('#solid3dRunDynamics');
       const dialog=page.locator('#preflightDialog[open]');
       const results=page.locator('[data-solid3d-stage="dynamics-results"]:visible').first();

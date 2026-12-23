@@ -35,7 +35,7 @@ async function openCdpPage(url,profileDir){
     '--use-gl=angle','--use-angle=swiftshader',
     '--disable-background-networking','--window-size=1500,1000',
     '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0',
-    `--user-data-dir=${profileDir}`,url
+    `--user-data-dir=${profileDir}`,'about:blank'
   ],{windowsHide:true,stdio:'ignore'});
   const portFile=path.join(profileDir,'DevToolsActivePort');
   let port=null;
@@ -52,7 +52,7 @@ async function openCdpPage(url,profileDir){
   for(let i=0;i<80;i++){
     try{
       const list=await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      target=list.find(t=>t.type==='page'&&t.url.startsWith(url));
+      target=list.find(t=>t.type==='page');
       if(target)break;
     }catch{/* waiting */}
     await delay(100);
@@ -95,6 +95,7 @@ async function openCdpPage(url,profileDir){
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Network.enable');
+  await send('Page.navigate',{url});
 
   const evaluate=async expression=>{
     const res=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
@@ -132,10 +133,14 @@ async function openCdpPage(url,profileDir){
 test('2D and 3D thermo-mechanical UI end-to-end with CalculiX 2.22, MFEM 4.10 and EN/ZH toggle',
   {skip:!fs.existsSync(chromeExe),timeout:180000},async t=>{
   const work=await fsp.mkdtemp(path.join(os.tmpdir(),'tensora-thermo-ui-'));
-  t.after(()=>fsp.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{}));
+  let cdp;
+  t.after(async()=>{
+    try { await cdp?.close(); }
+    finally { await fsp.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{}); }
+  });
   const server=spawn(process.execPath,['server.js'],{
     cwd:root,windowsHide:true,
-    env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0',TENSORA_THERMO_RUNS_DIR:path.join(work,'runs')}
+    env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0',TENSORA_RECOVERY_DIR:path.join(work,'recovery'),TENSORA_THERMO_RUNS_DIR:path.join(work,'runs')}
   });
   const serverClosed=new Promise(resolve=>server.once('close',resolve));
   t.after(async()=>{killTree(server.pid);await Promise.race([serverClosed,delay(2000)]);});
@@ -145,8 +150,7 @@ test('2D and 3D thermo-mechanical UI end-to-end with CalculiX 2.22, MFEM 4.10 an
     server.once('error',reject);server.once('exit',code=>reject(Error('server exit '+code)));
   });
 
-  const cdp=await openCdpPage(url,path.join(work,'profile'));
-  t.after(()=>cdp.close());
+  cdp=await openCdpPage(url,path.join(work,'profile'));
 
   await cdp.waitFor('() => typeof window.femSketchApi !== "undefined" && materialLibrary.length > 0',15000);
 
@@ -319,7 +323,7 @@ test('2D and 3D thermo-mechanical UI end-to-end with CalculiX 2.22, MFEM 4.10 an
     return { tab, resTab, inpBtn, firstCardDetail, modelHelp };
   })()`);
   assert.equal(enCheck.tab,'Thermo-mechanical');
-  assert.equal(enCheck.resTab,'Thermal results');
+  assert.equal(enCheck.resTab,'Results');
   assert.equal(enCheck.inpBtn,'Export solver input');
   assert.doesNotMatch(enCheck.firstCardDetail,/[\u3400-\u9fff]/u,enCheck.firstCardDetail);
   assert.doesNotMatch(enCheck.modelHelp,/[\u3400-\u9fff]/u,enCheck.modelHelp);

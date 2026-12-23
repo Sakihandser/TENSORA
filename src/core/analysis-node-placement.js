@@ -177,8 +177,8 @@ function buildAutomaticAnalysisNodePlacement(options = {}) {
   const classificationTolerance = finiteNonNegativeNumber(options.tolerance) ?? DEFAULT_CLASSIFICATION_TOLERANCE;
   generated.analysisNodes.forEach((node, index) => {
     node.id = `A${index + 1}`;
-    classifyAnalysisNode(node, classificationTolerance);
   });
+  classifyAnalysisNodeBatch(generated.analysisNodes, classificationTolerance);
   finalizeAnalysisBoundarySegments(generated.boundarySegments);
   const regionNodeSets = buildAnalysisRegionNodeSets(topology, generated.analysisNodes, generated.boundarySegments);
   const allWarnings = [...warnings, ...generated.warnings];
@@ -337,22 +337,18 @@ function minimumAnalysisNodeLimitForTopology(topology) {
 function analysisPlacementBounds(structureRegions, curves, geometryNodes, pointLoadAnchors) {
   const points = [];
   for (const region of structureRegions) {
-    points.push(...(region.polygon || []));
+    for (const point of region.polygon || []) points.push(point);
   }
   for (const curve of curves) {
     points.push(...sampleCurve(curve, curve.type === "line" ? 1 : 24));
   }
-  points.push(...geometryNodes, ...pointLoadAnchors);
+  for (const point of geometryNodes) points.push(point);
+  for (const point of pointLoadAnchors) points.push(point);
   const finitePoints = points.filter(isFinitePoint);
   if (!finitePoints.length) {
     return null;
   }
-  return {
-    minX: Math.min(...finitePoints.map((point) => point.x)),
-    maxX: Math.max(...finitePoints.map((point) => point.x)),
-    minY: Math.min(...finitePoints.map((point) => point.y)),
-    maxY: Math.max(...finitePoints.map((point) => point.y)),
-  };
+  return polygonBounds(finitePoints);
 }
 
 function estimateAnalysisNodeSpacing(topology, maxNodes) {
@@ -379,10 +375,23 @@ function generateAnalysisNodeCandidates(topology, options) {
     ...refinements.map(zone => zone.size / 16)));
   let skippedInteriorCount = 0;
 
+  // 候选点按合并容差分格，只与相邻格比较；取最早加入的一个，与逐个比较的结果相同。
+  const cells = new Map(), cellOf = (value) => Math.floor(value / (mergeTolerance * 1.01));
+  const findNear = (point) => {
+    let first = Infinity;
+    const cx = cellOf(point.x), cy = cellOf(point.y);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const index of cells.get(`${cx + i}:${cy + j}`) || []) {
+        if (index < first && distance(candidates[index], point) <= mergeTolerance) first = index;
+      }
+    }
+    return candidates[first] || null;
+  };
+
   const addCandidate = (point, source, force = false) => {
     if (!isFinitePoint(point)) return null;
     const rounded = roundPoint(point);
-    const existing = findAnalysisCandidateNear(candidates, rounded, mergeTolerance);
+    const existing = findNear(rounded);
     if (existing) {
       mergeAnalysisCandidateSource(existing, source);
       return existing;
@@ -397,6 +406,9 @@ function generateAnalysisNodeCandidates(topology, options) {
       curveIds: new Set(),
     };
     mergeAnalysisCandidateSource(candidate, source);
+    const key = `${cellOf(rounded.x)}:${cellOf(rounded.y)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(candidates.length);
     candidates.push(candidate);
     return candidate;
   };
@@ -646,7 +658,7 @@ function addRegionInteriorCandidates(region, spacing, boundaryCurves, airRegions
     for (let x = bounds.minX + offset; x <= bounds.maxX + spacing * 0.5; x += spacing) {
       const point = { x, y };
       if (!pointAllowedForRegionInteriorCandidate(point, region, airRegions, DEFAULT_CLASSIFICATION_TOLERANCE)) continue;
-      if (distanceToAnyPlacementBoundary(point, boundaryCurves) < boundaryClearance) continue;
+      if (distanceToAnyPlacementBoundary(point, boundaryCurves, boundaryClearance) < boundaryClearance) continue;
       if (candidates.length >= effectiveMaxNodes) {
         skipped++;
         continue;
@@ -872,10 +884,6 @@ function analysisPlacementSourceKey(source) {
   return [source.sourceType, source.sourceId, source.geometryNodeId, source.curveId, source.curveT, source.loadId, source.regionId].join(":");
 }
 
-function findAnalysisCandidateNear(candidates, point, tolerance) {
-  return candidates.find((candidate) => distance(candidate, point) <= tolerance) || null;
-}
-
 function finalizeAnalysisBoundarySegments(boundarySegments) {
   for (const segment of boundarySegments) {
     segment.samples = segment.samples
@@ -1062,19 +1070,19 @@ function curveAdjacentPlacementRegionIds(curveId) {
 }
 
 function polygonBounds(points) {
-  return {
-    minX: Math.min(...points.map((point) => point.x)),
-    maxX: Math.max(...points.map((point) => point.x)),
-    minY: Math.min(...points.map((point) => point.y)),
-    maxY: Math.max(...points.map((point) => point.y)),
-  };
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of points) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  return { minX, maxX, minY, maxY };
 }
 
-function distanceToAnyPlacementBoundary(point, boundaryCurves = scene.curves || []) {
-  let best = Infinity;
+function distanceToAnyPlacementBoundary(point, boundaryCurves = scene.curves || [], limit = Infinity) {
+  let best = limit;
   for (const curve of boundaryCurves || []) {
     if (curve.construction) continue;
-    best = Math.min(best, distanceToCurveWorld(point, curve));
+    best = Math.min(best, distanceToCurveWorld(point, curve, best));
   }
   return best;
 }

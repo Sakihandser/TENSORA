@@ -30,6 +30,9 @@
     if(target.focus)setTimeout(()=>{
       const el=document.getElementById(target.focus);
       if(!el)return;
+      window.tensoraPanels?.reveal(el);
+      for(let group=el.closest('details');group;group=group.parentElement?.closest('details'))group.open=true;
+      el.closest('.panel-section.is-collapsed')?.querySelector('.panel-collapse-button')?.click();
       el.scrollIntoView({block:'center',behavior:'smooth'});
       el.focus({preventScroll:true});
       const box=el.closest('label')||el;

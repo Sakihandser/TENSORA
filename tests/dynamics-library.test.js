@@ -17,9 +17,9 @@ const root=path.resolve(__dirname,'..');
 
 const browserCandidates=[
   process.env.TENSORA_TEST_BROWSER,
+  path.join(root,'browser','chrome-win64','chrome.exe'),
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  path.join(root,'browser','chrome-win64','chrome.exe')
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 ].filter(Boolean);
 const chromeExe=browserCandidates.find(p=>fs.existsSync(p))||'';
 
@@ -124,10 +124,18 @@ test('OpenCourant explicit impact runs natively with a Johnson-Cook card from dy
 test('dynamics material library API and headless browser UI E2E (2D setup, damping fill, JC card, bindings & EN/ZH)',
   {skip:!fs.existsSync(chromeExe),timeout:120000},async t=>{
   const work=await fsp.mkdtemp(path.join(os.tmpdir(),'tensora-dynlib-ui-'));
-  t.after(()=>fsp.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{}));
+  // Node runs after hooks in registration order. Close the browser before
+  // removing its profile, otherwise Windows can keep retrying locked files.
+  let browserProcess, socket;
+  t.after(async()=>{
+    socket?.close();
+    if(browserProcess?.exitCode===null)killTree(browserProcess.pid);
+    await delay(300);
+    await fsp.rm(work,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+  });
   const server=spawn(process.execPath,['server.js'],{
     cwd:root,windowsHide:true,
-    env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0'}
+    env:{...process.env,PORT:'0',FEM_OPEN_BROWSER:'0',TENSORA_RECOVERY_DIR:path.join(work,'recovery')}
   });
   const serverClosed=new Promise(resolve=>server.once('close',resolve));
   t.after(async()=>{killTree(server.pid);await Promise.race([serverClosed,delay(2000)]);});
@@ -143,7 +151,7 @@ test('dynamics material library API and headless browser UI E2E (2D setup, dampi
 
   // Launch headless Chromium/Edge via CDP
   const profileDir=path.join(work,'profile');
-  const child=spawn(chromeExe,[
+  browserProcess=spawn(chromeExe,[
     '--headless=new','--no-first-run','--no-default-browser-check','--no-proxy-server',
     '--use-gl=angle','--use-angle=swiftshader',
     '--disable-background-networking','--window-size=1500,1000',
@@ -167,7 +175,7 @@ test('dynamics material library API and headless browser UI E2E (2D setup, dampi
     await delay(100);
   }
   assert.ok(target,'CDP page target not found');
-  const ws=new WebSocket(target.webSocketDebuggerUrl);
+  const ws=socket=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   let seq=0;const pending=new Map(),errors=[];
   ws.onmessage=ev=>{
@@ -188,20 +196,23 @@ test('dynamics material library API and headless browser UI E2E (2D setup, dampi
     pending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}});
     ws.send(JSON.stringify({id,method,params}));
   });
-  t.after(async()=>{try{ws.close();}catch{} killTree(child.pid);await delay(300);});
-  await send('Runtime.enable');await send('Network.enable');
+
+  await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
   const evaluate=async expr=>{
     const r=await send('Runtime.evaluate',{expression:expr,awaitPromise:true,returnByValue:true});
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
     return r.result?.value;
   };
-  for(let i=0;i<60;i++){
-    const ready=await evaluate('typeof dynamicsMaterialLibrary !== "undefined" && dynamicsMaterialLibrary.length === 35 && materialLibrary.length > 0');
+  if(await evaluate('location.href')==='about:blank')await send('Page.navigate',{url});
+  let ready=false;
+  for(let i=0;i<150;i++){
+    ready=await evaluate('typeof dynamicsMaterialLibrary !== "undefined" && dynamicsMaterialLibrary.length === 35 && materialLibrary.length > 0');
     if(ready)break;
     await delay(100);
   }
 
-  // Enable Dynamics module, open Dynamics Library page, verify 21 items, filters, computed strip & dual canvases
+  assert.ok(ready,`Dynamics workspace failed to load at ${await evaluate('location.href')} ${errors.join(' ')}`);
+  // Enable Dynamics and verify the library in its module bar.
   const libCheck=await evaluate(`(async () => {
     document.getElementById('enableDynamicsModule').checked = true;
     document.getElementById('enableDynamicsModule').dispatchEvent(new Event('change'));
@@ -295,7 +306,7 @@ test('dynamics material library API and headless browser UI E2E (2D setup, dampi
     window.femI18n.setLanguage('zh-CN');
     return { tab, modelHelp, compText, firstDetail };
   })()`);
-  assert.equal(enCheck.tab,'Dynamics library');
+  assert.equal(enCheck.tab,'Materials');
   assert.doesNotMatch(enCheck.modelHelp,/[\u3400-\u9fff]/u,enCheck.modelHelp);
   assert.doesNotMatch(enCheck.compText,/[\u3400-\u9fff]/u,enCheck.compText);
   assert.doesNotMatch(enCheck.firstDetail,/[\u3400-\u9fff]/u,enCheck.firstDetail);

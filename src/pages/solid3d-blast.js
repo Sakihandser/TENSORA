@@ -391,7 +391,7 @@ export function createBlastPanel(ctx){
     return [`畸变单元删除：${criteria}`,...(Number.isInteger(d.deletedElements)?[`最后保留帧已删除 ${d.deletedElements} 个岩体四面体${reasons?`（${reasons}）`:''}`]:[])];
   }
   async function exportRun(){
-    if(!run)throw Error('还没有三维爆破结果。');
+    if(!run)throw Error('暂无三维爆破结果。');
     const handle=await window.chooseExportFile(window.uiText('TENSORA-三维爆破结果.json'),'application/json','.json');
     if(!handle)return;
     await window.writeExportFile(handle,async writer=>{

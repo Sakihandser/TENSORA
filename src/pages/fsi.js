@@ -22,7 +22,7 @@ function isFsiThermalMode(engine=$fsi('fsiEngine')?.value){return engine==='cht'
 
 // ------------------------------------------------------------ scene state
 function normalizeFsiSceneSettings(raw){
-  const out={roles:{},boundaries:{},solidThermalBoundaries:{},fluidId:null,form:{}};
+  const out={roles:{},boundaries:{},solidThermalBoundaries:{},solidCards:{},fluidId:null,form:{}};
   if(!raw||typeof raw!=='object')return out;
   for(const [id,role] of Object.entries(raw.roles||{}))if(FSI_ROLE_LABELS[role])out.roles[String(id)]=role;
   for(const [id,b] of Object.entries(raw.boundaries||{})){
@@ -39,6 +39,7 @@ function normalizeFsiSceneSettings(raw){
     if(b.heatFlux!=null&&Number.isFinite(Number(b.heatFlux)))entry.heatFlux=Number(b.heatFlux);
     if(entry.kind!=='adiabatic')out.solidThermalBoundaries[String(id)]=entry;
   }
+  if(typeof FsiMaterials!=='undefined')out.solidCards=FsiMaterials.normalizeChoices(raw.solidCards);
   if(typeof raw.fluidId==='string')out.fluidId=raw.fluidId;
   if(raw.fluid)out.fluid=FluidLibrary.entry(raw.fluid);
   for(const [key,value] of Object.entries(raw.form||{}))if(FSI_FORM[key]&&(typeof value==='string'||typeof value==='number'||typeof value==='boolean'))out.form[key]=String(value);
@@ -253,7 +254,9 @@ function renderFsiRoles(){
     const material=materialSnapshotForRegion(region);
     const name=document.createElement('span');
     const swatch=document.createElement('i');swatch.className='fsi-swatch';swatch.style.background=region.materialColor||region.fillColor||'#dfe8ec';
-    name.append(swatch,`${region.id}${material?.name?` · ${material.name}`:' · 未填充材料'}`);
+    const role=fsiRegionRole(region);
+    const assigned=role==='fluid'?fsiSelectedFluid()?.name:role==='solid'?material?.name:'—';
+    name.append(swatch,`${region.id} · ${assigned||'未填充材料'}`);
     const select=document.createElement('select');
     for(const [value,text] of Object.entries(FSI_ROLE_LABELS))select.add(new Option(text,value));
     select.value=fsiRegionRole(region);
@@ -391,6 +394,10 @@ function fsiSolidMaterialsList(){
   }
   return [...seen.values()];
 }
+function renderFsiStructureCards(){
+  const state=fsiState();state.solidCards??={};
+  FsiMaterials.render($fsi('fsiStructureCards'),fsiSolidMaterialsList(),state.solidCards,{structure:$fsi('fsiStructure').value,changed:()=>{renderFsiStructureCards();$fsi('fsiStatus').textContent='参数已更新，运行后生效。';}});
+}
 function renderFsiSolidThermalMaterials(){
   const host=$fsi('fsiSolidThermalMaterials');if(!host||!isFsiThermalMode())return;
   host.replaceChildren();
@@ -442,6 +449,7 @@ function renderFsiPreview(){
   }
   const boundary=new Map(fsiBoundaryCurves().map(b=>[b.id,fsiBoundarySetting(b.id).kind]));
   const solidTh=isFsiThermalMode()?new Map(fsiSolidThermalCurves().map(b=>[b.id,fsiSolidThermalSetting(b.id).kind])):new Map();
+  const labels=[];
   for(const {curve,points} of curves){
     const id=String(curve.id);
     const kind=boundary.get(id);
@@ -449,7 +457,22 @@ function renderFsiPreview(){
     const stroke=kind?FSI_KIND_COLORS[kind]:(sKind&&sKind!=='adiabatic'?FSI_SOLID_TH_COLORS[sKind]:'#8aa1ad');
     ctx.strokeStyle=stroke;ctx.lineWidth=id===fsiSelectedCurve?4:(kind||(sKind&&sKind!=='adiabatic'))?2.6:1.4;
     ctx.beginPath();points.forEach((p,i)=>{const q=project(p);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();
-    if(kind||(sKind&&sKind!=='adiabatic')){const m=project(points[Math.floor(points.length/2)]);ctx.fillStyle=stroke;ctx.font='11px Segoe UI';ctx.fillText(curve.id,m.x+4,m.y-4);}
+    if(points.length&&(kind||(sKind&&sKind!=='adiabatic'))){
+      const a=project(points[Math.floor((points.length-1)/2)]),b=project(points[Math.floor(points.length/2)]);
+      labels.push({id,stroke,x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+    }
+  }
+  // The selected boundary always gets a label, even on densely segmented CAD outlines.
+  const occupied=[];
+  ctx.font='11px Segoe UI';ctx.textBaseline='middle';
+  for(const label of labels.sort((a,b)=>Number(b.id===fsiSelectedCurve)-Number(a.id===fsiSelectedCurve))){
+    const width=ctx.measureText(label.id).width+6;
+    const x=Math.max(0,Math.min(w-width,label.x+3)),y=Math.max(8,Math.min(h-8,label.y-7));
+    if(occupied.some(box=>Math.abs(box.y-y)<16&&box.right+2>x&&x+width+2>box.x))continue;
+    occupied.push({x,y,right:x+width});
+    const selected=label.id===fsiSelectedCurve;
+    ctx.fillStyle=selected?label.stroke:'#ffffffdb';ctx.fillRect(x,y-7,width,14);
+    ctx.fillStyle=selected?'#fff':label.stroke;ctx.fillText(label.id,x+3,y);
   }
   const legend=$fsi('fsiPreviewLegend');legend.replaceChildren();
   for(const [kind,text] of Object.entries(FSI_KIND_LABELS)){const item=document.createElement('span');const dot=document.createElement('i');dot.className='fsi-swatch';dot.style.background=FSI_KIND_COLORS[kind];item.append(dot,text);legend.append(item);}
@@ -496,7 +519,7 @@ function renderFsiSetup(){
   if(currentPageKey()!=='fsi')return;
   syncFsiMultiphysicsBanner();
   renderFsiRoles();renderFsiBoundaries();renderFsiFluidSelect();
-  renderFsiSolidThermalBoundaries();renderFsiSolidThermalMaterials();
+  renderFsiSolidThermalBoundaries();renderFsiSolidThermalMaterials();renderFsiStructureCards();
   renderFsiReynolds();
   $fsi('fsiModelName').textContent=scene.name||'未命名模型';
   $fsi('fsiNodeCount').textContent=(scene.analysisNodes?.length||0).toLocaleString();
@@ -633,7 +656,7 @@ async function runFsi2d(){
       await ensureCalculationMeshReadyForExport({adaptive:false});
     }
     const built=buildFsiModel2d();
-    const settings={...fsiSolverSettings(form),boundaries:built.boundaries};
+    const settings={...fsiSolverSettings(form),boundaries:built.boundaries,solidCards:FsiMaterials.request(fsiSolidMaterialsList(),fsiState().solidCards)};
     if(isFsiThermalMode(settings.engine)){
       settings.solidThermalBoundaries=built.solidThermalBoundaries;
       settings.solidThermalMaterials=built.solidThermalMaterials;
@@ -677,13 +700,16 @@ function setFsiEnabled(enabled){
   if(!fsiEnabled){
     fsiController?.abort();
     window.dispatchEvent(new Event('tensora-fsi-disabled'));
-    if(['fsi','fsi-results','fsi-library'].includes(currentPageKey()))setPage('calculation');
+    if(['fsi','fsi-results','fsi-library','fsi-structure-library'].includes(currentPageKey()))setPage('calculation');
   }
 }
 function updateProfessionalSummary(){
-  document.getElementById('professionalSummary').textContent='基础'+(blastModuleEnabled?' + 爆破':'')+(deformationEnabled?' + 损伤变形':'')+(fsiEnabled?' + 流固耦合':'')
+  const studies=window.tensoraStudies?.enabledNames()||[];
+  const builtIn=[blastModuleEnabled,deformationEnabled,fsiEnabled,typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled,typeof thermoEnabled!=='undefined'&&thermoEnabled].filter(Boolean).length;
+  document.getElementById('professionalSummary').textContent=studies.length&&studies.length+builtIn>2?`${studies.length+builtIn} 个模块`:'基础'+(blastModuleEnabled?' + 爆破':'')+(deformationEnabled?' + 损伤变形':'')+(fsiEnabled?' + 流固耦合':'')
     +(typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled?' + 动力学':'')
-    +(typeof thermoEnabled!=='undefined'&&thermoEnabled?' + 热力耦合':'');
+    +(typeof thermoEnabled!=='undefined'&&thermoEnabled?' + 热力耦合':'')
+    +studies.map(name=>` + ${name}`).join('');
   if(typeof syncMaterialBindingsAvailability==='function')syncMaterialBindingsAvailability();
   window.tensoraMultiphysics?.sync();
 }
@@ -703,7 +729,7 @@ function initializeFsi(){
         window.tensoraMultiphysics?.setModuleEnabled('thermo',true);
       }
       fsiState().form=readFsiForm();syncFsiForm();
-      if(id==='fsiEngine'){renderFsiSetup();window.tensoraMultiphysics?.sync();}else{renderFsiReynolds();}
+      if(id==='fsiEngine'){renderFsiSetup();window.tensoraMultiphysics?.sync();}else{renderFsiReynolds();renderFsiStructureCards();}
       $fsi('fsiStatus').textContent='参数已更新，运行后生效。';
       if(typeof refreshPreflight==='function')refreshPreflight('fsi');
     });
@@ -721,7 +747,7 @@ function initializeFsi(){
     renderFsiSetup();
   });
   document.querySelectorAll('[data-cht-preset]').forEach(btn=>btn.addEventListener('click',()=>applyChtPreset(btn.dataset.chtPreset)));
-  $fsi('fsiFluid').addEventListener('change',event=>{fsiState().fluidId=event.target.value;renderFsiFluidSelect();renderFsiPreview();renderFsiReynolds();if(typeof refreshPreflight==='function')refreshPreflight('fsi');});
+  $fsi('fsiFluid').addEventListener('change',event=>{fsiState().fluidId=event.target.value;renderFsiFluidSelect();renderFsiRoles();renderFsiPreview();renderFsiReynolds();if(typeof refreshPreflight==='function')refreshPreflight('fsi');});
   $fsi('startFsi').addEventListener('click',runFsi2d);
   $fsi('cancelFsi').addEventListener('click',e=>window.cancelSpecialtyRun(fsiController,e.currentTarget,message=>{$fsi('fsiStatus').textContent=message;}));
   $fsi('fsiPreview').addEventListener('click',pickFsiCurve);
@@ -731,6 +757,7 @@ function initializeFsi(){
   });
   window.addEventListener('tensora-multiphysics-changed',()=>{syncFsiMultiphysicsBanner();if(currentPageKey()==='fsi')renderFsiSetup();});
   window.addEventListener('tensora-thermo-materials-changed',()=>{if(currentPageKey()==='fsi'&&isFsiThermalMode())renderFsiSolidThermalMaterials();});
+  for(const name of ['tensora-study-materials-changed','femlanguagechange'])window.addEventListener(name,()=>{if(currentPageKey()==='fsi')renderFsiStructureCards();});
   window.addEventListener('resize',()=>{if(currentPageKey()==='fsi')renderFsiPreview();});
   restoreFsiForm();
   loadFsiFluids();

@@ -1,0 +1,460 @@
+{
+  "version": 1,
+  "module": "acoustic",
+  "revision": 1,
+  "updatedAt": "2026-12-23T00:00:00.000Z",
+  "materials": [
+    {
+      "id": "acoustic-air-20",
+      "name": "空气（20 °C）",
+      "nameEn": "Air (20 °C)",
+      "category": "medium",
+      "color": "#cfe3f1",
+      "values": {
+        "soundSpeed": 343,
+        "mediumDensity": 1.205
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-air-0",
+      "name": "空气（0 °C）",
+      "nameEn": "Air (0 °C)",
+      "category": "medium",
+      "color": "#c3daeb",
+      "values": {
+        "soundSpeed": 331,
+        "mediumDensity": 1.293
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-water-20",
+      "name": "淡水（20 °C）",
+      "nameEn": "Fresh water (20 °C)",
+      "category": "medium",
+      "color": "#7fb6d6",
+      "values": {
+        "soundSpeed": 1482,
+        "mediumDensity": 998
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-sea-water",
+      "name": "海水（25 °C）",
+      "nameEn": "Sea water (25 °C)",
+      "category": "medium",
+      "color": "#5f9fc4",
+      "values": {
+        "soundSpeed": 1533,
+        "mediumDensity": 1025
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-helium",
+      "name": "氦气（0 °C）",
+      "nameEn": "Helium (0 °C)",
+      "category": "medium",
+      "color": "#e7dff0",
+      "values": {
+        "soundSpeed": 973,
+        "mediumDensity": 0.1785
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-co2",
+      "name": "二氧化碳（0 °C）",
+      "nameEn": "Carbon dioxide (0 °C)",
+      "category": "medium",
+      "color": "#d7dbde",
+      "values": {
+        "soundSpeed": 258,
+        "mediumDensity": 1.977
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-argon",
+      "name": "氩气（27 °C）",
+      "nameEn": "Argon (27 °C)",
+      "category": "medium",
+      "color": "#dcd3e8",
+      "values": {
+        "soundSpeed": 323,
+        "mediumDensity": 1.622
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "密度由 20 °C 数值按理想气体换算到 27 °C。",
+      "notesEn": "Density converted from 20 °C to 27 °C as an ideal gas.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-methane",
+      "name": "甲烷（27 °C）",
+      "nameEn": "Methane (27 °C)",
+      "category": "medium",
+      "color": "#e8dcc4",
+      "values": {
+        "soundSpeed": 450,
+        "mediumDensity": 0.653
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "密度由 20 °C 数值按理想气体换算到 27 °C。",
+      "notesEn": "Density converted from 20 °C to 27 °C as an ideal gas.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-hydrogen",
+      "name": "氢气（27 °C）",
+      "nameEn": "Hydrogen (27 °C)",
+      "category": "medium",
+      "color": "#eceff1",
+      "values": {
+        "soundSpeed": 1320,
+        "mediumDensity": 0.0818
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "密度由 0 °C 数值按理想气体换算到 27 °C。",
+      "notesEn": "Density converted from 0 °C to 27 °C as an ideal gas.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-sf6",
+      "name": "六氟化硫 SF₆（20 °C）",
+      "nameEn": "Sulphur hexafluoride SF₆ (20 °C)",
+      "category": "medium",
+      "color": "#cfe3d9",
+      "values": {
+        "soundSpeed": 134,
+        "mediumDensity": 6.14
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-ethanol",
+      "name": "乙醇（25 °C）",
+      "nameEn": "Ethanol (25 °C)",
+      "category": "medium",
+      "color": "#d3e4e0",
+      "values": {
+        "soundSpeed": 1144,
+        "mediumDensity": 785
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-glycerin",
+      "name": "甘油（25 °C）",
+      "nameEn": "Glycerin (25 °C)",
+      "category": "medium",
+      "color": "#cfdccb",
+      "values": {
+        "soundSpeed": 1920,
+        "mediumDensity": 1261
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-castor-oil",
+      "name": "蓖麻油（25 °C）",
+      "nameEn": "Castor oil (25 °C)",
+      "category": "medium",
+      "color": "#e0d3a0",
+      "values": {
+        "soundSpeed": 1474,
+        "mediumDensity": 952
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-mercury",
+      "name": "汞（25 °C）",
+      "nameEn": "Mercury (25 °C)",
+      "category": "medium",
+      "color": "#a9b0b8",
+      "values": {
+        "soundSpeed": 1450,
+        "mediumDensity": 13590
+      },
+      "basis": "primary",
+      "source": "Engineering ToolBox，声速与气体、液体密度数据表",
+      "sourceEn": "Engineering ToolBox, tables of sound speed and of gas and liquid densities",
+      "sourceUrl": "https://www.engineeringtoolbox.com/speed-sound-d_82.html",
+      "notes": "",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-steel",
+      "name": "钢",
+      "nameEn": "Steel",
+      "category": "metal",
+      "color": "#6f8597",
+      "values": {
+        "lossFactor": 0.00025,
+        "elasticModulus": 210,
+        "poissonRatio": 0.3,
+        "density": 7850
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 (2～3)×10⁻⁴。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range (2–3)×10⁻⁴. Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-aluminium",
+      "name": "铝",
+      "nameEn": "Aluminium",
+      "category": "metal",
+      "color": "#a9bcc6",
+      "values": {
+        "lossFactor": 0.0001,
+        "elasticModulus": 70,
+        "poissonRatio": 0.33,
+        "density": 2700
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 约 10⁻⁴。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range about 10⁻⁴. Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-copper",
+      "name": "铜",
+      "nameEn": "Copper",
+      "category": "metal",
+      "color": "#c07f52",
+      "values": {
+        "lossFactor": 0.002,
+        "elasticModulus": 117,
+        "poissonRatio": 0.34,
+        "density": 8900
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 约 2×10⁻³。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range about 2×10⁻³. Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-brass",
+      "name": "黄铜",
+      "nameEn": "Brass",
+      "category": "metal",
+      "color": "#c9a95c",
+      "values": {
+        "lossFactor": 0.001,
+        "elasticModulus": 95,
+        "poissonRatio": 0.34,
+        "density": 8500
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 小于 10⁻³。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range below 10⁻³. Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-glass",
+      "name": "玻璃",
+      "nameEn": "Glass",
+      "category": "building",
+      "color": "#d5e6e8",
+      "values": {
+        "lossFactor": 0.0013,
+        "elasticModulus": 60,
+        "density": 2500
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 (0.6～2)×10⁻³。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range (0.6–2)×10⁻³. Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-concrete",
+      "name": "密实混凝土",
+      "nameEn": "Dense concrete",
+      "category": "building",
+      "color": "#a8a69c",
+      "values": {
+        "lossFactor": 0.006,
+        "elasticModulus": 26,
+        "density": 2300
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 (4～8)×10⁻³。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range (4–8)×10⁻³. Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-light-concrete",
+      "name": "轻质混凝土",
+      "nameEn": "Lightweight concrete",
+      "category": "building",
+      "color": "#bdbbb1",
+      "values": {
+        "lossFactor": 0.015,
+        "elasticModulus": 3.8,
+        "density": 1300
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 约 1.5×10⁻²。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range about 1.5×10⁻². Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-gypsum",
+      "name": "石膏板",
+      "nameEn": "Gypsum board",
+      "category": "building",
+      "color": "#e3e0d7",
+      "values": {
+        "lossFactor": 0.006,
+        "elasticModulus": 7,
+        "density": 1200
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 约 6×10⁻³。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range about 6×10⁻³. Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-plywood",
+      "name": "胶合板",
+      "nameEn": "Plywood",
+      "category": "building",
+      "color": "#c9a77a",
+      "values": {
+        "lossFactor": 0.013,
+        "elasticModulus": 5.4,
+        "density": 600
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 约 1.3×10⁻²。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range about 1.3×10⁻². Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-brick",
+      "name": "砖砌体",
+      "nameEn": "Brick masonry",
+      "category": "building",
+      "color": "#b0715a",
+      "values": {
+        "lossFactor": 0.015
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 (1～2)×10⁻²。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range (1–2)×10⁻². Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "acoustic-plexiglass",
+      "name": "有机玻璃 PMMA",
+      "nameEn": "Plexiglass PMMA",
+      "category": "other",
+      "color": "#d9e8ee",
+      "values": {
+        "lossFactor": 0.03,
+        "elasticModulus": 5.6,
+        "density": 1150
+      },
+      "basis": "primary",
+      "source": "Cremer & Heckl 材料损耗因子表，转引自 T. Irvine, Damping Properties of Materials（2010）",
+      "sourceEn": "Cremer & Heckl, table of loss factors, as cited by T. Irvine, Damping Properties of Materials (2010)",
+      "sourceUrl": "https://www.vibrationdata.com/tutorials_alt/damping.pdf",
+      "notes": "损耗因子范围 (2～4)×10⁻²。仅为材料内部阻尼；连接、边界与附着层的阻尼通过“附加阻尼比”计入。",
+      "notesEn": "Loss factor range (2–4)×10⁻². Internal damping only; add joints, supports and coatings through the added damping ratio.",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
+    }
+  ]
+}

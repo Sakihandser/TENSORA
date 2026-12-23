@@ -14,6 +14,9 @@ const MATERIAL_BINDING_LIBRARIES={
     cards:()=>typeof thermoMaterialLibrary!=='undefined'?thermoMaterialLibrary:[],list:'thermoMaterialIds',active:'thermoMaterialId'},
   dynamics:{label:'结构动力学材料库',page:'dynamics-library',module:'dynamics',
     cards:()=>typeof dynamicsMaterialLibrary!=='undefined'?dynamicsMaterialLibrary:[],list:'dynamicsMaterialIds',active:'dynamicsMaterialId'},
+  // Every study module and the FSI structure have their own library (studies/materials/<module>).
+  ...Object.fromEntries((typeof StudyRegistry!=='undefined'?StudyRegistry.LIBRARIES:[]).map(({id,name})=>[id,{label:`${name[0]}材料库`,page:StudyRegistry.libraryPage(id),module:id,
+    cards:()=>window.tensoraStudyMaterials?.bindable(id)||[],...StudyMaterials.bindingKeys(id)}])),
 };
 const DEFORMATION_MODEL_NAMES={
   plastic:'J2 塑性 · 各向同性硬化',elastic:'弹性 · 可启用几何非线性',neoHooke:'Neo-Hooke',mooneyRivlin:'Mooney–Rivlin',
@@ -24,7 +27,7 @@ const $mb=id=>document.getElementById(id);
 
 function anyProfessionalModuleEnabled(){
   return Boolean((typeof blastModuleEnabled!=='undefined'&&blastModuleEnabled)||(typeof deformationEnabled!=='undefined'&&deformationEnabled)||(typeof fsiEnabled!=='undefined'&&fsiEnabled)
-    ||(typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled)||(typeof thermoEnabled!=='undefined'&&thermoEnabled));
+    ||(typeof dynamicsEnabled!=='undefined'&&dynamicsEnabled)||(typeof thermoEnabled!=='undefined'&&thermoEnabled)||window.tensoraStudies?.anyEnabled());
 }
 // Called whenever a specialty module is switched on or off.
 function syncMaterialBindingsAvailability(){
@@ -39,6 +42,7 @@ function materialBindingCardLabel(key,entry){
   if(key==='blast')return Blast3dCards.describe(entry.card);
   if(key==='thermo')return typeof ThermoLibrary!=='undefined'?ThermoLibrary.describe(entry):'';
   if(key==='dynamics')return typeof DynamicsLibrary!=='undefined'?DynamicsLibrary.describe(entry):'';
+  if(window.tensoraStudyMaterials?.library(key))return window.tensoraStudyMaterials.describe(key,entry);
   if(entry.card?.model==='opencourant')return `OpenCourant · ${Blast3dCards.describe(entry.card.oc)}`;
   return DEFORMATION_MODEL_NAMES[entry.card?.model]||entry.card?.model||'';
 }
@@ -99,6 +103,7 @@ function renderMaterialBindingsSummary(){
     `动力学卡 ${dynN}/${total}`,
     `损伤变形卡 ${defN}/${total}`,
     `爆破卡 ${blastN}/${total}`,
+    ...enabledStudyModules().map(module=>`${module.short[0]}卡 ${count(`${module.id}MaterialId`)}/${total}`),
     `流-热-固就绪 ${chtReady}/${total}`,
     `热-振联动就绪 ${thermoDynReady}/${total}`
   ];
@@ -126,7 +131,7 @@ function renderMaterialBindings(){
   else materialBindingState.pendingFocus=null;
   baseList.replaceChildren();cardList.replaceChildren();
   if(!materials.length)baseList.append(materialBindingEmpty('没有符合条件的基础材料。'));
-  if(!cards.length)cardList.append(materialBindingEmpty(spec.cards().length?'没有符合条件的材料卡。':'该专业库中还没有材料卡。'));
+  if(!cards.length)cardList.append(materialBindingEmpty(spec.cards().length?'没有符合条件的材料卡。':'该专业材料库暂无材料卡。'));
   for(const material of materials)baseList.append(createMaterialBindingBaseNode(material,spec,key,cardById,openPicker===material.id));
   for(const card of cards)cardList.append(createMaterialBindingCardNode(card,spec,key));
   if(!materialBindingState.busy&&materialBindingState.selected&&!materialBindingLinkExists(materialBindingState.selected))materialBindingState.selected=null;
@@ -191,7 +196,7 @@ function createMaterialBindingPicker(material,spec,key,open){
   const menu=document.createElement('div');menu.className='mb-picker-menu';
   const ids=materialBindingIdsOf(material,spec);
   const cards=spec.cards();
-  if(!cards.length)menu.append(materialBindingEmpty('该专业库中还没有材料卡。'));
+  if(!cards.length)menu.append(materialBindingEmpty('该专业材料库暂无材料卡。'));
   for(const card of cards){
     const label=document.createElement('label');label.className='mb-picker-option';
     const box=document.createElement('input');box.type='checkbox';box.checked=ids.includes(card.id);box.dataset.cardId=card.id;box.dataset.bindingAction='toggle';
@@ -332,7 +337,8 @@ function syncMaterialBindingConsumers(){
     window.dispatchEvent(new Event('tensora-dynamics-materials-changed'));
     if(typeof renderDynamicsSetup==='function'&&currentPageKey()==='dynamics')renderDynamicsSetup();
     if(typeof renderDynamicsLibrary==='function'&&currentPageKey()==='dynamics-library')renderDynamicsLibrary();
-  }else window.dispatchEvent(new Event('tensora-deformation-materials-changed'));
+  }else if(window.tensoraStudyMaterials?.library(materialBindingState.library))window.dispatchEvent(new CustomEvent('tensora-study-materials-changed',{detail:{module:materialBindingState.library}}));
+  else window.dispatchEvent(new Event('tensora-deformation-materials-changed'));
   if(typeof renderDeformationMaterials==='function'&&currentPageKey()==='deformation')renderDeformationMaterials();
 }
 
@@ -474,5 +480,6 @@ function initializeMaterialBindings(){
     const width=Math.round(entry.contentRect.width);
     drawMaterialBindingLinks(width!==observedWidth);observedWidth=width;
   }).observe(board);
+  window.addEventListener('femlanguagechange',()=>{if(currentPageKey()==='material-bindings')renderMaterialBindings();});
   syncMaterialBindingsAvailability();
 }

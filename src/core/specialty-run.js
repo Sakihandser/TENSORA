@@ -6,7 +6,8 @@
   // translates each line on its own (exact text or a DYNAMIC_RULES pattern).
   const ids=new WeakMap();
   const active=[];
-  const MODULE_NAMES={blast2d:'二维爆破',blast3d:'三维爆破',dynamics:'结构动力学',fsi:'流固耦合',deformation:'损伤变形'};
+  const MODULE_NAMES={blast2d:'二维爆破',blast3d:'三维爆破',dynamics:'结构动力学',fsi:'流固耦合',thermo:'热力耦合',deformation:'损伤变形',
+    ...Object.fromEntries((globalThis.StudyRegistry?.MODULES||[]).map(m=>[m.id,m.name[0]]))};
   const urlPath=url=>new URL(url,location.href).pathname;
   const seconds=value=>Number(value).toPrecision(4);
   const percent=value=>(Number(value)*100).toFixed(1);

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {spawn}=require('node:child_process');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/hongm/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=process.env.TENSORA_TEST_ROOT||path.resolve(__dirname,'..');
 fs.mkdirSync(path.join(root,'tmp'),{recursive:true});
 const nodes2=[[0,0],[2,0],[2,1],[0,1],[0,-.1],[2,-.1]];

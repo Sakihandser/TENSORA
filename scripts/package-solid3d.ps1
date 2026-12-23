@@ -2,7 +2,8 @@ param(
     [string]$BrowserSource = '',
     [string]$OutputRoot = '',
     [string]$LauncherSource = '',
-    [string]$Version = ''
+    [string]$Version = '',
+    [ValidateSet('Optimal','Fastest')][string]$CompressionLevel = 'Optimal'
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -24,15 +25,24 @@ New-Item -ItemType Directory -Path $dest | Out-Null
 function Copy-Tree([string]$source, [string]$relative) {
     $target = Join-Path $dest $relative
     New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
-    Copy-Item -LiteralPath (Join-Path $root $source) -Destination $target -Recurse -Force
+    $from = Join-Path $root $source
+    if (Test-Path -LiteralPath $from -PathType Container) {
+        # Copy the many small runtime files in parallel and leave interpreter caches behind.
+        & robocopy.exe $from $target /E /MT:8 /XJ /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XD __pycache__ conda-meta /XF *.pyc *.pdb
+        if ($LASTEXITCODE -ge 8) { throw "Failed to copy $source (robocopy $LASTEXITCODE)" }
+        $global:LASTEXITCODE = 0
+    } else {
+        Copy-Item -LiteralPath $from -Destination $target -Force
+    }
 }
 Get-ChildItem -LiteralPath $root -File -Filter '*.js' | ForEach-Object { Copy-Tree $_.Name $_.Name }
 foreach ($file in @('index.html','styles.css','README.md','LICENSE','CHANGELOG.md','start.bat')) { Copy-Tree $file $file }
-foreach ($dir in @('assets','materials','explosives','gases','fluids','thermals','dynamics','src','docs','examples')) { Copy-Tree $dir $dir }
+foreach ($dir in @('assets','materials','explosives','gases','fluids','thermals','dynamics','studies','src','docs','examples','cad')) { Copy-Tree $dir $dir }
 Copy-Tree 'calculation-data/README.md' 'calculation-data/README.md'
-foreach ($script in @('phast-bridge.py','setup-fracture.ps1','aster-mazars.comm','build-mfem-fsi.ps1','build-mfem-thermo.ps1')) { Copy-Tree "scripts/$script" "scripts/$script" }
+foreach ($script in @('phast-bridge.py','setup-fracture.ps1','aster-mazars.comm','aster-buckling.comm','build-mfem-fsi.ps1','build-mfem-thermo.ps1','build-mfem-prestress.ps1')) { Copy-Tree "scripts/$script" "scripts/$script" }
 Copy-Tree 'TensoraCore/x64/Release' 'TensoraCore/x64/Release'
 Copy-Tree 'TensoraCore/MfemFsi' 'TensoraCore/MfemFsi'
+Copy-Tree 'TensoraCore/MfemPrestress' 'TensoraCore/MfemPrestress'
 Copy-Tree 'TensoraCore/MfemThermo' 'TensoraCore/MfemThermo'
 Copy-Tree 'third_party/calculix' 'third_party/calculix'
 Copy-Tree 'third_party/phast' 'third_party/phast'
@@ -41,6 +51,7 @@ Copy-Tree 'third_party/oofem' 'third_party/oofem'
 Copy-Tree 'third_party/opencourant' 'third_party/opencourant'
 Copy-Tree 'third_party/mfem' 'third_party/mfem'
 Copy-Tree 'third_party/su2' 'third_party/su2'
+foreach ($solver in @('elmer','opengeosys','pylife','beso','ezdxf','libredwg')) { Copy-Tree "third_party/$solver" "third_party/$solver" }
 Copy-Tree 'third_party/SOURCES.json' 'third_party/SOURCES.json'
 Copy-Tree 'third_party/gmsh/manifest.json' 'third_party/gmsh/manifest.json'
 Copy-Tree 'third_party/gmsh/gmsh-4.15.0-source.tgz' 'third_party/gmsh/gmsh-4.15.0-source.tgz'
@@ -53,20 +64,11 @@ Copy-Tree 'node-v24.21.0-win-x64/LICENSE' 'node-v24.21.0-win-x64/LICENSE'
 Copy-Item -LiteralPath $LauncherSource -Destination (Join-Path $dest 'TENSORA.exe')
 $browserDest = Join-Path $dest 'browser/chrome-win64'
 New-Item -ItemType Directory -Force -Path $browserDest | Out-Null
-Get-ChildItem -LiteralPath $browser -Force | Where-Object Name -ne 'setup.exe' | ForEach-Object {
+Get-ChildItem -LiteralPath $browser -Force | Where-Object { $_.Name -notin @('setup.exe','Dictionaries') } | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $browserDest -Recurse
 }
-# Exclude interpreter caches copied from locally exercised Python dependencies.
-$destinationPrefix = [IO.Path]::GetFullPath($dest).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-Get-ChildItem -LiteralPath $dest -Directory -Recurse -Filter '__pycache__' | ForEach-Object {
-    $cache = [IO.Path]::GetFullPath($_.FullName)
-    if (-not $cache.StartsWith($destinationPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Unexpected cache path outside package: $cache"
-    }
-    Remove-Item -LiteralPath $cache -Recurse -Force
-}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($dest,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
+[IO.Compression.ZipFile]::CreateFromDirectory($dest,$zip,[IO.Compression.CompressionLevel]$CompressionLevel,$true)
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath ($zip+'.sha256') -Value "$hash  $name.zip" -Encoding ascii
 Write-Output "Portable directory: $dest"

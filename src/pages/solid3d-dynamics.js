@@ -304,16 +304,17 @@ export function createDynamicsPanel(ctx){
       };
       const row=document.createElement('div');row.className='solid3d-section-coordinates';
       const badge=document.createElement('small');badge.className='dyn-card-badge';badge.hidden=true;
-      const save=()=>{
+      // Only a change made by the user is stored; an untouched material keeps following its bound card.
+      const save=(store=true)=>{
         const val=select.value;
         if(val.startsWith('dynlib:')){
           const dynCardId=val.slice(7);
-          cards[material.id]={model:'dynlib',dynCardId};
+          if(store)cards[material.id]={model:'dynlib',dynCardId};
           const rec=window.tensoraDynamicsMaterials?.byId(dynCardId);
           badge.textContent=rec?window.DynamicsLibrary.describe(rec):'';
           badge.hidden=!badge.textContent;
         }else{
-          cards[material.id]={model:val,yieldStress:values.yieldStress*1e6,tangentModulus:values.tangentModulus*1e6,failureStrain:values.failureStrain};
+          if(store)cards[material.id]={model:val,yieldStress:values.yieldStress*1e6,tangentModulus:values.tangentModulus*1e6,failureStrain:values.failureStrain};
           badge.hidden=true;
         }
         row.hidden=val!=='plastic';
@@ -321,7 +322,7 @@ export function createDynamicsPanel(ctx){
       };
       row.append(field('σy (MPa)',input(values.yieldStress,v=>{values.yieldStress=v;save();})),field('Et (MPa)',input(values.tangentModulus,v=>{values.tangentModulus=v;save();})),
         field('失效塑性应变',input(values.failureStrain,v=>{values.failureStrain=v;save();})));
-      select.addEventListener('change',save);save();
+      select.addEventListener('change',()=>save());save(false);
       li.append(title,field('本构',select),badge,row);mats.append(li);
     }
     const wallHost=$('solid3dDynWalls');wallHost.replaceChildren();
@@ -530,6 +531,7 @@ export function createDynamicsPanel(ctx){
     $('solid3dExportDynamics').disabled=!available;
     if(!available)$('solid3dDynSummary').textContent='请在三维结构动力学设置页运行计算。';
     $('solid3dDynRunInfo').textContent=UI.runInfo(run);
+    window.tensoraStudies?.offer('dynamics',3,run);
     renderModes();updateFrameButtons();
   }
   function stopPlayback(){
@@ -591,7 +593,7 @@ export function createDynamicsPanel(ctx){
   }
   async function exportRun(){
     const summary=run;
-    if(!summary)throw Error('还没有三维动力学结果。');
+    if(!summary)throw Error('暂无三维动力学结果。');
     const handle=await window.chooseExportFile(window.uiText('TENSORA-三维动力学结果.json'),'application/json','.json');
     if(!handle)return;
     await window.writeExportFile(handle,async writer=>{

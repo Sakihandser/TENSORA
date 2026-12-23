@@ -44,6 +44,9 @@ function normalizeFluid(raw){
     fluid.gamma=finite(raw.gamma??1.4,'比热比 γ',{min:1.0001,max:3});
     fluid.gasConstant=finite(raw.gasConstant??287.058,'气体常数 R',{positive:true});
     fluid.temperature=finite(raw.temperature??288.15,'参考温度',{positive:true});
+    // Laminar Prandtl number of the card; 0.72 (air) when conductivity is not given.
+    const cp=Number(raw.specificHeat)>0?Number(raw.specificHeat):fluid.gamma*fluid.gasConstant/(fluid.gamma-1),k=Number(raw.thermalConductivity);
+    fluid.prandtl=k>0&&fluid.viscosity>0?fluid.viscosity*cp/k:0.72;
   }
   if(raw.bulkModulus!=null&&raw.bulkModulus!=='')fluid.bulkModulus=finite(raw.bulkModulus,'体积模量',{positive:true});
   if(raw.soundSpeed!=null&&raw.soundSpeed!=='')fluid.soundSpeed=finite(raw.soundSpeed,'声速',{positive:true});
@@ -301,7 +304,7 @@ function flowConfig(model,split,s,fluid,{multizone=true}={}){
       FREESTREAM_OPTION:'TEMPERATURE_FS',FREESTREAM_PRESSURE:fmt(p),FREESTREAM_TEMPERATURE:fmt(T),INIT_OPTION:'TD_CONDITIONS',
       MACH_NUMBER:fmt(Math.max(mach,1e-6)),AOA:fmt(Math.atan2(dir[1],dir[0])*180/Math.PI),SIDESLIP_ANGLE:fmt(dim===3?Math.asin(Math.max(-1,Math.min(1,dir[2])))*180/Math.PI:0),
       VISCOSITY_MODEL:viscous?'CONSTANT_VISCOSITY':undefined,MU_CONSTANT:viscous?fmt(fluid.viscosity):undefined,
-      CONDUCTIVITY_MODEL:viscous?'CONSTANT_PRANDTL':undefined,PRANDTL_LAM:viscous?'0.72':undefined,
+      CONDUCTIVITY_MODEL:viscous?'CONSTANT_PRANDTL':undefined,PRANDTL_LAM:viscous?fmt(fluid.prandtl):undefined,
       REYNOLDS_NUMBER:viscous?fmt(Math.max(1,fluid.density*speed/Math.max(fluid.viscosity,1e-30))):undefined,REYNOLDS_LENGTH:'1.0',
       CONV_NUM_METHOD_FLOW:'ROE',MUSCL_FLOW:'YES',SLOPE_LIMITER_FLOW:'VENKATAKRISHNAN',VENKAT_LIMITER_COEFF:'0.05'});
     if(inlets.length)cfg.MARKER_INLET=tuple(inlets.flatMap(([n,v,d])=>{
