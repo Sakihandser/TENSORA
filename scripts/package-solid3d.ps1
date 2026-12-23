@@ -3,6 +3,7 @@ param(
     [string]$OutputRoot = '',
     [string]$LauncherSource = '',
     [string]$Version = '',
+    [switch]$StageOnly,
     [ValidateSet('Optimal','Fastest')][string]$CompressionLevel = 'Optimal'
 )
 $ErrorActionPreference = 'Stop'
@@ -66,6 +67,10 @@ $browserDest = Join-Path $dest 'browser/chrome-win64'
 New-Item -ItemType Directory -Force -Path $browserDest | Out-Null
 Get-ChildItem -LiteralPath $browser -Force | Where-Object { $_.Name -notin @('setup.exe','Dictionaries') } | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $browserDest -Recurse
+}
+if ($StageOnly) {
+    Write-Output "Portable directory: $dest"
+    return
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($dest,$zip,[IO.Compression.CompressionLevel]$CompressionLevel,$true)

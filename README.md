@@ -14,6 +14,12 @@ TENSORA 提供中英文界面，支持从绘图、导入 CAD、分配材料、�
 
 ## Quick start
 
+**Windows x64 · [v1.3.0](https://github.com/Sakihandser/TENSORA/releases/tag/v1.3.0)** · [Setup / 安装包](https://github.com/Sakihandser/TENSORA/releases/download/v1.3.0/TENSORA-v1.3.0-Setup-x64.exe) · [Uninstall / 卸载包](https://github.com/Sakihandser/TENSORA/releases/download/v1.3.0/TENSORA-v1.3.0-Uninstall-x64.exe) · [SHA-256](https://github.com/Sakihandser/TENSORA/releases/download/v1.3.0/SHA256SUMS.txt) · [Changes since v1.2.8 / 双语更新说明](docs/releases/v1.3.0.md)
+
+Verify the SHA-256 of the unsigned installer. Run Setup, choose English or Simplified Chinese and open TENSORA from the Start menu. Allow about 4 GB plus space for results. Keep older portable copies separate. To uninstall, close TENSORA and its background services, then use Windows Settings or the matching uninstall download. Your libraries and results stay on disk.
+
+安装包未签名，请先核对 SHA-256。运行安装包，选择简体中文或英文，安装后从开始菜单打开 TENSORA。程序约占 4 GB，计算结果另需空间。请保留旧版便携目录，单独安装新版。卸载前请关闭程序和后台服务，再从 Windows 设置或使用本版本卸载包卸载。材料库和计算结果会保留。
+
 **Current main branch / 当前主分支**
 
 Install Git and Git LFS, then run these commands in PowerShell. Keep the checkout in a writable folder with a short path. GitHub’s source ZIP may contain pointers in place of the solver binaries.
@@ -30,7 +36,7 @@ git lfs pull
 
 **Portable downloads / 便携版下载** · [Windows x64 ZIP (2026-12-08)](https://github.com/Sakihandser/TENSORA/releases/tag/windows-x64-20261208) · [v1.2.8](https://github.com/Sakihandser/TENSORA/releases/tag/v1.2.8)
 
-Extract the complete archive and open **TENSORA.exe**. Those packages predate the current workspace and study modules. / 完整解压后双击 **TENSORA.exe**。以上历史安装包早于本页介绍的工作区和新增专业模块，体验新功能请使用主分支。
+Extract the complete archive and open **TENSORA.exe**. Those packages predate the current workspace and study modules. / 完整解压后双击 **TENSORA.exe**。以上历史便携版早于本页介绍的工作区和新增专业模块，体验新功能可使用 v1.3.0 安装包或主分支。
 
 1. **Open an example / 打开示例** — Choose **2D → File → Examples** and open the simply supported beam. / 选择 **二维 → 文件 → 示例模型 → 简支梁均布载荷**。打开示例会替换当前模型，请先保存。
 2. **Solve / 求解** — Check the supports and loads, then run the analysis and inspect the displacement and stress contours. / 检查约束与载荷，在 **计算** 页运行，到 **计算结果** 查看位移与应力云图。

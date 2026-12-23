@@ -15,7 +15,9 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("TENSORA")]
 [assembly: AssemblyProduct("TENSORA")]
 [assembly: AssemblyDescription("Browser application launcher and local server owner")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyInformationalVersion("1.3.0")]
 
 namespace FemDesktop {
     public sealed class BrowserSpec {
@@ -263,6 +265,10 @@ namespace FemDesktop {
                     return 0;
                 }
                 bool created;
+                // Keep a shared lifetime handle for the installed copy only. A
+                // portable copy or a different release must not block removal.
+                using (var installed = File.Exists(Path.Combine(root, "unins000.dat"))
+                    ? new Mutex(false, @"Local\TENSORA-Installed-1.3.0") : null)
                 using (var mutex = new Mutex(true, mutexName, out created)) {
                     if (!created) {
                         if (opt.Headless) return 0;

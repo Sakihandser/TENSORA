@@ -1,6 +1,11 @@
 # 更新日志 / Changelog
 
-## 未发布 / Unreleased — 2026-12-23
+## v1.3.0 — 2026-12-23
+
+[与 v1.2.8 对照及升级说明 / Changes since v1.2.8 and migration guide](docs/releases/v1.3.0.md) · [下载 / Downloads](https://github.com/Sakihandser/TENSORA/releases/tag/v1.3.0)
+
+- 新增 Windows x64 中英文安装向导和独立卸载入口，卸载保留材料库与计算数据。 / The bilingual Windows x64 installer and separate uninstall utility preserve libraries and calculation data on removal.
+- 新增热力耦合、流热固联算与热预应力动力学，连同七个专业模块共提供 13 个分析模块。 / Thermal analysis, conjugate heat transfer, thermal pre-stress in dynamics and seven specialist studies expand the application to 13 modules.
 
 - 热预应力与专业模块传递节点场时校验源网格。历史结果缺少可核验的网格时，请在当前网格重新求解。 / Thermal pre-stress and study links verify the source mesh. Recompute legacy results if the mesh cannot be verified.
 - 13 个分析模块均可从首页索引进入算例图解。新增七个专业模块的求解截图，几何因子复现与修正论文移至[独立页面](docs/validation/astm-e1820-seb/README.md)。 / The README links all 13 modules to illustrated examples and keeps the geometry-factor paper on its own page.
